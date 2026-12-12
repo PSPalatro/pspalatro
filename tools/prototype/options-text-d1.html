@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — option subpages, all panels</title>
+<style>
+  :root{
+    /* src/colors.h RGBA_TO_PSP values, read back as RRGGBB */
+    --band:#272F32; --rail:#313A3D; --tile:#1F2527; --field:#4A565A;
+    --panel:#2B3B41; --cream:#FFEEEE; --dim:#888888;
+    --red:#FE5F55; --blind-red:#FF4444; --orange:#FDA200; --gold:#EAC058; --blue:#4466EE;
+    --felt-1:#3f6350; --felt-2:#2b463a; --felt-3:#1b2c25;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 20px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  h2{font-size:12px;font-weight:600;color:#c3d0d2;margin:28px 0 8px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:16px;max-width:1480px}
+  .sub b{color:#c3d0d2}
+  .grid{display:grid;grid-template-columns:720px 720px;gap:26px 26px;justify-content:start}
+  @media (max-width:1520px){.grid{grid-template-columns:720px}}
+  .cell{display:flex;flex-direction:column;gap:6px}
+  .label{font-size:11px;color:#c3d0d2}
+  .label b{color:#e9f1f2}
+  .label span{color:#7f9092}
+  .frame{width:720px;height:408px;position:relative;overflow:hidden;border-radius:6px;
+         box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+         background:radial-gradient(120% 90% at 50% 40%, var(--felt-1) 0%, var(--felt-2) 60%, var(--felt-3) 100%)}
+  .stage{position:absolute;left:0;top:0;width:480px;height:272px;transform:scale(1.5);transform-origin:top left;
+         font-family:ui-monospace,Menlo,monospace}
+  .dim{position:absolute;inset:0;background:rgba(0,0,0,.53)}
+  .panel{position:absolute;border-radius:6px;border:1px solid #fff;background:var(--panel)}
+  .txt{position:absolute;white-space:nowrap;line-height:1}
+  .px{position:absolute}
+  table{border-collapse:collapse;font-size:10px;margin-top:6px}
+  th,td{padding:3px 14px 3px 0;text-align:left;vertical-align:top}
+  th{color:#7f9092;font-weight:400;border-bottom:1px solid #26302f}
+  td.n{color:#c3d0d2;font-weight:700}
+  .note{font-size:10.5px;color:#9fb0b2;max-width:1480px;margin-top:10px}
+  .note b{color:#c3d0d2}
+</style>
+</head>
+<body>
+
+<h1>PROTOTYPE — option subpages: grow the content, shrink the panel</h1>
+<div class="sub">
+  The rule: <b>every subpage grows its content to the readable size and its panel shrinks to the height that
+  content needs</b>. A tabbed subpage applies it per tab — the panel is the size of the tab you are on — so the
+  seven-row Game tab is tall, the one-row Video tab is short. Type stays on the game's own faces: 6×11 at 1.0
+  (11 px) for everything you read, 22 px for a page title. Rows are 22 px with a 1 px rule between them.
+  <br><br>
+  <b>Nothing is drawn straight onto the panel.</b> Every text run sits on a container: a title is a band, a row
+  is a box, a value is a red chip, a note is a strip, a chart is a card. That is the same rule as the blind card —
+  one container per layer — applied to the subpages.
+  <br><br>
+  No panel keeps space it does not use, and no label is set at 9 px to make seven rows fit a fixed 240 px box.
+  The panel height under each frame is computed by this page from that page's own row count.
+</div>
+
+<h2>All subpages</h2>
+<div class="grid" id="grid"></div>
+
+<h2>Width follows the content</h2>
+<div class="note">
+  A menu page is as wide as its longest row; a data page is as wide as its chart. That is why the panels are not
+  one width: <b>Options 240</b>, <b>Language 220</b>, <b>Profile 260</b>, <b>Settings 300</b> — and <b>Stats 420</b>,
+  because five card slots, a 3 × 2 donut grid and a six-bar chart all lose legibility when squeezed to 380. Narrowing
+  the stats panels to match the menus cost the donut pane its sentence and pushed the card strip under 60 px a slot.
+</div>
+
+<h2>What each tab is backed by</h2>
+<table>
+  <tr><th>tab</th><th>visualisation</th><th>backed by</th></tr>
+  <tr><td>Records</td><td>hero number + four-row ledger</td><td class="n">existing save fields</td></tr>
+  <tr><td>Completion</td><td>three rings (cards, jokers, vouchers)</td><td>cards and jokers counted today; vouchers need a total</td></tr>
+  <tr><td>Completion</td><td>three ten-segment bars</td><td class="n">existing totals: challenges, stickers, deck stakes</td></tr>
+  <tr><td>Cards</td><td>one bar per card type, most played named</td><td>needs a play count per card — not saved yet</td></tr>
+  <tr><td>Hands</td><td>six bars, distribution</td><td>needs per-hand counts — only the most played hand is saved</td></tr>
+</table>
+
+<h2>Panels, before and after</h2>
+<div class="note" id="arith"></div>
+<table id="tbl">
+  <tr><th>subpage</th><th>rows</th><th>today</th><th>proposed</th></tr>
+</table>
+
+<div class="note">
+  <b>One thing to watch:</b> with the panel centred, switching tabs now changes its height — Game 230, Video 98 —
+  so the top edge moves when you press LB/RB. If that reads badly on glass, the alternative is to anchor tabbed
+  panels at a fixed top (y=16) and let them grow downward, so the tab strip you are pressing stays still.
+  <br><br>
+  <b>Stats has four tabs.</b> <b>Records</b> is the hero number over a ledger. <b>Completion</b> is the page
+  the owner asked for: three rings for the collections (cards, jokers, vouchers) and three ten-segment bars for
+  the achievement tracks (challenges, joker stickers, deck stakes) — the rings say which is behind, the segments
+  say how much is left — both as button rows, with the number in the red container the settings controls use. <b>Cards</b> is how often each card has been played, one bar per card type with that
+  type's most played card named. <b>Hands</b> is the distribution as six bars with full-word labels.
+  <br><br>
+  Counts on Completion and Cards are <b>sample values</b>: the save keeps collection totals and the single
+  most played hand, not per-card play counts, so the Cards tab proposes the shape and the data it would need.
+  <br><br>
+  <b>Notes on the two special pages.</b> <b>Stats</b> is two columns, so its height is set by the longer column
+  (six rows), not by a fixed 250 px panel. <b>Credits</b> is a text block, so its panel is the height of the block:
+  title, three headings at 22 px, five body lines at 11 px, two disclaimer lines, and Back. The language page's
+  explanatory line is content too — it counts in the height, which is why that panel is 120 px and not 104.
+</div>
+
+<script>
+/* ── page data ──────────────────────────────────────────────────────────────
+ * width is a design choice; height is computed. The row vocabulary is the one
+ * the settings screen already draws: carousel, slider, toggle, link, value.
+ */
+const TABS = ['Game','Video','Graphics','Audio'];
+
+const PAGES = [
+  {id:'options', name:'Options', w:240, buttons:true, noTitle:true, rows:[
+    ['Settings'], ['Stats'], ['Credits'], ['Back'],
+  ]},
+  {id:'game', name:'Settings · Game', w:300, tabs:0, rows:[
+    ['Game Speed','1','carousel'],
+    ['Button Position','Play / Discard','carousel'],
+    ['Screenshake','4','slider'],
+    ['Stake Stickers','On','toggle'],
+    ['Skip Reward','On','toggle'],
+    ['High Contrast','Off','toggle'],
+    ['Reduced Motion','Off','toggle'],
+  ]},
+  {id:'video', name:'Settings · Video', w:300, tabs:1, rows:[
+    ['CRT','On','toggle'],
+  ]},
+  {id:'graphics', name:'Settings · Graphics', w:300, tabs:2, rows:[
+    ['Overclock','Off','toggle'],
+    ['Debug Mode','Off','toggle'],
+    ['Particle Effects','On','toggle'],
+  ]},
+  {id:'audio', name:'Settings · Audio', w:300, tabs:3, rows:[
+    ['Audio','On','toggle'],
+    ['Master Volume','8','stepper'],
+    ['Music Volume','6','stepper'],
+    ['Game Volume','7','stepper'],
+  ]},
+  {id:'profile', name:'Profile', w:260, profileButtons:true, noTitle:true, rows:[
+    ['Steve','W:12  Best:48,320', true],
+    ['Alex','W:4  Best:12,400', false],
+    ['Sam','W:0  Best:0', false],
+  ]},
+  {id:'language', name:'Language', w:220, langButtons:true, noTitle:true, note:'More arrive with the translation pass.', rows:[
+    ['English', true],   // [name, is_current]
+  ]},
+  {id:'stats1', name:'Stats · Records',    w:420, statsTab:0},
+  {id:'stats2', name:'Stats · Completion', w:420, statsTab:1},
+  {id:'stats3', name:'Stats · Cards',      w:420, statsTab:2},
+  {id:'stats4', name:'Stats · Hands',      w:420, statsTab:3},
+  {id:'credits', name:'Credits', w:300, credits:true},
+];
+
+/* ── geometry ───────────────────────────────────────────────────────────────
+ * PAD 10 · TITLE 24 · GAP 8 · ROW 22 · RULE 1 · FOOT 22 (Back) · TABS 18
+ * The panel height is the sum of what the page actually draws.
+ */
+const PAD=8, TITLE=26, GAP=6, ROW=21, FOOT=22, TABBAND=22, ROWGAP=1;
+const rowPitch = ROW + ROWGAP;
+function rowsH(n) { return n * ROW + (n - 1) * ROWGAP; }
+const CREDITS_LINES = [
+  {t:'PSPalatro', size:22},
+  {t:'A PSP fan recreation of Balatro', size:11},
+  {gap:8},
+  {t:'Original Balatro by LocalThunk', size:11},
+  {gap:8},
+  {t:'PSP Port by the PSPalatro team', size:11},
+  {gap:8},
+  {t:'Powered by PSPSDK', size:11},
+  {t:'Assets from Balatro (c) LocalThunk', size:11},
+  {gap:8},
+  {t:'This is a fan project. Not affiliated', size:11},
+  {t:'with LocalThunk or Playstack.', size:11},
+];
+const CPAD = 8, CTITLE = 24, CGAP = 6; // a text page's rhythm, tighter than a row list
+function creditsH() {
+  let h = 16; // the card's own padding
+  for (const l of CREDITS_LINES) h += l.gap || (l.size === 22 ? 22 : 13);
+  return h;
+}
+const STATS_CONTENT = [144, 124, 124, 130];
+function heightOf(p) {
+  if (p.credits) return PAD + creditsH() + GAP + FOOT + PAD;
+  if (p.statsTab != null) return PAD + TABBAND + GAP + STATS_CONTENT[p.statsTab] + GAP + FOOT + PAD;
+  if (p.buttons) return PAD + (p.noTitle ? 0 : TITLE + GAP) + p.rows.length * 26 + (p.rows.length - 1) * 6 + PAD;
+  if (p.langButtons || p.profileButtons)
+    return PAD + (p.noTitle ? 0 : TITLE + GAP) + p.rows.length * 26 + (p.rows.length - 1) * 6 +
+           (p.note ? 4 + 14 : 0) + GAP + FOOT + PAD;
+  return PAD + TABBAND + GAP + rowsH(p.rows.length) + GAP + FOOT + PAD;
+}
+
+/* ── primitives ──────────────────────────────────────────────────────────── */
+function el(cls, css, text) {
+  const d=document.createElement('div'); d.className=cls;
+  if (css) d.style.cssText=css; if (text!=null) d.textContent=text; return d;
+}
+function txt(x,y,size,color,s,weight){
+  return el('txt',`left:${x}px;top:${y}px;font-size:${size}px;color:${color};`+(weight?`font-weight:${weight};`:''),s);
+}
+function rect(x,y,w,h,color,radius){
+  return el('px',`left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color};`+(radius?`border-radius:${radius}px;`:'')) ;
+}
+function centre(cx,y,size,color,s,weight){
+  return el('txt',`left:${cx}px;top:${y}px;font-size:${size}px;color:${color};transform:translateX(-50%);`+
+    (weight?`font-weight:${weight};`:''),s);
+}
+/* Every text run sits on one of these. A title is a band, a row is a box, a value
+ * is a red chip, a note is a strip — nothing is drawn straight onto the panel. */
+function triggerChip(label) {
+  const d = document.createElement('div');
+  d.style.cssText = 'height:22px;min-width:20px;padding:0 5px;border-radius:3px;display:flex;' +
+    'align-items:center;justify-content:center;font-size:9px;line-height:1;color:var(--dim);' +
+    'background:var(--tile);border:1px solid var(--rail);';
+  d.textContent = label;
+  return d;
+}
+function boxAt(x, y, w, h, radius) {
+  S.appendChild(el('px', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${radius||3}px;` +
+    `background:var(--tile);border:1px solid var(--rail);`));
+}
+function titleBand(x, y, w, text) {
+  boxAt(x, y, w, TITLE);
+  S.appendChild(centre(x + w / 2, y + (TITLE - 22) / 2 + 1, 22, 'var(--cream)', text));
+}
+function noteStrip(x, y, w, text) {
+  boxAt(x, y, w, 14);
+  S.appendChild(centre(x + w / 2, y + 3, 9, 'var(--dim)', text));
+}
+function chip(x, y, text, color, w) {
+  const cw = w || Math.max(38, text.length * 6.6 + 14);
+  S.appendChild(el('px', `left:${x}px;top:${y}px;width:${cw}px;height:16px;border-radius:3px;` +
+    `background:${color || 'var(--red)'};display:flex;align-items:center;justify-content:center;` +
+    `font-size:11px;font-weight:700;color:${color === 'var(--gold)' ? '#281E08' : '#fff'};`, text));
+  return cw;
+}
+function focusBand(x,y,w,h){
+  S.appendChild(el('px',`left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:3px;` +
+    `background:var(--rail);box-shadow:inset 0 0 0 1px #fff;`));
+}
+/* The control: a dark square with a red arrow, a red container carrying the value,
+ * and the mirrored arrow. One shape for every setting — a toggle is just a control
+ * with two values, a slider is one with ten, and neither needs its own widget. */
+function control(cx, top, value) {
+  const h = 18, ax = 16, gap = 3;
+  const vw = Math.max(30, value.length * 6.6 + 12);
+  const x0 = cx - (ax * 2 + vw + gap * 2) / 2;
+  const arrow = (x, glyph) => el('px', `left:${x}px;top:${top}px;width:${ax}px;height:${h}px;border-radius:3px;` +
+    `background:var(--tile);border:1px solid var(--rail);display:flex;align-items:center;justify-content:center;` +
+    `font-size:9px;color:var(--blind-red);`, glyph);
+  S.appendChild(arrow(x0, '◀'));
+  S.appendChild(el('px', `left:${x0 + ax + gap}px;top:${top}px;width:${vw}px;height:${h}px;border-radius:3px;` +
+    `background:var(--red);display:flex;align-items:center;justify-content:center;font-size:11px;` +
+    `font-weight:700;color:#fff;`, value));
+  S.appendChild(arrow(x0 + ax + gap + vw + gap, '▶'));
+  return ax * 2 + vw + gap * 2;
+}
+function backBtn(x,y){
+  S.appendChild(el('px',`left:${x}px;top:${y}px;width:96px;height:22px;border-radius:3px;background:var(--gold);`+
+    `display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#281E08;`,'Back'));
+}
+
+/* ── one frame ───────────────────────────────────────────────────────────── */
+let S = null;
+function drawPanel(p) {
+  const w = p.w, h = heightOf(p);
+  const x = Math.round((480 - w) / 2), y = Math.round((272 - h) / 2);
+  S.appendChild(el('panel',`left:${x}px;top:${y}px;width:${w}px;height:${h}px;`));
+  const left = x + 16, right = x + w - 16, inner = w - 32;
+
+  if (p.credits) return drawCredits(x, y, w, h, left, inner);
+  if (p.statsTab != null) return drawStatsTab(p, x, y, w, h, left, inner);
+
+  let cy = y + PAD;
+  if (p.tabs != null) {
+    // tab strip: four buttons in a centred row. The active tab is the same red
+    // container the Options entries use, so "this is the current one" and "this is
+    // pressable" are one visual language rather than a tab bar with its own rules.
+    const strip = el('px', `left:${left}px;top:${cy}px;width:${inner}px;height:${TABBAND}px;` +
+      `display:flex;align-items:center;justify-content:center;gap:6px;`);
+    strip.appendChild(triggerChip('L'));
+    TABS.forEach((t, i) => {
+      const on = i === p.tabs;
+      const d = document.createElement('div');
+      d.style.cssText = `height:${TABBAND}px;padding:0 9px;border-radius:3px;display:flex;align-items:center;` +
+        `font-size:11px;line-height:1;` +
+        `background:${on ? 'var(--red)' : 'var(--tile)'};` +
+        `border:1px solid ${on ? 'var(--red)' : 'var(--rail)'};` +
+        `color:${on ? '#fff' : 'var(--dim)'};font-weight:${on ? 700 : 400};`;
+      d.textContent = t;
+      strip.appendChild(d);
+    });
+    strip.appendChild(triggerChip('R'));
+    S.appendChild(strip);
+    cy += TABBAND + GAP;
+  } else if (!p.noTitle) {
+    titleBand(left, cy, inner, p.name);
+    cy += TITLE + GAP;
+  }
+
+  if (p.buttons) {
+    // A menu of actions is a stack of buttons, not rows with a chevron. Red is the
+    // action colour; Back keeps the orange the reference uses to separate it.
+    p.rows.forEach(([label], i) => {
+      const by = cy + i * 32;
+      const back = label === 'Back';
+      S.appendChild(el('px', `left:${left}px;top:${by}px;width:${inner}px;height:26px;border-radius:3px;` +
+        `background:${back ? 'var(--gold)' : 'var(--red)'};display:flex;align-items:center;` +
+        `justify-content:center;font-size:11px;font-weight:700;color:${back ? '#281E08' : '#fff'};` +
+        (i === 0 ? 'box-shadow:inset 0 0 0 1px #fff;' : ''), label));
+    });
+    return;
+  }
+  if (p.profileButtons) {
+    // one button per slot. The name and its record live inside the same button so
+    // the target is the whole row, and the active slot is the ringed one.
+    p.rows.forEach(([name, meta, current], i) => {
+      const by = cy + i * 32;
+      const btn = el('px', `left:${left}px;top:${by}px;width:${inner}px;height:26px;border-radius:3px;` +
+        `background:var(--red);display:flex;align-items:center;justify-content:center;gap:10px;` +
+        (current ? 'box-shadow:inset 0 0 0 1px #fff;' : ''));
+      const nm = document.createElement('div');
+      nm.style.cssText = 'font-size:11px;font-weight:700;color:#fff;line-height:1;';
+      nm.textContent = name;
+      const mt = document.createElement('div');
+      mt.style.cssText = 'font-size:11px;color:rgba(255,255,255,.72);line-height:1;';
+      mt.textContent = meta;
+      btn.appendChild(nm); btn.appendChild(mt);
+      S.appendChild(btn);
+    });
+    cy += p.rows.length * 26 + (p.rows.length - 1) * 6;
+    backBtn(left + (inner - 96) / 2, y + h - PAD - FOOT);
+    return;
+  }
+  if (p.langButtons) {
+    // a language is a choice, so it is a button; the current one carries the same
+    // white ring focus uses instead of a dot that pulled the eye off centre
+    p.rows.forEach(([name, current], i) => {
+      const by = cy + i * 32;
+      S.appendChild(el('px', `left:${left}px;top:${by}px;width:${inner}px;height:26px;border-radius:3px;` +
+        `background:var(--red);display:flex;align-items:center;justify-content:center;font-size:11px;` +
+        `font-weight:700;color:#fff;` + (current ? 'box-shadow:inset 0 0 0 1px #fff;' : ''), name));
+    });
+    cy += p.rows.length * 26 + (p.rows.length - 1) * 6;
+    if (p.note) S.appendChild(centre(x + w / 2, cy + 4, 9, 'var(--dim)', p.note));
+    backBtn(left + (inner - 96) / 2, y + h - PAD - FOOT);
+    return;
+  }
+  if (p.id === 'profile') {
+    p.rows.forEach(([name,,wins,,best], i) => {
+      const ry = cy + i * ROW;
+      if (i === 0) focusBand(left - 6, ry, inner + 12, ROW);
+      S.appendChild(txt(left, ry + 6, 11, 'var(--cream)', name, 700));
+      S.appendChild(txt(left + 108, ry + 6, 11, 'var(--dim)', 'WINS'));
+      S.appendChild(txt(left + 146, ry + 6, 11, 'var(--cream)', wins));
+      S.appendChild(txt(left + 190, ry + 6, 11, 'var(--dim)', 'BEST'));
+      S.appendChild(txt(left + 228, ry + 6, 11, 'var(--gold)', best, 700));
+      if (i === 0) S.appendChild(txt(right - 12, ry + 6, 11, 'var(--blind-red)', '●'));
+      if (i < p.rows.length - 1 && i !== 0) S.appendChild(rect(left, ry + ROW - 1, inner, 1, 'var(--rail)'));
+    });
+    cy += p.rows.length * ROW;
+  } else {
+    p.rows.forEach((r, i) => {
+      const [label, value, kind] = r;
+      const ry = cy + i * rowPitch, ty = ry + 6;
+      const focused = i === 0;
+      if (focused) focusBand(left - 6, ry, inner + 12, ROW);
+      if (kind === 'current') {
+        // no control to balance the label, so the row is centred as one pair
+        // two equal 16 px gutters around the word: the word sits on the centre line
+        // and the dot lives in the right gutter, so a marker cannot pull the word
+        // off centre the way a flex pair did
+        const row = el('px', `left:${left}px;top:${ry}px;width:${inner}px;height:${ROW}px;` +
+          `display:grid;grid-template-columns:16px auto 16px;justify-content:center;align-items:center;`);
+        const gutterL = document.createElement('div');
+        const nm = document.createElement('div');
+        nm.style.cssText = 'font-size:11px;font-weight:700;color:var(--cream);line-height:1;text-align:center;';
+        nm.textContent = label;
+        const gutterR = document.createElement('div');
+        gutterR.style.cssText = 'font-size:11px;color:var(--blind-red);line-height:1;text-align:left;';
+        gutterR.textContent = '●';
+        row.appendChild(gutterL); row.appendChild(nm); row.appendChild(gutterR);
+        S.appendChild(row);
+      } else {
+        S.appendChild(centre(left + inner * 0.26, ty, 11, 'var(--cream)', label));
+        if (kind === 'toggle' || kind === 'slider' || kind === 'stepper' || kind === 'carousel') {
+          control(left + inner * 0.74, ry + 2, value);
+        } else if (kind === 'link') {
+          S.appendChild(txt(right - 10, ty, 11, 'var(--dim)', '▸'));
+        }
+      }
+    });
+    cy += rowsH(p.rows.length);
+  }
+
+  if (p.note) { noteStrip(left, cy + 2, inner, p.note); cy += 20; }
+  backBtn(left + (inner - 96) / 2, y + h - PAD - FOOT);
+}
+function drawStatsTab(p, x, y, w, h, left, inner) {
+  const TABS = ['Records','Completion','Cards','Hands'];
+  const tabIdx = p.statsTab;
+  const strip = el('px', `left:${left}px;top:${y + PAD}px;width:${inner}px;height:${TABBAND}px;` +
+    `display:flex;align-items:center;justify-content:center;gap:6px;`);
+  strip.appendChild(triggerChip('L'));
+  TABS.forEach((t, i) => {
+    const on = i === tabIdx;
+    const d = document.createElement('div');
+    d.style.cssText = `height:${TABBAND}px;padding:0 11px;border-radius:3px;display:flex;align-items:center;` +
+      `font-size:11px;line-height:1;` +
+      `background:${on ? 'var(--red)' : 'var(--tile)'};` +
+      `border:1px solid ${on ? 'var(--red)' : 'var(--rail)'};` +
+      `color:${on ? '#fff' : 'var(--dim)'};font-weight:${on ? 700 : 400};`;
+    d.textContent = t;
+    strip.appendChild(d);
+  });
+  strip.appendChild(triggerChip('R'));
+  S.appendChild(strip);
+  const top = y + PAD + TABBAND + GAP;
+  if (p.statsTab === 0) drawStatsTiles(top, left, inner);
+  if (p.statsTab === 1) drawStatsCompletion(top, left, inner);
+  if (p.statsTab === 2) drawStatsCardTypes(top, left, inner);
+  if (p.statsTab === 3) drawStatsHands(top, left, inner);
+  backBtn(left + (inner - 96) / 2, y + h - PAD - FOOT);
+}
+
+/* One row of the stats pages: a button-shaped container with the label at the
+ * left and the number in the same red container the settings controls use, so the
+ * pages read as one family rather than a table beside a chart. */
+function statButton(left, top, w, h, label, value, segs) {
+  S.appendChild(el('px', `left:${left}px;top:${top}px;width:${w}px;height:${h}px;border-radius:3px;` +
+    `background:var(--tile);border:1px solid var(--rail);`));
+  S.appendChild(txt(left + 8, top + 5, 9, 'var(--dim)', label));
+  const cw = Math.max(38, value.length * 6.6 + 14);
+  S.appendChild(el('px', `left:${left + w - 8 - cw}px;top:${top + 5}px;width:${cw}px;height:16px;` +
+    `border-radius:3px;background:var(--red);display:flex;align-items:center;justify-content:center;` +
+    `font-size:11px;font-weight:700;color:#fff;`, value));
+  if (segs) {
+    const g = 2, segW = (w - 16 - g * 9) / 10;
+    for (let k = 0; k < 10; k++)
+      S.appendChild(rect(left + 8 + k * (segW + g), top + h - 10, segW, 5,
+                         k < segs.filled ? segs.color : 'var(--rail)'));
+  }
+}
+
+/* The focus popup every stats page shares: a white-ringed box with the detail the
+ * visualisation left out. One shape, so a focused donut, tile or bar all answer
+ * the same way. */
+function statDetail(left, top, w, title, value, note, art) {
+  const h = 46;
+  S.appendChild(el('px', `left:${left}px;top:${top}px;width:${w}px;height:${h}px;border-radius:4px;` +
+    `background:var(--rail);border:1px solid #fff;`));
+  let tx = left + 10;
+  if (art) {
+    S.appendChild(el('px', `left:${left + 8}px;top:${top + 4}px;width:26px;height:36px;border-radius:2px;` +
+      `background:${art.color};border:1px solid rgba(255,255,255,.7);display:flex;align-items:center;` +
+      `justify-content:center;font-size:11px;font-weight:700;color:#111;`, art.letter));
+    tx = left + 42;
+  }
+  S.appendChild(txt(tx, top + 5, 11, 'var(--cream)', title, 700));
+  S.appendChild(txt(tx, top + 18, 11, 'var(--gold)', value, 700));
+  S.appendChild(txt(tx, top + 32, 9, 'var(--dim)', note));
+}
+
+/* Records — six buttons in a 3×2 grid, each carrying its own label and value.
+ * A grid of tiles ranks six records at a glance; a list made the eye read down
+ * before it could compare, and the hero number only ranked the first. */
+function drawStatsTiles(top, left, inner) {
+  const stats = [
+    ['BEST HAND', '10,220', 'var(--blind-red)'],
+    ['HIGHEST ROUND', '17', 'var(--gold)'],
+    ['HIGHEST ANTE', '6', 'var(--gold)'],
+    ['MOST MONEY', '$61', 'var(--gold)'],
+    ['BEST WIN STREAK', '0', 'var(--cream)'],
+    ['RUNS WON', '12', 'var(--cream)'],
+  ];
+  const gap = 8, tw = (inner - gap * 2) / 3, th = 42;
+  stats.forEach(([label, val, color], i) => {
+    const col = i % 3, row = (i / 3) | 0;
+    const tx = left + col * (tw + gap), ty = top + row * (th + gap);
+    boxAt(tx, ty, tw, th, 4);
+    S.appendChild(txt(tx + 8, ty + 6, 9, 'var(--dim)', label));
+    S.appendChild(txt(tx + 8, ty + 17, 22, color, val, 700));
+    if (i === 0) {
+      S.appendChild(el('px', `left:${tx}px;top:${ty}px;width:${tw}px;height:${th}px;border-radius:4px;` +
+        `border:1px solid #fff;`));
+    }
+  });
+  statDetail(left, top + th * 2 + gap + 6, inner, 'BEST HAND', '10,220 points',
+             'highest single hand · reached on ante 6');
+}
+
+/* Completion — six donuts. The ring holds the percentage; the full metric name
+ * sits under it, because "STICKERS" is not what the player is completing. Focus a
+ * donut and a popup gives the detail the donut cannot: the count, and what is left. */
+function statDonut(cx, ry, pct, color) {
+  const d = 52, deg = (pct * 360).toFixed(1);
+  S.appendChild(el('px', `left:${cx - d / 2}px;top:${ry}px;width:${d}px;height:${d}px;border-radius:50%;` +
+    `background:conic-gradient(${color} 0 ${deg}deg, var(--tile) ${deg}deg 360deg);`));
+  S.appendChild(el('px', `left:${cx - d / 2 + 8}px;top:${ry + 8}px;width:${d - 16}px;height:${d - 16}px;` +
+    `border-radius:50%;background:var(--panel);`));
+  S.appendChild(centre(cx, ry + 19, 11, 'var(--cream)', `${Math.round(pct * 100)}%`, 700));
+}
+function drawStatsCompletion(top, left, inner) {
+  const rings = [
+    ['Playing Cards',   138/340, 'var(--blue)',      '138 / 340', 202, 'cards collected'],
+    ['Jokers',          92/150,  'var(--gold)',      '92 / 150',  58,  'jokers owned'],
+    ['Vouchers',        8/30,    'var(--orange)',    '8 / 30',    22,  'vouchers bought'],
+    ['Challenges',      0/20,    'var(--blind-red)', '0 / 20',    20,  'challenges beaten'],
+    ['Joker Stickers',  0/1200,  'var(--gold)',      '0 / 1200',  1200,'stickers earned'],
+    ['Deck Stake Wins', 0/120,   'var(--orange)',    '0 / 120',   120, 'stake wins'],
+  ];
+  // donuts on the left, the detail pane beside them: six rings and a pane cannot
+  // stack in 272 px, and stacking them was what left no room for the detail
+  const gridW = 210, d = 52, colGap = (gridW - 3 * d) / 2, rowH = 66;
+  const focused = 0;
+  rings.forEach(([name, pct, color], i) => {
+    const col = i % 3, row = (i / 3) | 0;
+    const cx = left + col * (d + colGap) + d / 2, cy = top + row * rowH;
+    statDonut(cx, cy, pct, color);
+    if (i === focused) {
+      S.appendChild(el('px', `left:${cx - d / 2 - 4}px;top:${cy - 4}px;width:${d + 8}px;height:${d + 8}px;` +
+        `border-radius:50%;border:1px solid #fff;`));
+    }
+    S.appendChild(centre(cx, cy + d + 3, 9, i === focused ? 'var(--cream)' : 'var(--dim)', name,
+                         i === focused ? 700 : 400));
+  });
+
+  const [name, pct, color, count, left2, note] = rings[focused];
+  const px = left + gridW + 8, pw = inner - gridW - 8, ph = 124;
+  S.appendChild(el('px', `left:${px}px;top:${top}px;width:${pw}px;height:${ph}px;border-radius:4px;` +
+    `background:var(--rail);border:1px solid #fff;`));
+  S.appendChild(txt(px + 10, top + 8, 9, 'var(--dim)', name.toUpperCase()));
+  S.appendChild(txt(px + 10, top + 20, 22, 'var(--gold)', count.split(' / ')[0], 700));
+  S.appendChild(txt(px + 10 + count.split(' / ')[0].length * 13.2 + 4, top + 29, 9, 'var(--dim)',
+                    '/ ' + count.split(' / ')[1]));
+  S.appendChild(txt(px + 10, top + 52, 9, 'var(--dim)', note));
+  S.appendChild(rect(px + 10, top + 66, pw - 20, 8, 'var(--tile)'));
+  S.appendChild(rect(px + 10, top + 66, Math.max(2, (pw - 20) * pct), 8, color));
+  S.appendChild(txt(px + 10, top + 80, 9, 'var(--cream)', `${Math.round(pct * 100)}% complete`));
+  S.appendChild(txt(px + 10, top + 94, 9, 'var(--dim)', `${left2} still to find`));
+  S.appendChild(txt(px + 10, top + 110, 9, 'var(--dim)', 'focus a ring'));
+}
+
+/* Cards — a strip of card slots, one per type, the most played card's art in
+ * each. The strip is the visualisation; the detail card under it carries the
+ * numbers, so nothing has to be crammed onto a thumbnail. */
+function drawStatsCardTypes(top, left, inner) {
+  const cards = [
+    ['JOKER', 'Blueprint', 214, 'var(--blind-red)'],
+    ['TAROT', 'The Fool', 96, 'var(--gold)'],
+    ['PLANET', 'Pluto', 88, 'var(--blue)'],
+    ['SPECTRAL', 'Ankh', 41, 'var(--orange)'],
+    ['VOUCHER', 'Overstock', 12, 'var(--cream)'],
+  ];
+  const gap = 8, tw = (inner - gap * 4) / 5, artH = 52, artW = 40, th = 92;
+  cards.forEach(([type, card, n, color], i) => {
+    const tx = left + i * (tw + gap), ty = top, focused = i === 0;
+    boxAt(tx, ty, tw, th);
+    if (focused) S.appendChild(el('px', `left:${tx}px;top:${ty}px;width:${tw}px;height:${th}px;` +
+      `border-radius:3px;border:1px solid #fff;`));
+    S.appendChild(el('px', `left:${tx + (tw - artW) / 2}px;top:${ty + 8}px;width:${artW}px;height:${artH}px;` +
+      `border-radius:2px;background:${color};border:1px solid rgba(255,255,255,.7);display:flex;` +
+      `align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#111;`, card[0]));
+    chip(tx + (tw - 34) / 2, ty + 48, String(n), 'var(--red)', 34);
+  });
+  const [type, card, n, color] = cards[0];
+  statDetail(left, top + 74, inner, `${card.toUpperCase()} · ${type}`, `${n} plays`,
+             'most played joker · 1 of 214 hands', { color, letter: card[0] });
+}
+
+/* Hands — six cards side by side, each holding one bar. A single card for the
+ * whole chart meant the focus ring was drawn round a bar inside it and cut the
+ * value above; a card per bar lets the ring encircle the value, the bar and the
+ * label together. */
+function drawStatsHands(top, left, inner) {
+  const hands = [['2 Pair',117],['3 Kind',22],['Pair',18],['Full House',14],['Straight',9],['Flush',6]];
+  const max = 117, gap = 6, cw = (inner - gap * 5) / 6, ch = 78;
+  const barW = 16, barTop = top + 18, barH = 42, base = barTop + barH;
+  hands.forEach(([name, v], i) => {
+    const bx = left + i * (cw + gap), first = i === 0;
+    boxAt(bx, top, cw, ch, 4);
+    if (first) {
+      S.appendChild(el('px', `left:${bx - 2}px;top:${top - 2}px;width:${cw + 4}px;height:${ch + 4}px;` +
+        `border-radius:5px;border:1px solid #fff;`));
+    }
+    S.appendChild(centre(bx + cw / 2, top + 6, 9, first ? 'var(--gold)' : 'var(--dim)', String(v), 700));
+    const bh = Math.max(3, Math.round((v / max) * barH));
+    S.appendChild(rect(bx + (cw - barW) / 2, base - bh, barW, bh, first ? 'var(--blind-red)' : 'var(--field)'));
+    S.appendChild(rect(bx + (cw - barW) / 2, base + 2, barW, 1, 'var(--rail)'));
+    S.appendChild(centre(bx + cw / 2, top + 64, 9, first ? 'var(--cream)' : 'var(--dim)', name, first ? 700 : 400));
+  });
+  statDetail(left, top + ch + 6, inner, 'TWO PAIR', '117 hands', '60% of every hand played · most played');
+}
+
+function drawCredits(x, y, w, h, left, inner) {
+  const cardTop = y + PAD, cardH = creditsH();
+  boxAt(left, cardTop, inner, cardH, 4);
+  let cy = cardTop + 8;
+  for (const l of CREDITS_LINES) {
+    if (l.gap) { cy += l.gap; continue; }
+    const size = l.size, col = size === 22 ? 'var(--cream)' : 'var(--dim)';
+    S.appendChild(centre(left + inner / 2, cy, size, col, l.t, size === 22 ? 700 : 400));
+    cy += size === 22 ? 22 : 13;
+  }
+  backBtn(left + (inner - 96) / 2, y + h - PAD - FOOT);
+}
+
+/* ── build the gallery ───────────────────────────────────────────────────── */
+const grid = document.getElementById('grid');
+const TODAY = {options:'260×180', game:'320×240', video:'320×240', graphics:'320×240',
+               audio:'320×240', profile:'280×210', language:'280×210',
+               stats1:'420×250', stats2:'420×250', stats3:'420×250', stats4:'420×250', stats5:'420×250', stats6:'420×250', stats7:'420×250', stats8:'420×250', credits:'320×236'};
+function build() {
+  const tbl = document.getElementById('tbl');
+  for (const p of PAGES) {
+    const cell = el('div','');
+    cell.className = 'cell';
+    const h = heightOf(p);
+    const label = el('div','');
+    label.className = 'label';
+    label.innerHTML = `<b>${p.name}</b> <span>· ${p.w}×${h}${p.tabs!=null?' · tab '+p.tabs:''}</span>`;
+    const frame = el('div','');
+    frame.className = 'frame';
+    const stage = el('div','');
+    stage.className = 'stage';
+    frame.appendChild(stage);
+    cell.appendChild(label); cell.appendChild(frame);
+    grid.appendChild(cell);
+
+    S = stage;
+    S.appendChild(el('dim'));
+    drawPanel(p);
+
+    const tr = document.createElement('tr');
+    const kind = p.credits ? 'text block' : p.statsTab != null ? '3 tabs' : (p.rows ? p.rows.length : 0);
+    tr.innerHTML = `<td>${p.name}</td><td>${kind}</td>` +
+                   `<td>${TODAY[p.id]}</td><td class="n">${p.w}×${h}</td>`;
+    tbl.appendChild(tr);
+  }
+}
+build();
+</script>
+</body>
+</html>

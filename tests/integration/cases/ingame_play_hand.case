@@ -1,0 +1,41 @@
+# ingame_play_hand — the case the frame instrument needs (#1509).
+#
+# #1480 landed the per-frame log but nothing proved a flow that *motion* lands in
+# could be driven headlessly, so the burst (deal → select → score → cashout) had
+# never been measured. This drives it: reach INGAME by input (the #1477 route, so
+# the transition is exercised rather than warped past), let the deal's automated
+# event finish — input is ignored while one runs (game_loop.c: no_input =
+# automated_event_run()) — then select cards and play.
+#
+# The assertion is [QA_HAND] (src/game.c, game_move_selected_cards_to_played_cards):
+# scoring never moves sub_stage, so no [QA_STAGE] marker distinguishes a scored
+# hand from an idle pick-hand screen. Measured on this case: frame 1831 score_start
+# → frame 1933 final_score (chips 16 × mult 1 = 16), and the burst is visible in
+# the frame log (worst non-boot frame 1986, 7.8 ms, audio 6.1 ms). Summarise with
+# scripts/frame-log-summary.py.
+name: ingame_play_hand
+start_state: boot
+input: WARP BLINDS
+input: IDLE 150
+input: CROSS 15
+input: IDLE 900
+input: UP 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 120
+input: RIGHT 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 120
+input: RIGHT 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 120
+input: DOWN 15
+input: IDLE 120
+input: CROSS 15
+input: IDLE 900
+expect_stage: stage=2 \(INGAME\)
+expect_log: \[QA_HAND\] played
+expect_done: 1
+max_seconds: 180

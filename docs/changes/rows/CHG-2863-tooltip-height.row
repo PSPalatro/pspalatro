@@ -1,0 +1,1 @@
+| 2863 | CHG-2863-tooltip-height.md | the collection tooltip's three lines each declare a height, so name, meta and description stop drawing on top of each other (#2863) | build agent | 2026-12-12 |

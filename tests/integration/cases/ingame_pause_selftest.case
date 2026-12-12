@@ -1,0 +1,20 @@
+name: ingame_pause_selftest
+# PSP-291 / #1477 - the round screen accepts input.
+#
+# Companion to blinds_select_to_ingame.case: that case gets a player INTO a
+# round from BLINDS by pressing CROSS; this one proves the INGAME screen routes
+# input once there, by opening the pause overlay. Same layer=4 / sub_stage=12
+# signature as warp_blinds_pause_selftest.case.
+#
+# WARP INGAME is used directly so the assertion is about INGAME's own input
+# handling; the input-driven route in is covered by blinds_select_to_ingame.
+#
+# 15-frame START: short presses are dropped by the unthrottled QA build.
+start_state: boot
+input: WARP INGAME
+input: IDLE 120
+input: START 15
+input: IDLE 300
+expect_stage: stage=2 \(INGAME\).*sub_stage=12 .*layer=4 .*prev_stage=2
+expect_done: 1
+max_seconds: 120

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — sidebar palette in context</title>
+<style>
+  :root{--blind:#005e99;--blindbody:#004a7a;--blindicon:#003a5e;--red:#fe5f55;--gold:#eac058;--orange:#fda200;
+        --chips:#0099ff;--mult:#ff5555;--cream:#ffeeee;--dim:#a8b0b2;--money:#ffbb55}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 20px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:14px;max-width:960px}
+  .grid{display:grid;grid-template-columns:repeat(2,auto);gap:18px 22px}
+  figure{margin:0}
+  figcaption{color:#c3d0d2;margin-bottom:4px;font-size:11px}
+  .hex{color:#7f9092;font-size:9px;margin-bottom:6px}
+  .frame{width:960px;height:544px;position:relative;overflow:hidden;border-radius:6px;
+         box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+         background:radial-gradient(120% 90% at 50% 40%, #3f6350 0%, #2b463a 60%, #1b2c25 100%)}
+  .stage{position:absolute;left:0;top:0;width:480px;height:272px;transform:scale(2);transform-origin:top left}
+  .card{position:absolute;width:34px;height:46px;background:#efe6d8;border-radius:3px;box-shadow:0 1px 0 #0004}
+  .rail{position:absolute;left:4px;top:0;width:100px;height:272px;background:var(--rail);
+        border-left:1px solid var(--blind);border-right:1px solid var(--blind)}
+  .box{position:absolute;background:var(--band);border-radius:5px}
+  .namebtn{position:absolute;left:1px;top:1px;width:88px;height:15px;background:var(--blind);border-radius:3px;
+           display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:7px}
+  .body{position:absolute;left:1px;top:18px;width:88px;height:56px;background:var(--blindbody);border-radius:3px}
+  .icon{position:absolute;left:4px;top:16px;width:24px;height:24px;background:var(--blindicon);border-radius:3px}
+  .text{position:absolute;left:31px;top:4px;width:53px;height:48px;background:var(--blindicon);border-radius:3px;
+        display:flex;flex-direction:column;justify-content:center;gap:2px;padding:2px 3px}
+  .l{font-size:5px;line-height:1;color:rgba(255,255,255,.72);letter-spacing:.04em}
+  .v{font-weight:700;line-height:1;color:var(--cream)}
+  .target{color:var(--red);font-size:13px}.reward{color:var(--gold);font-size:8px}
+  .label{font-size:6px;line-height:1;color:var(--dim)}
+  .field{position:absolute;background:var(--field);border-radius:3px;display:flex;flex-direction:column;
+         align-items:center;justify-content:center;gap:1px;text-align:center}
+  .field.row{flex-direction:row;justify-content:space-between;padding:0 4px}
+  .name{position:absolute;left:12px;top:118px;width:84px;height:10px;background:var(--field);border-radius:3px;
+        display:flex;align-items:center;padding-left:3px}
+  .bar{position:absolute;left:12px;top:132px;width:84px;height:30px;border-radius:4px;overflow:hidden;display:flex}
+  .half{display:flex;align-items:center;justify-content:center}
+  .chips{width:39px;background:var(--chips)}.mult{width:39px;background:var(--mult)}
+  .pillar{width:6px;background:var(--tile);display:flex;align-items:center;justify-content:center}
+  .tile{position:absolute;background:var(--tile);border-radius:3px;display:flex;flex-direction:column;
+        align-items:center;justify-content:flex-start;padding:2px;gap:2px}
+  .valfield{background:var(--field);border-radius:2px;width:100%;flex:1;display:flex;align-items:center;justify-content:center}
+  .btn{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       border-radius:4px;text-align:center}
+  .btn.run{background:var(--red);color:#fff}.btn.opt{background:var(--orange);color:#3a1e00}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — G1, foot band left open</h1>
+<div class="sub">Full 480×272 screen at 2×, felt and cards included, so the rail is judged against what it meets.
+Blind, score and hand get the #272F32 container; the foot stays on the rail, with only its tiles/buttons.</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const PALETTES = {
+  G1:{name:"G1 — bands darker, foot open", rail:"#313a3d", band:"#272f32", tile:"#1f2527", field:"#4a565a"},
+};
+function content(){return `
+  <div class="card" style="left:122px;top:78px"></div>
+  <div class="card" style="left:166px;top:78px"></div>
+  <div class="card" style="left:210px;top:78px"></div>
+  <div class="card" style="left:112px;top:200px"></div><div class="card" style="left:152px;top:196px"></div>
+  <div class="card" style="left:192px;top:200px"></div><div class="card" style="left:232px;top:196px"></div>
+  <div class="card" style="left:272px;top:200px"></div><div class="card" style="left:312px;top:196px"></div>
+
+  <div class="rail"></div>
+  <div class="box" style="left:8px;top:8px;width:92px;height:77px">
+    <div class="namebtn">SMALL BLIND</div>
+    <div class="body"><div class="icon"></div>
+      <div class="text"><span class="l">SCORE AT LEAST</span><span class="v target">300</span><span class="v reward">REWARD $3</span></div>
+    </div></div>
+  <div class="box" style="left:8px;top:88px;width:92px;height:20px">
+    <div class="field" style="left:2px;top:2px;width:28px;height:14px"><span class="label">ROUND</span><span class="label">SCORE</span></div>
+    <div class="field row" style="left:34px;top:2px;width:56px;height:14px">
+      <span style="width:8px;height:8px;border-radius:50%;background:var(--chips);flex:none"></span>
+      <span class="v" style="font-size:12px">12,840</span></div>
+  </div>
+  <div class="box" style="left:8px;top:111px;width:92px;height:58px"></div>
+  <div class="name"><span class="v" style="font-size:8px">Flush Lv2 35+4</span></div>
+  <div class="bar">
+    <div class="half chips"><span class="v" style="font-size:13px">1,240</span></div>
+    <div class="pillar"><span style="font-size:8px;color:var(--cream)">×</span></div>
+    <div class="half mult"><span class="v" style="font-size:13px">4.5</span></div>
+  </div>
+  <div class="box" style="left:8px;top:172px;width:92px;height:92px;background:transparent">
+    <div class="btn run" style="left:2px;top:2px;width:32px;height:43px"><span style="font-size:7px">RUN</span><span style="font-size:7px">INFO</span></div>
+    <div class="btn opt" style="left:2px;top:47px;width:32px;height:43px"><span style="font-size:7px">OPTIONS</span></div>
+    <div class="tile" style="left:36px;top:2px;width:26px;height:28px"><span class="label">HANDS</span><div class="valfield"><span class="v">4</span></div></div>
+    <div class="tile" style="left:64px;top:2px;width:26px;height:28px"><span class="label">DISC.</span><div class="valfield"><span class="v">3</span></div></div>
+    <div class="tile" style="left:36px;top:32px;width:54px;height:28px"><span class="label">CASH</span><div class="valfield"><span class="v" style="color:var(--money)">$1,250</span></div></div>
+    <div class="tile" style="left:36px;top:62px;width:26px;height:28px"><span class="label">ANTE</span><div class="valfield"><span class="v">2/8</span></div></div>
+    <div class="tile" style="left:64px;top:62px;width:26px;height:28px"><span class="label">ROUND</span><div class="valfield"><span class="v">3</span></div></div>
+  </div>`;}
+const grid=document.getElementById('grid');
+for(const p of Object.values(PALETTES)){
+  const fig=document.createElement('figure');
+  fig.innerHTML=`<figcaption>${p.name}</figcaption>
+    <div class="hex">rail/band ${p.rail} · tile ${p.tile} · field ${p.field}</div>
+    <div class="frame"><div class="stage" style="--rail:${p.rail};--band:${p.band};--tile:${p.tile};--field:${p.field}">${content()}</div></div>`;
+  grid.appendChild(fig);
+}
+</script>
+</body>
+</html>

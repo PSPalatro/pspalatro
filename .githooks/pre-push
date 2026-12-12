@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# PSPalatro pre-push hook (#1639)
+#
+# The last local moment before a ref leaves the machine. The commit lane
+# (.githooks/pre-commit -> scripts/pre-commit-checks.sh) and `make landing-gate` are
+# both moments the agent that created a state can skip, and CI is refused account-wide
+# (#1532), so nothing server-side backstops them: a lost docs/changes/INDEX.md row or a
+# committed conflict marker otherwise lands unreviewed.
+#
+# It runs the seconds-scale corpus invariants only — no build, no test suite, no `make`.
+# The membership rule and the checks themselves live in the lane:
+#
+#     scripts/pre-push-checks.sh
+#       python3 scripts/check-doc-index.py                (the corpus invariant, hard)
+#       bash    scripts/check-conflict-markers.sh --head (merge markers, hard)
+#
+# Both run in parallel, so the lane costs the slower of the two rather than their sum.
+#
+# git passes the ref list on stdin as
+#     <local ref> <local sha> <remote ref> <remote sha>
+# and aborts the push when this exits non-zero. The lane reads that list to decide
+# whether the corpus checks apply to this push (a push of `main` or a tag is not a
+# feature ref).
+#
+# Installed by scripts/install-hooks.sh (core.hooksPath = .githooks), which now installs
+# pre-commit and pre-push together.
+#
+# Escape: PSP_LATRO_SKIP_PRE_PUSH=1 skips the lane with a loud warning. Documented in
+# docs/project/GIT_WORKFLOW.md alongside the other escapes.
+
+set -uo pipefail
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+# "$@" is the remote name and its location; the lane reports them. stdin (the ref list)
+# is inherited deliberately.
+exec bash scripts/pre-push-checks.sh "$@"

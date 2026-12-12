@@ -1,0 +1,1 @@
+| 2679 | CHG-2679-log-path-and-exit-flush.md | Debug log follows the deploy folder, flushes before every exit, and says so when it cannot open | build agent | 2026-12-06 |

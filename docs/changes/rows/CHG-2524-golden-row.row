@@ -1,0 +1,1 @@
+| 2524 | CHG-2524-golden-row.md | the golden step was the one row missing from the gate verdict table: its `stale` outcome printed its own warning instead of going through `fail()`, so a run could report "pixels matched, not a pass" with no row saying so — it now records a findings row, with no change to its verdict or exit code | build agent | 2026-10-21 |

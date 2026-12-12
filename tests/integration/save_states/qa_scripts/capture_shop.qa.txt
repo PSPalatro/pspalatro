@@ -1,0 +1,37 @@
+# Win ante-1 small blind with a 5-card hand, cash out -> SHOP/MAIN.
+# Gate markers: 'stage=2 .*sub_stage=1' (WON) then 'stage=3' (SHOP).
+# If the hand scores < 300 the run is lost instead — retry the capture.
+# Verify: START -> PAUSE -> 'stage=3 ... sub_stage=12'. BLOCKED by B1.
+IDLE 3600
+LEFT 5
+IDLE 10
+LEFT 5
+IDLE 10
+CROSS 2
+IDLE 90
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+CROSS 2
+IDLE 500
+CROSS 2
+IDLE 800
+CROSS 2
+RIGHT 5
+IDLE 5
+CROSS 2
+RIGHT 5
+IDLE 5
+CROSS 2
+RIGHT 5
+IDLE 5
+CROSS 2
+SQUARE 2
+IDLE 1000
+CROSS 2
+IDLE 2200
+START 2
+IDLE 400

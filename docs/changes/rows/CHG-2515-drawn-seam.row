@@ -1,0 +1,1 @@
+| 2515 | CHG-2515-drawn-seam.md | authored and drawn are compared in one breath: the paint hook records the quad it issues (destination rect and sampled extent) and `ui_sidebar_art_quad()` exposes it, so a host test asserts the real `ui_draw()` path draws the sidebar at its recorded size — with a 99 px control that must read as a mismatch | build agent | 2026-10-20 |

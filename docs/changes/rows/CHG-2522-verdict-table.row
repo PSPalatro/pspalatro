@@ -1,0 +1,1 @@
+| 2522 | CHG-2522-verdict-table.md | the gate ends with a verdict table: one row per step recorded at `pass()`/`fail()` where the verdict is decided, `skipped` rendered rather than omitted, the exit code repeated, and the table printed last so `tail` is a correct reader — a summary derived from the log would have been a second reading of it | build agent | 2026-10-20 |

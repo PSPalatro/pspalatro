@@ -1,0 +1,1 @@
+| 2871 | CHG-2871-blind-tray.md | blind select's UP reaches the joker tray, and DOWN returns to the blind in play rather than index 0 (#2871) | build agent | 2026-12-12 |

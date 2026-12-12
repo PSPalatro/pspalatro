@@ -1,0 +1,40 @@
+# Lose ante-1 small blind: 4x single-card high-card hands (< 300 chips)
+# -> INGAME/LOST_END game-over panel. Capture-time gate marker:
+# 'stage=2 .*sub_stage=3'. Verify: START -> PAUSE -> 'stage=2 ... sub_stage=12'
+# (proves INGAME; LOST_END itself proven by the capture-time marker).
+# BLOCKED by B1 (see README.md).
+IDLE 3600
+LEFT 5
+IDLE 10
+LEFT 5
+IDLE 10
+CROSS 2
+IDLE 90
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+CROSS 2
+IDLE 500
+CROSS 2
+IDLE 800
+CROSS 2
+IDLE 15
+SQUARE 2
+IDLE 700
+CROSS 2
+IDLE 15
+SQUARE 2
+IDLE 700
+CROSS 2
+IDLE 15
+SQUARE 2
+IDLE 700
+CROSS 2
+IDLE 15
+SQUARE 2
+IDLE 2000
+START 2
+IDLE 400

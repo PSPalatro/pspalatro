@@ -1,0 +1,18 @@
+# Function copies retained in tests/unit (#2317). SHRINK-ONLY.
+#
+# Each row is `<tests path>::<function>  # why it is not linked instead`.
+# scripts/check-test-shadow-duplication.py fails when a copy is NOT listed and
+# when a listed copy no longer exists, so a row is cleared by removing the copy,
+# never by leaving the row behind. Two rows remain; both are one-line accessors
+# whose whole module (ui.c / ui_builders.c, the UI core) cannot be linked into
+# the suite without dragging in the tree it deliberately stubs. Removing either
+# needs the declared test-build interface this issue's architecture note calls
+# for, not a link-set change — that is #2324's scope.
+#
+# Regenerate keys with: python3 scripts/check-test-shadow-duplication.py --update
+#
+# game_apply_anaglyph_boss_tag, the one behavioural copy this issue found, was
+# removed: its case moved to test_events_cashout.c, which links the real game.c.
+
+tests/unit/test_input_matrix.c::ui_get_focused  # stub for src/ui/ui.c, which the input-matrix link set excludes; body is the production one-line accessor over the test-owned g_focused_node
+tests/unit/test_menu_stubs.c::ui_is_overlay_active  # stub for src/ui/ui_builders.c; the menu-draw suite links only screen/menu.c, so the one-line accessor is restated

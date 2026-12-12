@@ -1,0 +1,1 @@
+| 2490 | CHG-2490-hooks-shadow.md | the lane that was silently not running becomes visible: `check-hooks-path.sh` compares the effective `core.hooksPath` to the repo's `.githooks` (unset counts as shadowed), names both values and `install-hooks.sh`, changes no config, and reads as findings rather than could-not-audit in the gate | build agent | 2026-10-20 |

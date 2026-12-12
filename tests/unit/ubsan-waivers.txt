@@ -1,0 +1,15 @@
+# Sanitizer waivers for `make -C tests/unit run` (#1398).
+#
+# Each non-comment line is an ERE pattern (grep -E). A `runtime error:` line printed by a
+# suite is tolerated only when it matches one of these patterns; everything else fails the
+# run, even though the suite itself exited 0. Prefer fixing the finding: a waiver is for a
+# report that is known and benign, and it should say why.
+#
+# Format: <ERE pattern>   followed by a `#` reason on the same line is NOT supported —
+# the whole line is fed to grep, so put the reason on its own `#` line above the pattern.
+#
+# Example (not active):
+# # libubsan's own bootstrap runs before our allocation shims on the CI runner.
+# ^runtime error: load of misaligned address .* in libubsan
+#
+# Strict by default: no patterns below means no finding is tolerated.

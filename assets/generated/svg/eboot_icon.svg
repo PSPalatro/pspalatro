@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="80" viewBox="0 0 144 80">
+  <!-- EBOOT ICON0 (GH #2634). Project-owned art: a playing card with a spade,
+       drawn from scratch so the EBOOT has a PSP-legal icon without the
+       game-derived press-kit PNG. Palette is RGBA4444-safe (n*17 per channel). -->
+  <rect x="0" y="0" width="144" height="80" fill="#232629"/>
+  <rect x="0" y="0" width="144" height="4" fill="#E0B428"/>
+  <rect x="0" y="76" width="144" height="4" fill="#D2232A"/>
+
+  <!-- card -->
+  <rect x="49" y="9" width="46" height="62" rx="5" fill="#111111"/>
+  <rect x="51" y="11" width="42" height="58" rx="4" fill="#D2232A" stroke="#E0B428" stroke-width="2"/>
+
+  <!-- spade: two lobes, a point, and a stem -->
+  <circle cx="66" cy="42" r="7" fill="#FFFFFF"/>
+  <circle cx="78" cy="42" r="7" fill="#FFFFFF"/>
+  <polygon points="72,24 59,45 85,45" fill="#FFFFFF"/>
+  <rect x="69.5" y="44" width="5" height="13" fill="#FFFFFF"/>
+  <rect x="64" y="57" width="16" height="4" fill="#FFFFFF"/>
+
+  <!-- suit pips, top-left and bottom-right -->
+  <circle cx="59" cy="22" r="2.5" fill="#E0B428"/>
+  <circle cx="85" cy="58" r="2.5" fill="#E0B428"/>
+</svg>

@@ -1,0 +1,19 @@
+name: warp_blinds_pause_selftest
+# PSP-291 pipeline self-test: no save state needed.
+#
+# Why not "WARP MENU -> CROSS": debug_warp_to() and game_start_run()
+# direct-write the stage — only game_go_to_stage() emits [QA_STAGE], so plain
+# warps/landings never produce a marker. Verified-working marker path
+# (PSP-289 verification): WARP BLINDS then START opens the pause overlay via
+# game_go_to_stage(BLINDS, PAUSE_OVERLAY) ->
+# "[QA_STAGE] stage=1 (BLINDS) sub_stage=12 layer=4 prev_stage=1".
+# That asserts: driver script ran, WARP landed BLINDS, injected button routed,
+# transition logged. Full pipeline end-to-end.
+start_state: boot
+input: WARP BLINDS
+input: IDLE 60
+input: START 2      # open pause overlay -> game_go_to_stage marker
+input: IDLE 60
+expect_stage: stage=1 .*sub_stage=12 .*layer=4 .*prev_stage=1
+expect_done: 1
+max_seconds: 120

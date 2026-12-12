@@ -1,0 +1,23 @@
+# The change-record index is a shared append point; let git union it (#1657).
+#
+# Every lane that used to land a change appended one row to docs/changes/INDEX.md. Two
+# lanes in flight conflicted on that row deterministically — measured over one 12-hour
+# window of main: 63 of 135 commits touched this file — and each resolution needs a full
+# re-verify, because a hand-resolved conflict is code the gate has never seen. Two
+# defects have already come out of resolving it by hand: a dropped CHG-1615 row (repaired
+# by CHG-1637) and a dropped closing brace in src/ui/sidebar.c.
+#
+# union keeps both sides' appended lines, which is exactly what an append-only table
+# wants. It only ever ADDS, so a lane that edits a row already on main would keep both
+# versions silently — that is why this ships with the duplicate check in
+# scripts/check-doc-index.py, and why the two rows main already carries twice (1059,
+# 1549) are removed in the same change.
+#
+# #2479: union only ever helped a LOCAL merge or rebase. GitHub's merge commit does not
+# run repository merge drivers, so a sibling landing on main still produced a conflict on
+# the server, and the row was resolved by hand anyway. The table is closed to new rows at
+# CHG-2479: a change now writes docs/changes/rows/<record>.row, one file per change,
+# which two lanes can add without a conflict. The driver stays for the historical table
+# (an in-flight lane cut before the cutover still appends to it) and for a local merge of
+# two such lanes.
+docs/changes/INDEX.md merge=union

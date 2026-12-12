@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — shop layout</title>
+<style>
+  :root{
+    --felt:#3A5B47; --sidebar:#2C3536; --frame:#3A4E51; --band:#1A2123; --field:#2B3635;
+    --tag:#F3B958;          /* COLOR_GAME_MONEY  #F3B958 — price tags and the wallet */
+    --ink:#281E08;          /* COLOR_TEXT_ON_GOLD #281E08 — text on a gold fill */
+    --shop-red:#D42424;     /* COLOR_SHOP_RED      #D42424 — Next Round */
+    --shop-green:#2BA840;   /* COLOR_SHOP_GREEN    #2BA840 — Reroll */
+    --label:rgba(255,255,255,.5); /* COLOR_SHOP_TEXT_MUTED — zone names */
+    --sold:rgba(255,255,255,.27); /* COLOR_BORDER — the sold ghost */
+    --text:#FFEEEE;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:#14181a; color:#cfd6d6; font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+       display:flex; flex-direction:column; align-items:center; padding:14px 12px 150px}
+  h1{font-size:13px; font-weight:600; color:#9fb3b3}
+  .sub{font-size:11px; color:#6f7f7f; margin-bottom:10px}
+  .psp{width:960px; height:544px; position:relative; overflow:hidden; border-radius:6px;
+       box-shadow:0 12px 40px #000a, 0 0 0 6px #0a0d0e, 0 0 0 7px #232b2b; background:var(--felt)}
+  #screen{position:absolute; inset:0; transform:scale(2); transform-origin:top left; width:480px; height:272px; overflow:hidden;
+          background:var(--felt) url("../../assets/originals/felt_paint.png") center/cover}
+  .px{position:absolute}
+  .card{position:absolute; background:#efe6d8; border-radius:3px; box-shadow:0 1px 2px #0006}
+  .back{background:#8a6a4a}
+  .tray{position:absolute; background:rgba(0,0,0,.20); border-radius:8px}
+  .btn{position:absolute; border-radius:4px; display:flex; align-items:center; justify-content:center;
+       font-size:6px; font-weight:700; letter-spacing:.04em; color:#fff; text-align:center; line-height:1.15}
+  .next{background:var(--shop-red)} .reroll{background:var(--green)}
+  .price{position:absolute; font-size:6px; font-weight:700; color:var(--wallet); text-align:center}
+  .slot-label{position:absolute; font-size:5px; letter-spacing:.06em; color:#dfe6e6; text-align:center}
+  /* sidebar */
+  .sb{left:4px; top:0; width:100px; height:272px; background:var(--sidebar); border:1px solid var(--frame); border-radius:6px}
+  .sign{left:8px; top:8px; width:92px; height:26px; background:var(--gold); border-radius:4px;
+        display:flex; align-items:center; justify-content:center; font-size:7px; font-weight:700;
+        letter-spacing:.14em; color:var(--ink)}
+  .stat{position:absolute; font-size:5px; color:#b8c3c3; letter-spacing:.05em}
+  .stat b{font-size:8px; color:var(--text)}
+  #bar{position:fixed; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:10px;
+       background:#f2f2f0; color:#111; border-radius:999px; padding:8px 14px; box-shadow:0 8px 26px #0008; font-size:12px}
+  #bar button{border:0; background:#111; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer}
+  .notes{max-width:960px; margin-top:14px; color:#93a3a3; font-size:11px; line-height:1.5}
+  .palette{max-width:960px; margin-top:12px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;
+           font-size:10px; color:#9fb3b3}
+  .sw{display:inline-flex; align-items:center; gap:6px}
+  .sw i{width:14px; height:14px; border-radius:3px; display:inline-block; border:1px solid #ffffff22}
+  .notes b{color:#cfd6d6}
+  .notes code{color:#c9d7a8}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — shop as the panel's overlay</h1>
+<div class="sub">480 × 272 at 2× · panel <code>112,82 300×190</code> · sidebar, owned row and deck stay visible · ← → to switch</div>
+
+<div class="psp"><div id="screen">
+  <!-- sidebar (shop variant) -->
+  <div class="px sb"></div>
+  <div class="px sign">SHOP</div>
+  <div class="px stat" style="left:12px;top:40px;font-size:5px">IMPROVE YOUR RUN</div>
+  <div class="px stat" style="left:12px;top:58px">ROUND SCORE<br><b>0</b></div>
+  <div class="px stat" style="left:12px;top:86px">HANDS <b>4</b> · DISC <b>4</b></div>
+  <div class="px stat" style="left:12px;top:104px">MONEY <b style="color:#FFBB55">$10</b></div>
+  <div class="px stat" style="left:12px;top:122px">ANTE <b>1/8</b> · ROUND <b>1</b></div>
+  <div class="px tray" style="left:8px;top:150px;width:92px;height:26px"></div>
+  <div class="px tray" style="left:8px;top:180px;width:92px;height:26px"></div>
+  <div class="px stat" style="left:12px;top:158px">JOKERS 0/5</div>
+  <div class="px stat" style="left:12px;top:188px">VOUCHERS 0/2</div>
+  <div class="px stat" style="left:12px;top:220px">DECK 52/52</div>
+
+  <!-- owned row: jokers + consumables (context) -->
+  <div class="px tray" style="left:108px;top:4px;width:260px;height:70px"></div>
+  <div class="px tray" style="left:372px;top:4px;width:104px;height:70px"></div>
+  <div class="px stat" style="left:114px;top:8px">OWNED · JOKERS</div>
+  <div class="px stat" style="left:378px;top:8px">CONSUMABLES</div>
+  <div class="card" style="left:116px;top:16px;width:34px;height:46px"></div>
+  <div class="card" style="left:158px;top:16px;width:34px;height:46px"></div>
+
+  <!-- deck column -->
+  <div class="card back" style="left:431px;top:220px;width:34px;height:46px"></div>
+
+  <!-- the panel (58): the shop draws inside it -->
+  <div class="px" id="panel" style="left:112px;top:82px;width:300px;height:190px;border-radius:6px;
+       background:rgba(0,0,0,.08);box-shadow:inset 0 0 0 1px #ffffff10"></div>
+
+  <div id="shop"></div>
+</div></div>
+
+<div class="palette" id="pal"></div>
+<div class="notes" id="notes"></div>
+<div id="bar">
+  <button id="prev">←</button><span><b id="key">A</b> — <span id="name">Current</span></span><button id="next">→</button>
+</div>
+
+<script>
+const el = id => document.getElementById(id);
+const shop = el('shop');
+const P = {x:112, y:82, w:300, h:190};
+
+/* ── primitives ─────────────────────────────────────────────────────────── */
+const card  = (x,y,w=46,h=62) => `<div class="card" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`;
+const tray  = (x,y,w,h,r=8,a=.20) => `<div class="px" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background:rgba(0,0,0,${a})"></div>`;
+const tag   = (x,y,w,h,text,bg='#F3B958',fg='#281E08') =>
+  `<div class="px" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:3px;background:${bg};` +
+  `display:flex;align-items:center;justify-content:center;font-size:6px;font-weight:700;color:${fg}">${text}</div>`;
+const btn   = (x,y,w,h,cls,text) =>
+  `<div class="px" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:4px;${cls};` +
+  `display:flex;align-items:center;justify-content:center;font-size:6px;font-weight:700;letter-spacing:.04em;color:#fff">${text}</div>`;
+const label = (x,y,text,color='rgba(255,255,255,.5)') =>
+  `<div class="px" style="left:${x}px;top:${y}px;font-size:5px;letter-spacing:.12em;font-weight:700;color:${color}">${text}</div>`;
+const wallet = (x,y,text='$10') =>
+  `<div class="px" style="left:${x}px;top:${y}px;font-size:8px;font-weight:700;color:#F3B958">${text}</div>`;
+
+const nextCls  = 'background:var(--shop-red)';
+const rerollCls = 'background:var(--shop-green)';
+const dimCls   = 'background:#3a4a44;color:#8fa39b';
+
+/* ── variants ───────────────────────────────────────────────────────────── */
+function renderA(){ /* what ships */
+  const o = [];
+  o.push(btn(129, 99, 72, 32, nextCls, 'NEXT ROUND'));
+  o.push(btn(129, 134, 72, 32, rerollCls, 'REROLL $5'));
+  o.push(card(229, 99)); o.push(card(283, 99));
+  o.push(tag(240, 164, 24, 10, '$4')); o.push(tag(294, 164, 24, 10, '$5'));
+  o.push(tray(116, 173, 97, 84, 8, .10));
+  o.push(card(140, 182)); o.push(tag(146, 247, 26, 10, '$10'));
+  o.push(tray(221, 173, 110, 84, 8, .10));
+  o.push(card(232, 190, 34, 46)); o.push(card(278, 190, 34, 46));
+  o.push(tag(236, 247, 24, 10, '$4')); o.push(tag(282, 247, 24, 10, '$4'));
+  return o.join('');
+}
+
+function renderD(){ /* labelled trays */
+  const o = [];
+  o.push(label(119, 90, 'SHOP'));
+  o.push(wallet(360, 87));
+  o.push(btn(129, 104, 72, 32, nextCls, 'NEXT ROUND'));
+  o.push(btn(129, 139, 72, 32, rerollCls, 'REROLL $5'));
+  // zone 1
+  // cards are centred in their trays: the pair on the tray's axis, not the tray's left
+  o.push(label(219, 90, 'CARDS'));
+  o.push(tray(213, 96, 188, 82)); // 12 px clear of the button column (ends 201)
+  const c1 = 213 + (188 - (46 * 2 + 24)) / 2; // 249
+  o.push(card(c1, 100)); o.push(card(c1 + 70, 100));
+  o.push(tag(c1 + 11, 166, 24, 10, '$4')); o.push(tag(c1 + 81, 166, 24, 10, '$5'));
+  // zone 2: the packs are the bigger item, so they get the row's full height —
+  // 46 x 70 against the cards' 46 x 62 — and their tags hang on the corners.
+  o.push(label(119, 184, 'VOUCHER'));
+  o.push(tray(119, 190, 110, 74));
+  const v1 = 119 + (110 - 46) / 2; // 151
+  o.push(card(v1, 192, 46, 70)); o.push(tag(v1 + 12, 250, 26, 10, '$10'));
+  o.push(label(237, 184, 'BOOSTERS'));
+  o.push(tray(237, 190, 168, 74));
+  const b1 = 237 + (168 - (46 * 2 + 24)) / 2; // 261
+  o.push(card(b1, 192, 46, 70)); o.push(card(b1 + 70, 192, 46, 70));
+  o.push(tag(b1 + 12, 250, 24, 10, '$4')); o.push(tag(b1 + 82, 250, 24, 10, '$4'));
+  return o.join('');
+}
+
+function renderD2(){ /* labelled trays, larger cards: rows 86 / 62 */
+  const o = [];
+  o.push(label(119, 90, 'SHOP'));
+  o.push(wallet(360, 87));
+  o.push(btn(129, 104, 72, 32, nextCls, 'NEXT ROUND'));
+  o.push(btn(129, 139, 72, 32, rerollCls, 'REROLL $5'));
+  // zone 1: 56 x 76 cards (the 34:46 aspect), price tags on their bottom corners
+  o.push(label(219, 104, 'CARDS'));
+  o.push(tray(213, 110, 188, 86));
+  const c1 = 213 + (188 - (56 * 2 + 20)) / 2; // 241
+  o.push(card(c1, 112, 56, 76)); o.push(card(c1 + 76, 112, 56, 76));
+  o.push(tag(c1 + 16, 176, 26, 12, '$4')); o.push(tag(c1 + 92, 176, 26, 12, '$5'));
+  // zone 2: 62 px row, voucher and packs still 34:46
+  o.push(label(119, 200, 'VOUCHER'));
+  o.push(tray(119, 206, 110, 62));
+  const v1 = 119 + (110 - 46) / 2; // 151
+  o.push(card(v1, 210, 46, 56)); o.push(tag(v1 + 10, 254, 26, 10, '$10'));
+  o.push(label(237, 200, 'BOOSTERS'));
+  o.push(tray(237, 206, 168, 62));
+  const b1 = 237 + (168 - (46 * 2 + 24)) / 2; // 261
+  o.push(card(b1, 210, 46, 56)); o.push(card(b1 + 70, 210, 46, 56));
+  o.push(tag(b1 + 10, 254, 24, 10, '$4')); o.push(tag(b1 + 80, 254, 24, 10, '$4'));
+  return o.join('');
+}
+
+function renderE(){ /* action rail + two goods zones */
+  const o = [];
+  // the rail: actions and wallet are a different KIND of thing, so a different surface
+  o.push(tray(119, 89, 72, 179, 8, .34));
+  o.push(label(129, 95, 'ACTIONS', '#cfd6d6'));
+  o.push(btn(125, 106, 60, 34, nextCls, 'NEXT ROUND'));
+  o.push(btn(125, 144, 60, 34, rerollCls, 'REROLL $5'));
+  o.push(btn(125, 182, 60, 22, dimCls, 'REROLL $8')); // unaffordable: shown, dimmed
+  o.push(wallet(137, 232));
+  // goods
+  o.push(label(203, 90, 'CARDS'));
+  o.push(tray(199, 96, 202, 82));
+  o.push(card(236, 100)); o.push(card(296, 100));
+  o.push(tag(236, 166, 24, 10, '$4')); o.push(tag(296, 166, 24, 10, '$5'));
+  o.push(label(203, 184, 'VOUCHER · BOOSTERS'));
+  o.push(tray(199, 190, 202, 74));
+  o.push(card(212, 194, 46, 52)); o.push(tag(218, 250, 26, 10, '$10'));
+  o.push(card(288, 194, 46, 52)); o.push(card(344, 194, 46, 52));
+  o.push(tag(294, 250, 24, 10, '$4')); o.push(tag(350, 250, 24, 10, '$4'));
+  return o.join('');
+}
+
+function renderF(){ /* rules and hanging tags, no fills */
+  const o = [];
+  o.push(label(119, 90, 'SHOP'));
+  o.push(wallet(360, 87));
+  o.push(btn(129, 104, 72, 32, nextCls, 'NEXT ROUND'));
+  o.push(btn(129, 139, 72, 32, rerollCls, 'REROLL $5'));
+  // zone 1: cards on the felt, a rule beneath the row and a label at its left
+  o.push(card(224, 100)); o.push(card(286, 100));
+  o.push(tag(246, 150, 26, 12, '$4')); o.push(tag(308, 150, 26, 12, '$5')); // on each card's corner
+  o.push(`<div class="px" style="left:119px;top:176px;width:286px;height:1px;background:#ffffff33"></div>`);
+  o.push(label(119, 181, 'VOUCHERS & BOOSTERS'));
+  o.push(card(137, 192, 46, 56)); o.push(tag(159, 236, 26, 12, '$10'));
+  o.push(card(252, 192, 46, 56)); o.push(tag(274, 236, 24, 12, '$4'));
+  o.push(card(318, 192, 46, 56)); o.push(tag(340, 236, 24, 12, '$4'));
+  o.push(`<div class="px" style="left:119px;top:262px;width:286px;height:1px;background:#ffffff33"></div>`);
+  return o.join('');
+}
+
+const V = {
+  A:{name:'Current',           r:renderA, n:"<b>A — what ships.</b> Buttons, two 46 px cards, a voucher and a bay, all on one grey rectangle. Nothing says which shelf is which, and the only price is a 3×6 line under each item."},
+  D:{name:'Labelled trays',    r:renderD, n:"<b>D — the same arrangement, named.</b> Each shelf is a tray with its name above it (<code>CARDS</code>, <code>VOUCHER</code>, <code>BOOSTERS</code>), the wallet sits in the panel's top-right, and every item is <b>centred in its tray</b>. The packs are the bigger purchase, so they take the row's full height — <b>46×70 against the cards' 46×62</b> — with their price tags on the corners. The button column is unchanged."},
+  D2:{name:'D with larger cards', r:renderD2, n:"<b>D2 — D with the cards grown.</b> The top shelf takes 86 px of the panel (the bottom row gives up 12) so the cards go from <b>46×62 to 56×76</b>, keeping the 34:46 aspect: 21% taller, 48% more area. The price tags hang on each card's bottom corner to buy back the line they used to take."},
+  E:{name:'Action rail',       r:renderE, n:"<b>E — actions and goods are different things.</b> A 72 px <b>action rail</b> (darker, its own surface) holds Next Round, Reroll, the dimmed unaffordable Reroll and the wallet; two labelled zones hold the goods (<code>CARDS</code>, <code>VOUCHER · BOOSTERS</code>). The rail is the fix for 'just a grey background': one edge is controls, the rest is stock."},
+  F:{name:'Rules and hanging tags', r:renderF, n:"<b>F — no fills at all.</b> The items sit on the felt, each zone closed by a 1 px rule with a caps label, and every price is a tag hanging off its item's corner. The lightest look and the clearest prices, but it has the least 'container' of the three."},
+};
+const order = ['A','D','D2','E','F'];
+const params = new URLSearchParams(location.search);
+let current = V[params.get('variant')] ? params.get('variant') : 'D';
+
+function render(){
+  shop.innerHTML = V[current].r();
+  el('key').textContent = current;
+  el('name').textContent = V[current].name;
+  el('notes').innerHTML = V[current].n;
+  const u = new URLSearchParams(location.search); u.set('variant', current); history.replaceState(null,'','?'+u);
+}
+el('prev').onclick = () => { const i = order.indexOf(current); current = order[(i-1+order.length)%order.length]; render(); };
+el('next').onclick = () => { const i = order.indexOf(current); current = order[(i+1)%order.length]; render(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') el('prev').click();
+  if (e.key === 'ArrowRight') el('next').click();
+});
+const PAL = [
+  ['shelf',            'rgba(0,0,0,.20)',        'panel_shadow · 0.20'],
+  ['zone name',        'rgba(255,255,255,.5)',   'COLOR_SHOP_TEXT_MUTED'],
+  ['price tag',        '#F3B958',                'COLOR_GAME_MONEY'],
+  ['tag ink',          '#281E08',                'COLOR_TEXT_ON_GOLD'],
+  ['wallet',           '#F3B958',                'COLOR_GAME_MONEY'],
+  ['Next Round',       '#D42424',                'COLOR_SHOP_RED'],
+  ['Reroll',           '#2BA840',                'COLOR_SHOP_GREEN'],
+  ['unaffordable',     '#333355',                'COLOR_SHOP_UNAFFORDABLE'],
+  ['SOLD ghost',       'rgba(255,255,255,.27)',  'COLOR_BORDER'],
+];
+el('pal').innerHTML = PAL.map(([n,c,k]) =>
+  `<span class="sw"><i style="background:${c}"></i>${n} <span style="color:#5f6f6f">${k}</span></span>`).join('');
+render();
+</script>
+</body>
+</html>

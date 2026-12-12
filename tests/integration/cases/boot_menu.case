@@ -1,0 +1,21 @@
+name: boot_menu
+# PSP-291 seed 1 — cold boot reaches a playable, marker-proven state.
+#
+# Spec's literal "expect stage=0" is unassertable: boot and menu landings
+# direct-write the stage; [QA_STAGE] fires only from game_go_to_stage() /
+# game_switch_stage() (src/game_state.c). Prove the full pipeline instead:
+# boot survives the ~22-25 s asset-load stall, WARP lands BLINDS, injected
+# START opens the pause overlay via game_go_to_stage(BLINDS, PAUSE_OVERLAY):
+#   [QA_STAGE] stage=1 (BLINDS) sub_stage=12 layer=4 prev_stage=1
+start_state: boot
+# No pre-warp settle needed: driver script consumption starts after the
+# asset-load stall, and headless software rendering is slower than real-time,
+# so large frame idles blow the wall-clock budget (observed: 1800-frame IDLE
+# alone exceeded 180 s).
+input: WARP BLINDS
+input: IDLE 60
+input: START 2       # open pause overlay -> transition marker
+input: IDLE 60
+expect_stage: stage=1 .*sub_stage=12 .*layer=4 .*prev_stage=1
+expect_done: 1
+max_seconds: 180

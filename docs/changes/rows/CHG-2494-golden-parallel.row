@@ -1,0 +1,1 @@
+| 2494 | CHG-2494-golden-parallel.md | Golden gate captures run in a bounded pool (GOLDEN_GATE_JOBS, default min(cpu, 4), =1 serial) reusing the sweep's per-worker homes; 290 s → 88 s on the 5-screen scope, byte-identical verdicts; the run names why each screen was compared and a docs-only diff costs zero captures | build agent | 2026-10-20 |

@@ -1,0 +1,12 @@
+# src/ modules no host test can REACH, i.e. that no tests/unit target links
+# and no test TU includes (GH #1288). The check fails when this file and the
+# tree disagree in EITHER direction (#2124):
+#
+#   a row here that is now reachable  -> stale debt, clear with --update
+#   a module that stops being reachable -> rot, the thing this exists to catch
+#
+# An EMPTY file means every module is LINKABLE from a host test. It does NOT
+# mean every module is EXERCISED: a suite may link a module and run a weak
+# stub for all of it (#2109). Reachability is linkability, never coverage.
+#
+# Regenerate with: python3 scripts/check-test-reachability.py --update

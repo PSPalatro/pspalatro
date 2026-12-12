@@ -1,0 +1,1 @@
+| 2528 | CHG-2528-sidebar-design-record.md | the sidebar design becomes findable: the wireframe is saved under `docs/design/wireframes/`, the spec gains the band rects, the container table and the sampled palette with its RGBA4444 values, and the three tones that collapse to one on device are recorded as intended | build agent | 2026-10-21 |

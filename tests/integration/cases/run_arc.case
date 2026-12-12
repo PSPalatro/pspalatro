@@ -1,0 +1,47 @@
+name: run_arc
+# The run's entry half, by input: BLINDS -> INGAME -> a hand actually played. Issue #2199.
+#
+# Every committed case stopped at INGAME until this one. #1479 proved a hand could
+# be *scored*; what was missing is that the button that plays it is SQUARE, and
+# that the hand the RNG deals is a Pair scoring far too little to clear the blind.
+#
+# HOP INVENTORY, and what is proven at each:
+#
+#   1. WARP BLINDS            — shortcut entry. The menu route is #1477's and this
+#                               is the documented starting point (#1477 case).
+#   2. CROSS                   -> INGAME          REAL transition (prev_stage=1)
+#   3. UP/CROSS x3             -> select three cards
+#   4. SQUARE                  -> play the hand   REAL, via [QA_HAND]
+#   5. blind cleared -> SHOP   — NOT REACHABLE BY INPUT in this driver; see below.
+#
+# The step-5 seam is measured, not assumed. The small blind wants 300 chips and
+# the hand this driver can assemble scores 20 (a Pair), so clearing it needs ~15
+# hands at ~900 frames each. This case drives one hand and records the result
+# rather than pretending the seam is crossed: `run_arc_shop_exit.case` picks up at
+# the shop, entered by WARP, and says so in its own header.
+#
+# Assertions: the INGAME transition (a [QA_STAGE] with prev_stage, which
+# debug_warp_to() never emits) and [QA_HAND]. A warp echo can satisfy neither.
+start_state: boot
+input: WARP BLINDS
+input: IDLE 150
+input: CROSS 15
+input: IDLE 900
+input: UP 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 60
+input: RIGHT 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 60
+input: RIGHT 15
+input: IDLE 60
+input: CROSS 15
+input: IDLE 120
+input: SQUARE 15
+input: IDLE 1200
+expect_stage: stage=2 \(INGAME\).*prev_stage=1
+expect_log: \[QA_HAND\] played
+expect_done: 1
+max_seconds: 400

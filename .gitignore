@@ -1,0 +1,191 @@
+# Build outputs
+*.PBP
+*.SFO
+*.elf
+*.o
+*.dSYM/
+tests/unit/*.dSYM/
+build/
+
+# Compiled binaries (root-level tools)
+bake
+preview
+frames.bin
+frames_info.h
+bake_frames.c
+preview.c
+
+# Test executables (binaries, not source .c files)
+tests/unit/test_*
+!tests/unit/test_*.c
+!tests/unit/test_*_preamble.h
+tests/unit/test_results.json
+tests/unit/*.dat
+tests/unit/*.dat.bak
+tests/unit/*.ini
+tests/unit/*.ini.bak
+
+# Runtime save data — never sources (#2600). Every host suite that exercises the
+# save paths writes its save into its own cwd, and scripts/gates/edit-gate.sh runs
+# ./tests/unit/<suite> from the repo root, so a gate run leaves them at the root.
+# tests/unit/* above covers the `make -C tests/unit run` cwd. These must stay
+# untracked: a tracked copy (highscores.dat, profile1.dat, added by accident in
+# c4494fc8) was deleted by the next test run, so the tree read dirty and the edit
+# gate reported both as a coverage gap because they appeared in the diff.
+# Root-anchored on purpose (assets/settings.ini IS a tracked fixture).
+# PROFILE_COUNT is 3 (src/game_types.h) — profileN.dat for slots 1..3.
+/save.dat
+/save.dat.bak
+/highscores.dat
+/highscores.dat.bak
+/collection.dat
+/collection.dat.bak
+/challenges.dat
+/challenges.dat.bak
+/profile[1-3].dat
+/profile[1-3].dat.bak
+/settings.ini
+/settings.ini.bak
+
+# PSP SDK (bundled toolchain)
+pspdev/
+
+# User-provided copyrighted assets (DMCA risk — never commit)
+# These are required for the build but must be supplied by the user.
+# See ADR-0002 and scripts/setup_user_assets.sh for setup.
+/Balatro V0.11/*
+!/Balatro V0.11/README.md
+/assets/user-provided/*
+!/assets/user-provided/.gitkeep
+!/assets/user-provided/README.md
+# Third-party reference screenshots (GUIDB scraper output — same DMCA logic).
+# scripts/scrape-guidb.py regenerates these; manifest.json IS committed.
+/assets/originals/guidb/*.jpg
+/assets/originals/guidb/frames/*.jpg
+*.love
+game.love
+
+# Font generation tool
+fontbm/
+
+# Stale derived carray output from the pre-PSP-47 pipeline (retired by #1072;
+# the build now regenerates into build/generated/ at compile time). Never track.
+src/generated/
+
+# Runtime logs
+logs/
+
+# PPSSPP capture artifacts (root-level outputs of scripts/ppsspp-capture.sh)
+build.log
+build-errors.log
+build-warnings.log
+ppsspp*.log
+ppsspp-result.txt
+
+# Golden-frame harness run output (compare.json, ppsspp.log, captured raw, diff
+# previews) — rewritten by every run. The committed golden lives one level up in
+# golden/. CI passes --workdir "$RUNNER_TEMP/golden-artifacts" and never writes here.
+tests/integration/golden/artifacts/
+
+# Obsidian vault config (user-specific)
+.obsidian/
+# macOS
+.DS_Store
+
+# Editor/IDE
+*.local.sh
+
+# Tool internals
+.omo/
+
+# Stray artifact files (compiler flags accidentally created as files)
+-D_PSP_FW_VERSION=*
+-g
+%s
+
+# Nested git worktrees (managed by git worktree, not part of repo)
+PSP-latro-blinds/
+PSP-latro-ingame/
+PSP-latro-menu/
+PSP-latro-shop/
+
+# Agent sandboxes (ephemeral worktrees for automated fixes)
+/.agent_sandboxes/
+
+# Unpacked Lua sources
+*_unpacked/
+
+# Generated analysis dumps
+codebase-digest.txt
+repomix-output.xml
+
+.eboot-size-history
+.github/caveman-copilot/
+
+* -DPHASE_BUILD
+
+# Sibling worktree dirs (never tracked)
+**-worktrees/
+*.d
+assets/textures/*.bin
+assets/textures/*.h
+
+# openlore analysis artifacts (regenerated via `openlore analyze`)
+.openlore/analysis/
+.openlore/vector-index/
+.openlore/serve.json
+
+# Repo hygiene sweep #2 (#859): artifacts that must never be tracked again
+tests/test_results.json
+compile_commands.json
+.feature-test
+assets/anim_frames.bin
+__pycache__/
+
+# qa_case.sh scratch dirs (QA_CASE_WORKDIR/QA_CASE_KEEP=1)
+qa_case_artifacts/
+
+# Hermes worktree mode (`hermes -w`): trees live under the primary checkout's .worktrees/.
+# Hermes appends this line itself on every creation; committing it makes that a no-op so
+# checkouts stop reading dirty (#1392).
+.worktrees/
+.smart-env/
+daily/
+# JEV parity sweep output — regenerable in ~2 min via
+# scripts/jev-parity-check.py --all; findings live in docs/jev-integration.md
+reports/jev-parity/
+
+# pack-pbp build inputs: required to build the EBOOT, not source.
+# Untracked on purpose -- see docs/project/CONTEXT.md on licensed assets.
+# Anchored (#2609): the unanchored `ICON0.PNG`/`PIC1.PNG` also ignored a same-named
+# file anywhere in the tree, and -- the measured point -- they never applied to the
+# copies already in the index, so they refused nothing. The guard is
+# `make check-no-game-assets`; these lines only keep a NEW copy out of the index.
+/assets/ICON0.PNG
+/assets/PIC1.PNG
+
+# Game-derived image paths (#2609, research/exclusions.md §1). Same caveat: these keep
+# a new file out of the index, and `git add -f` beats them. The check is the mechanism.
+# Directory rules where the directory is wholly derived (16/16 atlases, 19/19
+# textures), so a re-resample under a new filename is refused too. NOT `assets/**`:
+# assets/originals/*.png and assets/generated/** are ours.
+/assets/originals/atlases/
+/assets/originals/textures/
+# #2858/#2906: the design wireframes load their art from here, and the directory was a
+# third tracked copy of the game's sheets. It is a LOCAL derivation now — `make
+# prototype-assets` fills it from the extraction — so it is never committed.
+/tools/prototype/assets/
+/assets/PIC1_converted.png
+/assets/ICON0_converted.png
+/docs/images/*.png
+
+# PPSSPP save states (#2633). A .ppst is a guest-RAM snapshot: 40.5 MB inflated, with the
+# atlas carrays and game audio in it. Derived content, not source, so it does not
+# publish. The directory is wholly captures — no authored file lives there.
+/tests/integration/save_states/states/
+
+# NOT ignored here while #2617 is open: whether a public tree carries the 68 captured
+# frames is that ticket's decision, and an ignore entry would take it early. The check
+# does not refuse them either; the two lists agree.
+# /tests/integration/golden/*.png
+# /tests/integration/golden/*.raw

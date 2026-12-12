@@ -1,0 +1,1 @@
+| 2611 | CHG-2611-docs-scrub.md | docs scrub: tools/scrub_docs.py rewrites the four coordinate classes (#2611), scripts/check-docs-portable.py refuses them at the commit and pre-merge lanes, and the 563-file one-time rewrite | build agent | 2026-11-29 |

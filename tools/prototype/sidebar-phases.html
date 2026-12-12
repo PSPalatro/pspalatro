@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — D1 in all four sidebar phases</title>
+<style>
+  :root{
+    --frame:#bfc7d5; --panel:#4f6367; --deep:#374244; --deep2:#2b3635;
+    --red:#fe5f55; --gold:#eac058; --orange:#fda200; --cream:#ffeeee; --dim:#a8b0b2;
+    --chips:#0099ff; --mult:#ff5555; --money:#ffbb55; --tint:#173a5e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 20px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:14px;max-width:960px}
+  .grid{display:grid;grid-template-columns:repeat(2,auto);gap:18px 22px}
+  figure{margin:0}
+  figcaption{color:#9fb0b3;margin-bottom:6px;font-size:11px}
+  .frame{width:960px;height:544px;position:relative;overflow:hidden;border-radius:6px;
+         box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+         background:#3a5b47 url("../../assets/originals/felt_paint.png") center/cover}
+  .stage{position:absolute;left:0;top:0;width:480px;height:272px;transform:scale(2);transform-origin:top left}
+  .px{position:absolute}
+  .tray{left:108px;top:4px;width:368px;height:70px;background:#0006;border-radius:4px}
+  .dock{left:112px;top:150px;width:300px;height:34px;background:#0005;border-radius:4px}
+  .card{position:absolute;width:34px;height:46px;background:#efe6d8;border-radius:3px;box-shadow:0 1px 0 #0004}
+  .rail{position:absolute;left:4px;top:-8px;width:100px;height:288px;background:var(--panel);
+        border-left:1px solid rgba(191,199,213,.35);border-right:1px solid var(--frame);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.18);z-index:0}
+  .side{position:absolute;left:0;top:0;width:104px;height:272px;z-index:1}
+  .label{font-size:6px;line-height:1;letter-spacing:.04em;color:var(--dim)}
+  .val{font-weight:700;line-height:1;color:var(--cream)}
+  .box{position:absolute;background:var(--deep);border-radius:5px;border:1px solid rgba(191,199,213,.12)}
+  .in{position:absolute;background:var(--deep2);border-radius:3px;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+      padding:2px 3px;text-align:center}
+  .in.row{flex-direction:row;justify-content:space-between;gap:2px;padding:0 4px}
+  .strip{position:absolute;background:var(--tint);border-radius:3px;display:flex;align-items:center;
+         padding-left:3px;color:var(--cream);font-weight:700;font-size:6px}
+  .btn{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.35);text-align:center}
+  .btn.run{background:var(--red);color:#fff} .btn.opt{background:var(--orange);color:#3a1e00}
+  .name{font-size:8px;color:var(--cream);font-weight:700}
+  .chips{background:var(--chips);border:1px solid rgba(255,255,255,.25)}
+  .mult{background:var(--mult);border:1px solid rgba(255,255,255,.25)}
+  .chips .label,.chips .val,.mult .label,.mult .val{color:#fff}
+  .prompt{position:absolute;left:8px;top:8px;width:92px;height:77px;border-radius:5px;
+          background:var(--deep);border:1px solid rgba(191,199,213,.12);
+          display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  .prompt .p1{color:var(--cream);font-size:11px;font-weight:700}
+  .prompt .p2{color:var(--dim);font-size:10px}
+  .sign{position:absolute;left:3px;top:13px;width:84px;height:40px;border-radius:4px;
+        background:var(--deep2);border:1px solid rgba(191,199,213,.2);
+        display:flex;align-items:center;justify-content:center;color:var(--gold);font-weight:700;font-size:13px;letter-spacing:.12em}
+  .shopname{position:absolute;left:0;top:57px;width:100%;text-align:center;color:var(--gold);font-size:7px}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — D1 across the four phases</h1>
+<div class="sub">Same rail, same tile language. In-game has the blind body; blind select the prompt; the shop the sign and next-blind preview; cash-out leaves the top band empty.
+2× per stage · this is the whole design, not four alternatives.</div>
+
+<div class="grid">
+
+  <!-- ============ BLIND SELECT ============ -->
+  <figure><figcaption>Blind select</figcaption>
+  <div class="frame"><div class="stage">
+    <div class="px tray"></div><div class="px dock"></div>
+    <div class="rail"></div>
+    <div class="side">
+      <div class="prompt"><span class="p1">Choose your</span><span class="p2">next Blind</span></div>
+      <div class="box" style="left:8px;top:88px;width:92px;height:24px">
+        <div class="in" style="left:2px;top:2px;width:28px;height:20px"><span class="label">ROUND</span><span class="label">SCORE</span></div>
+        <div class="in row" style="left:34px;top:2px;width:56px;height:20px">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--chips);flex:none"></span>
+          <span class="val" style="font-size:13px">0</span></div>
+      </div>
+      <div class="box" style="left:8px;top:111px;width:92px;height:58px">
+        <div class="in" style="left:2px;top:2px;width:88px;height:12px"></div>
+        <div class="in chips" style="left:2px;top:18px;width:40px;height:36px"><span class="label">CHIPS</span><span class="val" style="font-size:14px">0</span></div>
+        <div class="in mult" style="left:46px;top:18px;width:40px;height:36px"><span class="label">MULT</span><span class="val" style="font-size:14px">0</span></div>
+      </div>
+      <div class="box" style="left:8px;top:172px;width:92px;height:92px">
+        <div class="btn run" style="left:2px;top:2px;width:32px;height:43px"><span style="font-size:7px">RUN</span><span style="font-size:7px">INFO</span></div>
+        <div class="btn opt" style="left:2px;top:47px;width:32px;height:43px"><span style="font-size:7px">OPTIONS</span></div>
+        <div class="in" style="left:36px;top:2px;width:26px;height:28px"><span class="label">HANDS</span><span class="val">4</span></div>
+        <div class="in" style="left:64px;top:2px;width:26px;height:28px"><span class="label">DISC.</span><span class="val">3</span></div>
+        <div class="in" style="left:36px;top:32px;width:54px;height:28px"><span class="label">CASH</span><span class="val" style="color:var(--money)">$4</span></div>
+        <div class="in" style="left:36px;top:62px;width:26px;height:28px"><span class="label">ANTE</span><span class="val">1/8</span></div>
+        <div class="in" style="left:64px;top:62px;width:26px;height:28px"><span class="label">ROUND</span><span class="val">1</span></div>
+      </div>
+    </div>
+  </div></div></figure>
+
+  <!-- ============ IN-GAME ============ -->
+  <figure><figcaption>In-game</figcaption>
+  <div class="frame"><div class="stage">
+    <div class="px tray"></div><div class="px dock"></div>
+    <div class="rail"></div>
+    <div class="side">
+      <div class="box" style="left:8px;top:8px;width:92px;height:77px">
+        <div class="strip" style="left:2px;top:2px;width:88px;height:13px">SMALL BLIND</div>
+        <div class="in" style="left:2px;top:19px;width:26px;height:26px"></div>
+        <div class="in" style="left:32px;top:18px;width:58px;height:25px"><span class="label">SCORE AT LEAST</span><span class="val" style="color:var(--red);font-size:12px">300</span></div>
+        <div class="in row" style="left:32px;top:46px;width:58px;height:18px"><span class="label" style="color:var(--gold)">REWARD</span><span class="val" style="color:var(--gold)">$3</span></div>
+      </div>
+      <div class="box" style="left:8px;top:88px;width:92px;height:24px">
+        <div class="in" style="left:2px;top:2px;width:28px;height:20px"><span class="label">ROUND</span><span class="label">SCORE</span></div>
+        <div class="in row" style="left:34px;top:2px;width:56px;height:20px">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--chips);flex:none"></span>
+          <span class="val" style="font-size:13px">12,840</span></div>
+      </div>
+      <div class="box" style="left:8px;top:111px;width:92px;height:58px">
+        <div class="in" style="left:2px;top:2px;width:88px;height:12px;flex-direction:row;align-items:center;padding-left:2px"><span class="name">Flush Lv2 35+4</span></div>
+        <div class="in chips" style="left:2px;top:18px;width:40px;height:36px"><span class="label">CHIPS</span><span class="val" style="font-size:14px">1,240</span></div>
+        <div class="in mult" style="left:46px;top:18px;width:40px;height:36px"><span class="label">MULT</span><span class="val" style="font-size:14px">4.5</span></div>
+      </div>
+      <div class="box" style="left:8px;top:172px;width:92px;height:92px">
+        <div class="btn run" style="left:2px;top:2px;width:32px;height:43px"><span style="font-size:7px">RUN</span><span style="font-size:7px">INFO</span></div>
+        <div class="btn opt" style="left:2px;top:47px;width:32px;height:43px"><span style="font-size:7px">OPTIONS</span></div>
+        <div class="in" style="left:36px;top:2px;width:26px;height:28px"><span class="label">HANDS</span><span class="val">4</span></div>
+        <div class="in" style="left:64px;top:2px;width:26px;height:28px"><span class="label">DISC.</span><span class="val">3</span></div>
+        <div class="in" style="left:36px;top:32px;width:54px;height:28px"><span class="label">CASH</span><span class="val" style="color:var(--money)">$1,250</span></div>
+        <div class="in" style="left:36px;top:62px;width:26px;height:28px"><span class="label">ANTE</span><span class="val">2/8</span></div>
+        <div class="in" style="left:64px;top:62px;width:26px;height:28px"><span class="label">ROUND</span><span class="val">3</span></div>
+      </div>
+    </div>
+  </div></div></figure>
+
+  <!-- ============ SHOP ============ -->
+  <figure><figcaption>Shop</figcaption>
+  <div class="frame"><div class="stage">
+    <div class="px tray"></div><div class="px dock"></div>
+    <div class="rail"></div>
+    <div class="side">
+      <div class="box" style="left:8px;top:8px;width:92px;height:77px">
+        <div class="sign">SHOP</div><div class="shopname">Improve your run!</div>
+      </div>
+      <div class="box" style="left:8px;top:88px;width:92px;height:24px">
+        <div class="in" style="left:2px;top:2px;width:28px;height:20px"><span class="label">ROUND</span><span class="label">SCORE</span></div>
+        <div class="in row" style="left:34px;top:2px;width:56px;height:20px">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--chips);flex:none"></span>
+          <span class="val" style="font-size:13px">8,400</span></div>
+      </div>
+      <div class="box" style="left:8px;top:111px;width:92px;height:58px">
+        <div class="in" style="left:2px;top:2px;width:88px;height:12px"><span class="label">NEXT BLIND</span></div>
+        <div class="in" style="left:2px;top:18px;width:88px;height:16px"><span class="val" style="font-size:9px">The Hook</span></div>
+        <div class="in" style="left:2px;top:38px;width:88px;height:16px"><span class="val" style="color:var(--red);font-size:9px">2,400 to beat</span></div>
+      </div>
+      <div class="box" style="left:8px;top:172px;width:92px;height:92px">
+        <div class="btn run" style="left:2px;top:2px;width:32px;height:43px"><span style="font-size:7px">RUN</span><span style="font-size:7px">INFO</span></div>
+        <div class="btn opt" style="left:2px;top:47px;width:32px;height:43px"><span style="font-size:7px">OPTIONS</span></div>
+        <div class="in" style="left:36px;top:2px;width:26px;height:28px"><span class="label">HANDS</span><span class="val">4</span></div>
+        <div class="in" style="left:64px;top:2px;width:26px;height:28px"><span class="label">DISC.</span><span class="val">3</span></div>
+        <div class="in" style="left:36px;top:32px;width:54px;height:28px"><span class="label">CASH</span><span class="val" style="color:var(--money)">$1,250</span></div>
+        <div class="in" style="left:36px;top:62px;width:26px;height:28px"><span class="label">ANTE</span><span class="val">2/8</span></div>
+        <div class="in" style="left:64px;top:62px;width:26px;height:28px"><span class="label">ROUND</span><span class="val">3</span></div>
+      </div>
+    </div>
+  </div></div></figure>
+
+  <!-- ============ CASH-OUT ============ -->
+  <figure><figcaption>Cash-out (blind beaten, top band empty)</figcaption>
+  <div class="frame"><div class="stage">
+    <div class="px tray"></div><div class="px dock"></div>
+    <div class="rail"></div>
+    <div class="side">
+      <div class="box" style="left:8px;top:88px;width:92px;height:24px">
+        <div class="in" style="left:2px;top:2px;width:28px;height:20px"><span class="label">ROUND</span><span class="label">SCORE</span></div>
+        <div class="in row" style="left:34px;top:2px;width:56px;height:20px">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--chips);flex:none"></span>
+          <span class="val" style="font-size:13px">24,560</span></div>
+      </div>
+      <div class="box" style="left:8px;top:111px;width:92px;height:58px">
+        <div class="in" style="left:2px;top:2px;width:88px;height:12px;flex-direction:row;align-items:center;padding-left:2px"><span class="name">Flush Lv3 140+8</span></div>
+        <div class="in chips" style="left:2px;top:18px;width:40px;height:36px"><span class="label">CHIPS</span><span class="val" style="font-size:14px">2,480</span></div>
+        <div class="in mult" style="left:46px;top:18px;width:40px;height:36px"><span class="label">MULT</span><span class="val" style="font-size:14px">8</span></div>
+      </div>
+      <div class="box" style="left:8px;top:172px;width:92px;height:92px">
+        <div class="btn run" style="left:2px;top:2px;width:32px;height:43px"><span style="font-size:7px">RUN</span><span style="font-size:7px">INFO</span></div>
+        <div class="btn opt" style="left:2px;top:47px;width:32px;height:43px"><span style="font-size:7px">OPTIONS</span></div>
+        <div class="in" style="left:36px;top:2px;width:26px;height:28px"><span class="label">HANDS</span><span class="val">0</span></div>
+        <div class="in" style="left:64px;top:2px;width:26px;height:28px"><span class="label">DISC.</span><span class="val">0</span></div>
+        <div class="in" style="left:36px;top:32px;width:54px;height:28px"><span class="label">CASH</span><span class="val" style="color:var(--money)">$1,250</span></div>
+        <div class="in" style="left:36px;top:62px;width:26px;height:28px"><span class="label">ANTE</span><span class="val">2/8</span></div>
+        <div class="in" style="left:64px;top:62px;width:26px;height:28px"><span class="label">ROUND</span><span class="val">3</span></div>
+      </div>
+    </div>
+  </div></div></figure>
+
+</div>
+</body>
+</html>

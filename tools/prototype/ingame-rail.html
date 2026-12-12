@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — in-game bottom rail</title>
+<style>
+  :root{
+    --fill:#2C3536; --band:#1A2123; --field:#2B3635; --frame:#3A4E51; --tint:#173A5E;
+    --chips:#0066ee; --mult:#ef233c; --money:#FFBB55; --label:#A0A0A0; --text:#FFEEEE;
+    --lblack:#4F6367; --play:#3E8E5A; --discard:#B23A3A;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:#14181a; color:#cfd6d6; font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
+       display:flex; flex-direction:column; align-items:center; padding:18px 12px 84px}
+  h1{font-size:14px; font-weight:600; color:#9fb3b3}
+  .sub{font-size:11px; color:#6f7f7f; margin-bottom:14px}
+  .psp{width:960px; height:544px; position:relative; overflow:hidden; border-radius:6px;
+       box-shadow:0 12px 40px #000a, 0 0 0 6px #0a0d0e, 0 0 0 7px #232b2b;
+       background:#3A5B47 url("../../assets/originals/felt_paint.png") center/cover}
+  .screen{position:absolute; inset:0; transform:scale(2); transform-origin:top left; width:480px; height:272px}
+  .px{position:absolute}
+  .label{font-size:6px; letter-spacing:.04em; color:var(--label); text-transform:uppercase}
+  .val{font-weight:700; color:var(--text)}
+  .smallval{font-size:8px; font-weight:700; color:var(--text)}
+  .card{position:absolute; background:#efe6d8; border-radius:3px; box-shadow:0 1px 0 #0004}
+  /* sidebar, component look (context only) */
+  .sb{left:4px; top:0; width:100px; height:272px; background:var(--fill); border:1px solid var(--frame); border-radius:6px}
+  .band{background:var(--band); border-radius:4px}
+  .elem{background:var(--field); border:1px solid var(--frame); border-radius:4px}
+  /* play area */
+  .tray{left:108px; top:4px; width:368px; height:70px; background:#0006; border-radius:4px}
+  .played{left:126px; top:86px; width:300px; height:60px}
+  .hand{left:112px; top:196px; width:364px; height:70px}
+  /* dock + rail */
+  .dock{left:112px; top:202px; width:300px; height:70px}
+  .rail{position:absolute; left:122px; top:244px; width:280px; height:22px}
+  .railbtn{position:absolute; border-radius:3px; display:flex; align-items:center; justify-content:center;
+           font-size:7px; font-weight:700; letter-spacing:.06em; color:#fff}
+  .railbtn.play{background:var(--play)}
+  .railbtn.discard{background:var(--discard)}
+  .railbtn.sort{background:#3A3E43; color:#dfe6e6}
+  /* A: today — four pills, no tray */
+  .A .railbtn{width:64px; height:22px}
+  /* B: menu action tray — one L_BLACK tray, corners + shadow, buttons inside */
+  .trayB{background:var(--lblack); border-radius:4px; box-shadow:0 2px 0 #0006}
+  .B .railbtn{height:16px; margin-top:3px}
+  .B .railbtn.play{width:72px}  .B .railbtn.discard{width:72px}
+  .B .railbtn.sort{width:56px}
+  /* C: different hierarchy — counts + two primary actions; sort as small chips above */
+  .barC{background:var(--lblack); border-radius:4px; box-shadow:0 2px 0 #0006}
+  .C .railbtn{height:18px; margin-top:2px}
+  .C .railbtn.play{width:104px} .C .railbtn.discard{width:88px}
+  .C .chip{background:#3A3E43; border-radius:3px; font-size:6px; color:#dfe6e6;
+           display:flex; align-items:center; justify-content:center}
+  /* switcher */
+  #bar{position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center;
+       gap:10px; background:#f4f4f4; color:#111; border-radius:999px; padding:8px 14px;
+       box-shadow:0 6px 24px #0008; font-size:13px}
+  #bar button{border:0; background:#111; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer}
+  .notes{margin-top:16px; max-width:960px; color:#93a3a3; font-size:11px}
+  .notes b{color:#cfd6d6}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — in-game bottom rail</h1>
+<div class="sub">480×272 at 2× · the rail is the dock's action bar (dock 112,202 300×70; rail 22 px tall) · switch with ← → or the bottom bar</div>
+
+<div class="psp">
+  <div class="screen" id="screen">
+    <!-- sidebar (context) -->
+    <div class="px sb"></div>
+    <div class="px band" style="left:8px;top:8px;width:92px;height:74px"></div>
+    <div class="px elem" style="left:36px;top:16px;width:60px;height:20px"></div>
+    <div class="px band" style="left:8px;top:88px;width:92px;height:26px"></div>
+    <div class="px band" style="left:8px;top:116px;width:92px;height:50px"></div>
+    <div class="px band" style="left:8px;top:170px;width:92px;height:94px"></div>
+    <div class="px elem" style="left:12px;top:176px;width:40px;height:38px"></div>
+    <div class="px elem" style="left:12px;top:218px;width:40px;height:38px"></div>
+    <div class="px elem" style="left:56px;top:176px;width:40px;height:38px"></div>
+    <div class="px elem" style="left:56px;top:218px;width:40px;height:38px"></div>
+    <!-- play area -->
+    <div class="px tray"></div>
+    <div class="px played">
+      <div class="card" style="left:0;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:40px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:80px;top:0;width:34px;height:46px"></div>
+    </div>
+    <div class="px hand">
+      <div class="card" style="left:0;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:38px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:76px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:114px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:152px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:190px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:228px;top:0;width:34px;height:46px"></div>
+      <div class="card" style="left:266px;top:0;width:34px;height:46px"></div>
+    </div>
+    <!-- the rail -->
+    <div class="px dock"></div>
+    <div class="rail A" id="vA">
+      <div class="px railbtn play"  style="left:0;top:0">PLAY</div>
+      <div class="px railbtn sort"  style="left:72px;top:0">RANK</div>
+      <div class="px railbtn sort"  style="left:144px;top:0">SUIT</div>
+      <div class="px railbtn discard" style="left:216px;top:0">DISCARD</div>
+    </div>
+    <div class="rail trayB B" id="vB" style="display:none">
+      <div class="px railbtn play"    style="left:4px;top:0">PLAY HAND</div>
+      <div class="px railbtn sort"    style="left:82px;top:0">RANK</div>
+      <div class="px railbtn sort"    style="left:142px;top:0">SUIT</div>
+      <div class="px railbtn discard" style="left:204px;top:0">DISCARD</div>
+    </div>
+    <div class="rail barC C" id="vC" style="display:none">
+      <div class="px chip" style="left:4px;top:1px;width:56px;height:8px">HANDS 4 · DISC 3</div>
+      <div class="px chip" style="left:64px;top:1px;width:20px;height:8px">R</div>
+      <div class="px chip" style="left:88px;top:1px;width:20px;height:8px">S</div>
+      <div class="px railbtn play"    style="left:116px;top:10px">PLAY HAND</div>
+      <div class="px railbtn discard" style="left:224px;top:10px">DISCARD</div>
+    </div>
+  </div>
+</div>
+
+<div class="notes" id="notes"></div>
+<div id="bar">
+  <button id="prev">←</button>
+  <span><b id="key">A</b> — <span id="name">Today</span></span>
+  <button id="next">→</button>
+</div>
+
+<script>
+const V = {
+  A:{name:"Today", n:"<b>A — today.</b> Four pills on an 8 px gutter, 22 px tall, floating in the dock: green PLAY, grey RANK/SUIT, red DISCARD. No tray, no shared corners, no shadow."},
+  B:{name:"Menu action tray", n:"<b>B — the menu tray applied.</b> One <code>#4F6367</code> tray with 4 px corners and a 2 px shadow, holding all four buttons with matching corners and no bevel — the same construction as the main menu's action tray (#2455/#2732). Primary PLAY/DISCARD wider than the sort pair."},
+  C:{name:"Counts + primary actions", n:"<b>C — different hierarchy.</b> The counts and the sort controls become small chips on the top row; the bottom row is only the two verbs, PLAY HAND and DISCARD, sized by their importance. Structurally different from A and B: the verbs own the rail and the counters are telemetry, not buttons."},
+};
+const order = Object.keys(V);
+const params = new URLSearchParams(location.search);
+let cur = V[params.get('variant')] ? params.get('variant') : 'A';
+function apply(){
+  for (const k of order) document.getElementById('v'+k).style.display = (k===cur?'block':'none');
+  document.getElementById('key').textContent = cur;
+  document.getElementById('name').textContent = V[cur].name;
+  document.getElementById('notes').innerHTML = V[cur].n;
+  params.set('variant', cur); history.replaceState(null,'','?'+params.toString());
+}
+function step(d){ const i=order.indexOf(cur); cur=order[(i+d+order.length)%order.length]; apply(); }
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+document.addEventListener('keydown',e=>{const t=document.activeElement;
+  if(t&&/^(INPUT|TEXTAREA)$/.test(t.tagName))return;
+  if(e.key==='ArrowLeft')step(-1); if(e.key==='ArrowRight')step(1);});
+apply();
+</script>
+</body>
+</html>

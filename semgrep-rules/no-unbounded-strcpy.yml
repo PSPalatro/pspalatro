@@ -1,0 +1,12 @@
+# Hard rule (R-3 / #2317): no unbounded strcpy in src/ — bounded reads only.
+rules:
+  - id: no-strcpy-in-src
+    patterns:
+      - pattern: strcpy(...)
+    message: "strcpy is unbounded — use snprintf(dst, sizeof dst, \"%s\", src) (R-3 / #2317)."
+    severity: ERROR
+    languages: [c]
+    paths:
+      include:
+        - src/**/*.c
+        - src/**/*.h

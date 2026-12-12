@@ -1,0 +1,1 @@
+| 2877 | CHG-2877-deck-preview.md | the deck preview gets its 440x250 geometry from a host-tested header: rows centred, cards 26x34, no overlap (#2877) | build agent | 2026-12-12 |

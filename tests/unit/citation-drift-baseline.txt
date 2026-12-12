@@ -1,0 +1,15 @@
+
+# 2 drifted citations across 2 documents.
+# Known citation drift — the baseline for `make check-citation-freshness` (#2222).
+#
+# Each line is `<doc>|<path>:<line>|<symbol>` for a citation the audit currently
+# reports as DRIFT: the named symbol is in the file but not on the cited line.
+#
+# This file is a BASELINE, not a wish list. A gate that fails on day one teaches the
+# bypass it exists to prevent, so the count is recorded and enforced — the gate fails
+# when a NEW drifted citation appears, or when a line here names a citation that has
+# since been fixed.
+#
+# Fixing a drift means DELETING its line, not adding one.
+docs/changes/CHG-2063-audio-ogg-callback-bounds.md|src/audio.c:427|main
+docs/changes/INDEX.md|game_data.c:279|max_targets

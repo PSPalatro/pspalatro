@@ -1,0 +1,238 @@
+name: CI
+
+# Restored in #1919 after e26c5705 removed it. Scope is deliberately narrower
+# than the 355-line, 7-job workflow that was deleted: `pull_request` only, and
+# only the lanes that are seconds-scale and need no PSP toolchain. The
+# `lint` job is carried over verbatim because check_hook_fast_lane.sh asserts
+# its shape (pinned clang-format, exit-code capture, tests/ coverage — #1397)
+# and because pre-commit-checks.sh reads its CLANG_FORMAT_VERSION as the local
+# The psp-build, psp-boot, asset-validation and merge-gate jobs are NOT
+# restored: they need the PSP SDK or minutes of runner, and `make release-gate`
+# covers the same ground locally and is the authority for a change. It is not
+# run per edit (#2573, ADR-0005): `make edit-gate` is that tier.
+#
+# ACTIONS IS DISABLED (#2577, decided 2026-10-23: billing stays off, so Actions
+# stays off). The toggle is `repos/<owner>/<repo>/actions/permissions` →
+#  {"enabled": false}, and the effect is that NO run is ever created: a PR shows
+#  "0 checks", and no amount of waiting produces any. The workflow below is kept
+#  because it is the thing to re-enable later, not because it runs today.
+#
+# This paragraph replaces a claim that the two lanes "run and pass on every PR
+# (verified 2026-10-01)". That was true when written and had been false for six
+# days by the time anyone read it: the last run of any workflow was 2026-10-16.
+# The previous revision of this comment made the opposite error — claiming the
+# account refused Actions when it did not — and cost #1961 ten days of treating a
+# real gate failure as an external excuse. Both mistakes have the same root: the
+# comment asserted a state nobody re-checked. Check the state, then read this.
+#
+# WHAT THIS MEANS FOR A PR: the merge authority is local and named. `make
+# landing-gate` on the branch, and `make release-gate` for a PBP. Do not report
+# "awaiting CI", and do not read "0 checks" as pending, green, or red — nothing
+# was judged, and docs/project/WORKFLOWS.md says so at the merge checklist.
+
+on:
+  pull_request:
+
+# Cancel superseded runs: each WIP push starts a new run while the previous one
+# keeps burning private-repo minutes (PSPalatro is private, so Actions bills
+# after the free allowance). Grouped per-ref so concurrent branches never
+# cancel each other, and only the newest verdict matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Code Style (git clang-format)
+    runs-on: ubuntu-latest
+    env:
+      # Pinned on purpose: this job's verdict must be a function of the diff, not
+      # of whatever the runner image happens to ship. LLVM changes formatting
+      # defaults between majors, so an unpinned `apt-get install clang-format`
+      # can reformat lines a contributor's toolchain just approved (#1397).
+      # 22.1.8 is the version contributors run locally; pipx is the installer the
+      # semgrep job already uses, and the wheel is the upstream binary.
+      CLANG_FORMAT_VERSION: 22.1.8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reject committed conflict markers
+        run: bash scripts/check-conflict-markers.sh --head
+
+      - name: Install clang-format (pinned)
+        run: pipx install "clang-format==${CLANG_FORMAT_VERSION}"
+      - name: Check formatting (changed lines only)
+        # `git clang-format --diff` is a *diff*: it exits 1 when it finds
+        # differences. The runner executes this block under `set -e`, so a bare
+        # call aborts the step before the reporting branch below can run — which
+        # is how this job produced a red badge with no diagnostic at all
+        # (#1397). Capture the output and the exit code, always report, and
+        # decide on the content; a non-zero exit with an empty diff is tooling
+        # breakage and must fail loudly rather than pass silently.
+        run: |
+          if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+            git fetch origin "$GITHUB_BASE_REF" --depth=50
+            BASE="origin/$GITHUB_BASE_REF"
+          else
+            BASE="HEAD~1"
+          fi
+          # Judge the branch's own changes, never main's. The range below is a
+          # two-dot diff (`git clang-format --commit <rev>` == `git diff <rev>`),
+          # and the checkout is the PR merge ref — built from the base as it stood
+          # when the ref was made, while BASE is fetched now. If main moves in
+          # between, main's newer lines land inside the changed-line ranges and
+          # are reported against the author's branch, failing a file it never
+          # touched (#1448). With a fresh merge ref this line is a no-op:
+          # merge-base(<base>, <merge commit>) == <base>.
+          BASE=$(git merge-base "$BASE" HEAD)
+          PATHS=(src/ tests/ ':!src/generated')
+          echo "clang-format: $(clang-format --version)  range: ${BASE}..HEAD  paths: ${PATHS[*]}"
+          rc=0
+          git clang-format --diff --commit "$BASE" -- "${PATHS[@]}" \
+            > /tmp/format.diff 2> /tmp/format.err || rc=$?
+          if grep -Eq "^diff --git|^@@" /tmp/format.diff 2>/dev/null; then
+            echo "❌ Formatting issues found on the changed lines:"
+            cat /tmp/format.diff
+            echo
+            echo "fix: git clang-format --commit $BASE -- ${PATHS[*]}"
+            exit 1
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "❌ clang-format could not check the changes (exit $rc):"
+            cat /tmp/format.err
+            exit 1
+          fi
+          echo "✅ Code is properly formatted"
+
+
+  docs-gate:
+    name: Docs Gate (corpus, self-test, fast lane)
+    runs-on: ubuntu-latest
+    steps:
+      # Full history, and the same reason the lint job above asks for it (#1956):
+      # actions/checkout defaults to depth 1, and this job's lane verifies things
+      # *about commits* — doc-status.py --check resolves the sha docs/STATUS.md
+      # stamps and rejects it as "not a commit in this repository" when the
+      # runner cannot see it, and check-chg-record.sh diffs against the mainline
+      # base ref. A depth-1 clone is not a stale document, it is a blind gate:
+      # both checks fail on every PR for a reason that has nothing to do with
+      # the change. The fix is the full clone, not a weaker check — tolerating
+      # an unresolvable sha would let a genuinely stale stamp through.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Documentation corpus gate
+        run: python3 scripts/check-doc-index.py
+
+      - name: Corpus checker self-test
+        run: make -C tests/unit check-doc-index-selftest
+
+      - name: Fast pre-commit lane
+        run: bash scripts/pre-commit-checks.sh
+
+  unit-tests:
+    name: Unit Tests (host, no PSP SDK)
+    runs-on: ubuntu-latest
+    steps:
+      # Full history, same reason as the docs-gate job above: check-chg-record.sh
+      # diffs against the mainline base ref and needs to resolve commits.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # No integration-ref alias step. The one that used to live here was a
+      # workaround for a repo defect: the controls hardcoded
+      # refs/remotes/github/main while this checkout's remote is `origin`. CI
+      # passed only because of the alias, and every local checkout failed —
+      # a gate green on the runner and red on a clone is the same failure as a
+      # gate that does not check. dispatch_already_landed_control.py now resolves
+      # the ref by walking the remotes (issue_lease.py::_resolve_remote's idiom),
+      # so the alias is unnecessary.
+
+      # Python 3.10+ is required: scripts/dispatch.py and scripts/check-doc-index.py
+      # use `X | None` annotation syntax, which is a SyntaxError on 3.9.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # tools/build_textures.py needs Pillow to generate tex_manifest.h.
+      - name: Install Pillow
+        run: pip install Pillow
+
+      # Generate the tex manifest explicitly before the suite. The tex-manifest
+      # target is also wired as an order-only prerequisite on the four suites that
+      # need it, but running it here makes the dependency explicit and ensures the
+      # header exists before any compilation starts.
+      - name: Generate tex manifest
+        run: make -C tests/unit tex-manifest
+
+      # Run the host unit test suite. This is NOT root `make test` — the root
+      # Makefile includes $(PSPSDK)/lib/build.mak unconditionally (Makefile:553),
+      # which requires psp-config and the PSP SDK. The tests/unit/Makefile has its
+      # own run: target that needs no SDK.
+      - name: Run host unit test suite
+        run: make -C tests/unit run
+
+  test-shadow-guards:
+    name: Test shadow guards (reachability + duplication)
+    runs-on: ubuntu-latest
+    steps:
+      # #2317: the two guards that keep host tests pointing at production code.
+      # scripts/check-test-reachability.py shipped in #1288 but ran only in the
+      # local pre-merge script, so a module falling out of the test graph was
+      # invisible on a PR. The duplication guard is its behavioural counterpart:
+      # reachability asks whether a src module can be LINKED from a host test,
+      # and cannot see a suite that linked nothing and restated the function
+      # instead — the R-4 cluster (#2284/#2288/#2290/#2296/#2298/#2299/#2302).
+      - uses: actions/checkout@v4
+
+      # Python 3.12 for the same reason the unit-tests job pins it: the scripts
+      # use `X | None` annotation syntax, a SyntaxError on a 3.9 /usr/bin/python3.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Host-test reachability (no src module fell out of the test graph)
+        run: python3 scripts/check-test-reachability.py
+
+      - name: Reject src functions copied into tests/unit
+        # The check runs on the real tree, then its own fixtures are driven so a
+        # gate that cannot fail is caught here rather than trusted.
+        run: |
+          python3 scripts/check-test-shadow-duplication.py
+          python3 scripts/check-test-shadow-duplication.py --selftest
+
+  cold-clone:
+    name: Cold clone (host-only, no stale .d)
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: unit tests derive VERSION_BASE from git history.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Environment label, not a gate: always exits 0. A toolchain-less
+      # runner records `env-missing` here, before any build output (#2374).
+      - name: Report PSP toolchain environment
+        run: bash scripts/check-toolchain-env.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow
+        run: pip install Pillow
+
+      # Cold-clone detector: build from the checkout alone. The root Makefile
+      # needs the PSP SDK, so host-only CI cannot run root `make clean`; the
+      # job starts from a fresh working tree by construction, which already
+      # sweeps stale .d (issue #2291). A stale-.d false failure would have to
+      # be introduced by  the checkout itself, which is impossible here; a
+      # warm-tree variant is still exercised by pre-merge-check (issue #2319 19b).
+      - name: Clean checkout build + host unit tests
+        run: |
+          make -C tests/unit tex-manifest
+          make -C tests/unit run

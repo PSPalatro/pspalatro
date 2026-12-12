@@ -1,0 +1,1 @@
+| 2754 | CHG-2754-active-boss.md | Boss abilities are scoped to the boss blind: current_boss is the ante's display boss, so every effect site now asks game_util_active_boss() | build agent | 2026-12-09 |

@@ -1,0 +1,11 @@
+{
+  "canvas": {"w": 208, "h": 124},
+  "grid": {"cols": 4, "rows": 4, "chip_diameter_px": 52, "spacing_x_px": 52, "spacing_y_px": 31, "first_chip_origin": {"x": 0, "y": 0}},
+  "chip": {
+    "shape": "rounded_rect_frame",
+    "layers": [{"role": "frame", "color": "#374E4C", "thickness_px": 1}]
+  },
+  "distinct_opaque_colors": [["#1A2A28", 89.2], ["#374E4C", 9.6]],
+  "background": "#1A2A28",
+  "notes": "4x4 grid of 52x31 hollow 1px rounded-rect frame outlines, #374E4C, stepped 3x3 transparent corner cutouts, tiled edge-to-edge zero gap on #1A2A28"
+}

@@ -1,0 +1,22 @@
+# cppcheck baseline — #2136
+#
+# Findings cppcheck reports today that are KNOWN and not yet fixed. The gate
+# fails on anything NOT listed here, so this file may only shrink: fix a finding
+# and delete its line, and the row goes one step closer to "no findings".
+#
+# Format: <id>:<file>:<line>, matching cppcheck --template='{id}:{file}:{line}'.
+# Sorted, so a diff reads as a change in the set rather than noise.
+#
+# NOT baselined, because they are the codebase's conventions and are suppressed
+# by id in pre-merge-check.sh with a reason:
+#   varFuncNullUB       (50) debug_log_event()'s key/value API takes a trailing NULL
+#   unusedLabelSwitch   (10) Makefile passes -Wno-unused-label deliberately
+arrayIndexOutOfBoundsCond:src/ui/ui_builders.c:1100
+negativeIndex:src/graphics.c:1303
+negativeIndex:src/graphics.c:1308
+negativeIndex:src/graphics.c:1309
+nullPointerRedundantCheck:src/ui/ui_run_setup.c:837
+oppositeInnerCondition:src/debug_state_dump.c:247
+oppositeInnerCondition:src/ui/ui.c:1271
+unknownMacro:src/main.c:449
+zerodivcond:src/debug_log.c:222

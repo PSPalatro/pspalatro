@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# #2254: doc-status --check must bound freshness, not just consistency.
+#
+# The gate verified the stamp matches its sha (sha exists, build number equals
+# that sha's commit count) but not that the stamp is fresh — a consistent
+# week-old stamp passed, and #2103 then #2237 regenerated STATUS.md by hand a
+# week apart. The bound: a stamp more than FRESHNESS_COMMITS (120) behind the
+# mainline tip fails, with the bound, the measured distance, and the remedy in
+# the message.
+#
+# This drives the SHIPPED doc-status.py (not a copy of its logic) inside a
+# throwaway repo: 131 commits, the mainline ref planted, and four STATUS.md
+# fixtures — stale (125 behind, must fail), boundary-120 (must pass),
+# boundary-121 (must fail), and wrong-build-number (the old consistency rule,
+# must still fail). No network (`--check` never calls `gh`), no emulator.
+
+set -eu
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+D=$(mktemp -d "${TMPDIR:-/tmp}/doc-status.XXXXXX")
+trap 'rm -rf "$D"' EXIT
+
+checks=0
+failures=0
+
+pass() { checks=$((checks + 1)); echo "  ok: $1"; }
+fail() { checks=$((checks + 1)); failures=$((failures + 1)); echo "  FAIL: $1"; }
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+F="$D/fx"
+mkdir -p "$F/scripts/lib" "$F/docs"
+cp "$ROOT/scripts/doc-status.py" "$F/scripts/"
+# doc-status asks the shared resolver for the line (#2462) — the fixture carries it,
+# exactly as a checkout would.
+cp "$ROOT/scripts/lib/mainline.sh" "$F/scripts/lib/"
+git -C "$F" init -q -b main
+git -C "$F" commit -q --allow-empty -m base
+for i in $(seq 1 130); do git -C "$F" commit -q --allow-empty -m "c$i"; done
+git -C "$F" update-ref refs/remotes/github/main refs/heads/main
+TIP_COUNT=$(git -C "$F" rev-list --count refs/heads/main)
+
+stamp_fixture() { # <sha> writes docs/STATUS.md stamped at <sha> with its true build
+    local sha="$1"
+    local build
+    build=$(git -C "$F" rev-list --count "$sha")
+    cat >"$F/docs/STATUS.md" <<EOF
+# Status
+
+<!-- BEGIN generated: make status -->
+**Verified:** 2026-10-12, \`github/main\` at \`$sha\` (build \`v$build\`).
+| Queue | 1 open |
+<!-- END generated: make status -->
+
+<!-- BEGIN generated: make status issues -->
+1 open issues.
+<!-- END generated: make status issues -->
+EOF
+}
+
+run_check() { # sets RC + OUT
+    OUT=""; RC=0
+    OUT="$(cd "$F" && python3 scripts/doc-status.py --check 2>&1)" || RC=$?
+}
+
+# case 1: stale stamp (125 behind) fails with bound, distance, remedy.
+STALE=$(git -C "$F" rev-parse "HEAD~125")
+stamp_fixture "$STALE"
+run_check
+if [ "$RC" -eq 1 ]; then pass "stale stamp (125 behind) fails"; else fail "stale stamp exits $RC, expected 1"; fi
+case "$OUT" in
+    *"125 commits behind"*) pass "failure states the measured distance" ;;
+    *) fail "failure does not state the distance: $OUT" ;;
+esac
+case "$OUT" in
+    *"bound 120"*) pass "failure states the bound" ;;
+    *) fail "failure does not state the bound" ;;
+esac
+case "$OUT" in
+    *"make status"*) pass "failure states the remedy" ;;
+    *) fail "failure does not state the remedy" ;;
+esac
+
+# case 2: boundary — exactly 120 behind passes, 121 fails.
+AT120=$(git -C "$F" rev-parse "HEAD~120")
+stamp_fixture "$AT120"
+run_check
+if [ "$RC" -eq 0 ]; then pass "120 behind passes (bound is inclusive)"; else fail "120 behind exits $RC, expected 0: $OUT"; fi
+AT121=$(git -C "$F" rev-parse "HEAD~121")
+stamp_fixture "$AT121"
+run_check
+if [ "$RC" -eq 1 ]; then pass "121 behind fails"; else fail "121 behind exits $RC, expected 1"; fi
+
+# case 3: fresh stamp at the tip passes.
+TIP=$(git -C "$F" rev-parse refs/heads/main)
+stamp_fixture "$TIP"
+run_check
+if [ "$RC" -eq 0 ]; then pass "tip stamp passes"; else fail "tip stamp exits $RC, expected 0: $OUT"; fi
+
+# case 4: the old consistency rule still bites (wrong build number).
+TIP_COUNT_TIP=$(git -C "$F" rev-list --count "$TIP")
+cat >"$F/docs/STATUS.md" <<EOF
+# Status
+
+<!-- BEGIN generated: make status -->
+**Verified:** 2026-10-12, \`github/main\` at \`$TIP\` (build \`v$((TIP_COUNT_TIP + 7))\`).
+| Queue | 1 open |
+<!-- END generated: make status -->
+
+<!-- BEGIN generated: make status issues -->
+1 open issues.
+<!-- END generated: make status issues -->
+EOF
+run_check
+if [ "$RC" -eq 1 ]; then pass "wrong build number still fails"; else fail "wrong build fails with $RC, expected 1"; fi
+
+# case 5 (#2462): with NO integration ref, the local `main` is not a substitute.
+# mainline_ref() used to fall back to refs/heads/main, then HEAD, so this stamp was
+# measured against a line nobody builds from — and passed (#1559). The resolver
+# refuses, and a freshness that cannot be measured is a failure, not a pass.
+STAMP_NOW=$(git -C "$F" rev-parse refs/heads/main)
+stamp_fixture "$STAMP_NOW"
+git -C "$F" update-ref -d refs/remotes/github/main
+run_check
+if [ "$RC" -eq 1 ]; then pass "no integration ref fails instead of measuring against local main"; else fail "no integration ref exits $RC, expected 1 — the local-main fallback is back"; fi
+case "$OUT" in
+    *"could not be measured"*) pass "the no-integration-ref failure says freshness is unknown" ;;
+    *) fail "the no-integration-ref failure does not say freshness is unknown: $OUT" ;;
+esac
+git -C "$F" update-ref refs/remotes/github/main refs/heads/main
+
+echo ""
+if [ "$failures" -eq 0 ]; then
+    echo "  ✅ check-doc-status: $checks case(s) — stale fails with bound+distance+remedy, boundary holds, consistency preserved"
+    exit 0
+fi
+echo "  ❌ check-doc-status: $failures of $checks case(s) failed"
+exit 1

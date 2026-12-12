@@ -1,0 +1,58 @@
+# PSPalatro hard-rule gate — semgrep rules.
+#
+# Encodes the AGENTS.md hard rule:
+#   "No malloc/free in hot paths — use static pools and fixed arrays."
+#
+# Pragmatic encoding: flag every raw malloc/calloc/realloc/free call in
+# src/ EXCEPT in files that legitimately allocate at setup/teardown or
+# while loading assets (the whitelist below). This is a FILE-LEVEL
+# whitelist — a future allocation added INSIDE a whitelisted file will
+# not trip the rule. Keep new allocations out of the whitelisted files.
+#
+# src/main.c coordination (CONTEXT.md Hard Rule 1: "do not touch ... src/main.c
+# without checking for concurrent ScreenDef work") is enforced by
+# scripts/semgrep-check.sh as a git-diff gate (a semgrep rule can only match
+# text, not changes) — see that script.
+#
+# "Unity build: all .c files #included from src/main.c" is informational
+# only and deliberately not encoded.
+
+rules:
+  - id: no-malloc-free-hot-path
+    languages: [c]
+    severity: ERROR
+    message: >-
+      Raw malloc/calloc/realloc/free in a non-whitelisted src/ file.
+      AGENTS.md hard rule: "No malloc/free in hot paths — use static
+      pools and fixed arrays." Convert to a static pool / fixed array
+      (the codebase already uses fixed arrays for cards, jokers, events,
+      particles). If this is a legitimate setup/teardown or asset-load
+      allocation, add the FILE to the whitelist in
+      semgrep-rules/no-malloc-free-hot-path.yml and note why.
+    patterns:
+      - pattern-either:
+          - pattern: malloc(...)
+          - pattern: calloc(...)
+          - pattern: realloc(...)
+          - pattern: free(...)
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/generated/**
+        - src/*.o
+        - src/*.d
+        # Files that legitimately allocate (setup/teardown / asset load):
+        - src/archive.c             # archive extraction
+        - src/audio.c               # OGG decode / streaming buffers
+        - src/dbg_mem.c             # the malloc/free tracker itself
+        - src/draw_core.c           # boot-time 8BitDeck split in game_init_draw()
+        - src/graphics.c            # texture / font loading
+        - src/graphics_procedural.c # one-time procedural texture gen
+        - src/texture_stats.c       # slot teardown: free() of heap-owned texture pixels (#1329)
+        - src/main.c                # boot (also git-gated by semgrep-check.sh)
+        - src/save_run.c            # run-save payload assemble + load buffer (save I/O, #832 split)
+        - src/save.c                # save/load file I/O
+        - src/ui/ui.c               # UI tree alloc / teardown
+        - src/ui/ui_run_setup.c     # run-setup screen tree build/teardown
+        - src/ui/ui_pool.c          # pool reset teardown: frees abandoned children arrays (init runs at boot / test reset, never per-frame, #2302)

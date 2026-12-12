@@ -1,0 +1,22 @@
+name: warp_menu
+# PSP-291 seed 2 — WARP MENU fast path.
+#
+# #2248: warps route through game_go_to_stage(), so "expect stage=0" IS
+# assertable now (previously: debug_warp_to direct-wrote, no marker). Proof
+# delivered without the quit minefield: menu focus after WARP is not
+# statically provable and a mis-aimed CROSS activates
+# EXIT -> hal_kernel_exit_game() (observed: clean emulator exit mid-script),
+# so this case injects navigation ONLY — no activate buttons. Assertions:
+#   - [QA_STAGE] stage=0 prev_stage=0 -> warp went through the real route
+#   - [QA_SCRIPT] step WARP stage=0  -> warp verb landed MENU end-to-end
+#   - LEFT step logged + consumed    -> d-pad routes in menu zone post-warp
+#   - expect_done                    -> driver alive through every step
+start_state: boot
+input: WARP MENU
+input: IDLE 60
+input: LEFT 5       # focus move only — safe with any landing focus
+input: IDLE 60
+expect_log: \[QA_SCRIPT\] step .*WARP stage=0
+expect_stage: stage=0 .*prev_stage=0
+expect_done: 1
+max_seconds: 120

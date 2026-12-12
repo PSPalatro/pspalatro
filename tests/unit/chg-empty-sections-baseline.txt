@@ -1,0 +1,48 @@
+# Required sections that are EMPTY on main (#2411). SHRINK-ONLY.
+#
+# Each row is `<record> :: <section>` for a required section that is present in
+# the record but holds no content after the same stripping the shipped gate
+# applies (HTML comments and list markers removed, whitespace dropped).
+#
+# tests/unit/check_chg_section_selftest.sh case 7 fails when this file and the
+# tree disagree in EITHER direction:
+#
+#   a live empty pair NOT listed here    -> a record shipped empty (the tripwire)
+#   a listed pair that is no longer empty -> stale debt, cleared by --update
+#
+# Fixing a record means DELETING its row here, never leaving it behind. The count
+# is deliberately NOT pinned: a scalar failed in both directions (#2411) — it went
+# red when a record was FILLED (the good case) exactly as it did when one shipped
+# empty — so the SET, not a number, is the contract.
+#
+# Regenerate with: make -C tests/unit check-chg-section-selftest-update
+#   (or: bash tests/unit/check_chg_section_selftest.sh --update)
+
+CHG-011-collection-card-art.md :: Approach
+CHG-1072-events-score-split-generated-bloat.md :: Approach
+CHG-1072-events-score-split-generated-bloat.md :: Verification
+CHG-1641-flat-fill-dither.md :: Verification
+CHG-1761-blinds-rail-offcanvas.md :: Approach
+CHG-1761-blinds-rail-offcanvas.md :: Context
+CHG-1907-dotfile-path-blind-spot.md :: Approach
+CHG-1962-chg-scaffold-residue-sweep.md :: Approach
+CHG-1962-chg-scaffold-residue-sweep.md :: Context
+CHG-1962-chg-scaffold-residue-sweep.md :: Tasks
+CHG-1993-sidebar-spec-colour-provenance.md :: Approach
+CHG-1993-sidebar-spec-colour-provenance.md :: Context
+CHG-1993-sidebar-spec-colour-provenance.md :: Tasks
+CHG-1999-bootstrap-date-portability.md :: Approach
+CHG-1999-bootstrap-date-portability.md :: Context
+CHG-1999-bootstrap-date-portability.md :: Tasks
+CHG-2000-dispatch-nested-cwd-skip-reason.md :: Approach
+CHG-2000-dispatch-nested-cwd-skip-reason.md :: Context
+CHG-2000-dispatch-nested-cwd-skip-reason.md :: Tasks
+CHG-2023-hand-scroll-follow-highlight.md :: Approach
+CHG-2023-hand-scroll-follow-highlight.md :: Context
+CHG-2023-hand-scroll-follow-highlight.md :: Tasks
+CHG-2317-bound-strcpy.md :: Approach
+CHG-2317-bound-strcpy.md :: Context
+CHG-2317-bound-strcpy.md :: Tasks
+CHG-2349-shop-zone-slot.md :: Approach
+CHG-2349-shop-zone-slot.md :: Context
+CHG-2349-shop-zone-slot.md :: Tasks

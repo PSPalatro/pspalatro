@@ -1,0 +1,1945 @@
+{
+  "80386": {
+    "imageid": "80386",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112800-13857.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112800-13857_thumb.jpg",
+    "title": "Title Screen, Mode & Screen Select",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80386",
+    "tags": [
+      "Title Screen",
+      "Mode & Screen Select"
+    ],
+    "file": "80386_title-screen-mode-screen-select.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Red (Dull)",
+        "Teal (Dull)",
+        "Red (Deep)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Title Screen",
+        "Mode & Screen Select"
+      ],
+      "ocr_text": [
+        "Profile"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80387": {
+    "imageid": "80387",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-33214.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-33214_thumb.jpg",
+    "title": "Settings: Menu",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80387",
+    "tags": [
+      "Settings: Menu"
+    ],
+    "file": "80387_settings-menu.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Settings: Menu",
+        "A hub menu that's used to access different Settings screens."
+      ],
+      "ocr_text": [
+        "Profile",
+        "Settings",
+        "Stats",
+        "Credits",
+        "Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "These menu elements are arranged in a **list**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80388": {
+    "imageid": "80388",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-87825.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-87825_thumb.jpg",
+    "title": "Settings: Gameplay",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80388",
+    "tags": [
+      "Settings: Gameplay"
+    ],
+    "file": "80388_settings-gameplay.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Settings: Gameplay",
+        "Gameplay, Camera and Control Options."
+      ],
+      "ocr_text": [
+        "Profile",
+        "Game",
+        "Video",
+        "Graphics",
+        "Audio",
+        "Game Speed",
+        "Play/Discard Button Position",
+        "Play/Discard",
+        "Screenshake",
+        "High Contrast Cards",
+        "Reduced Motion",
+        "1.0.1f-FULL",
+        "Back",
+        "A English"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80389": {
+    "imageid": "80389",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-29328.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-29328_thumb.jpg",
+    "title": "Settings: Display",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80389",
+    "tags": [
+      "Settings: Display"
+    ],
+    "file": "80389_settings-display.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Settings: Display",
+        "Graphics and Video Settings."
+      ],
+      "ocr_text": [
+        "Game",
+        "Video",
+        "Graphics",
+        "Audio",
+        "Display Monitor",
+        "Window Mode",
+        "Borderless",
+        "VSync On",
+        "Apply",
+        "1.0.1f-FULL",
+        "Profile",
+        "Back",
+        "A English"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80390": {
+    "imageid": "80390",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-27955.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112801-27955_thumb.jpg",
+    "title": "Settings: Display",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80390",
+    "tags": [
+      "Settings: Display"
+    ],
+    "file": "80390_settings-display.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Settings: Display",
+        "Graphics and Video Settings."
+      ],
+      "ocr_text": [
+        "Profile",
+        "Game",
+        "Video",
+        "Graphics",
+        "Audio",
+        "Shadows",
+        "Pixel Art Smoothing",
+        "CRT Bloom",
+        "1.0.1f-FULL",
+        "Back",
+        "A English"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80391": {
+    "imageid": "80391",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-25949.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-25949_thumb.jpg",
+    "title": "Settings: Audio",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80391",
+    "tags": [
+      "Settings: Audio"
+    ],
+    "file": "80391_settings-audio.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Settings: Audio",
+        "Audio, sound and music settings."
+      ],
+      "ocr_text": [
+        "Profile",
+        "Game",
+        "Video",
+        "Graphics",
+        "Audio",
+        "Master Volume",
+        "Music Volume",
+        "Game Volume",
+        "1.0.1f-FULL",
+        "Back",
+        "A English"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80415": {
+    "imageid": "80415",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-77478.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-77478_thumb.jpg",
+    "title": "Language",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80415",
+    "tags": [
+      "Language"
+    ],
+    "file": "80415_language.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Language"
+      ],
+      "ocr_text": [
+        "Bahasa Indonesia Espanol (Espana) Deutsch Espanol (Mexico) English Francais Polski Italiano Portugues Nederlands Language Feedback Back PLAY OPTIONS QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80399": {
+    "imageid": "80399",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-17619.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-17619_thumb.jpg",
+    "title": "Credits",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80399",
+    "tags": [
+      "Credits"
+    ],
+    "file": "80399_credits.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Credits"
+      ],
+      "ocr_text": [
+        "Music",
+        "Misc",
+        "Production Sounds",
+        "Imagery",
+        "Original Soundtrack composed by LouisF",
+        "1.0.1f-FULL",
+        "Back",
+        "Profile PLAY OPTIONS QUIT COLLECTION"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80400": {
+    "imageid": "80400",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-87273.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-87273_thumb.jpg",
+    "title": "Credits",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80400",
+    "tags": [
+      "Credits"
+    ],
+    "file": "80400_credits.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Credits"
+      ],
+      "ocr_text": [
+        "Music Misc Production Sounds Imagery",
+        "Special Thanks",
+        "PLAY OPTIONS Back QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80401": {
+    "imageid": "80401",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-79230.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-79230_thumb.jpg",
+    "title": "Credits",
+    "section": "Title and Settings",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80401",
+    "tags": [
+      "Credits"
+    ],
+    "file": "80401_credits.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Credits"
+      ],
+      "ocr_text": [
+        "Publishing Playstack",
+        "Localization Universally Speaking German Spanish Latam French Indonesian Italian Japanese Korean Dutch Polish Portuguese Brasilian Russian Simplified Chinese Traditional Chinese",
+        "Porting Xbox and PlayStation Maarten De Meyer",
+        "Testing/QA CampfireCollective",
+        "PLAY OPTIONS Back QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80416": {
+    "imageid": "80416",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-53488.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-53488_thumb.jpg",
+    "title": "Custom Game Rules",
+    "section": "Game States",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80416",
+    "tags": [
+      "Custom Game Rules"
+    ],
+    "file": "80416_custom-game-rules.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Custom Game Rules"
+      ],
+      "ocr_text": [
+        "Continue Challenges Stake Red Deck +1 discard every round White Stake Base Difficulty Seeded Run Back PLAY",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80418": {
+    "imageid": "80418",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-66941.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112808-66941_thumb.jpg",
+    "title": "Pre-Game & Lobby",
+    "section": "Game States",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80418",
+    "tags": [
+      "Pre-Game & Lobby"
+    ],
+    "file": "80418_pre-game-lobby.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Pre-Game & Lobby"
+      ],
+      "ocr_text": [
+        "Choose your next Blind Round score Select Small Blind Upcoming Big Blind Upcoming The Goad Info Hands Discards Options Ante Round SMALL BLIND Score at least Reward Skip Blind All Spade cards are debuffed Up the Ante Raise all Blinds Refresh Blinds"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80433": {
+    "imageid": "80433",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-46078.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-46078_thumb.jpg",
+    "title": "Failure & Game Over, Results Screen, Post-Game Menu",
+    "section": "Game States",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80433",
+    "tags": [
+      "Failure & Game Over",
+      "Results Screen",
+      "Post-Game Menu"
+    ],
+    "file": "80433_failure-game-over-results-screen-post-ga.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Charcoal)",
+        "Red (Deep)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Aqua (Accent)"
+      ],
+      "screen_types": [
+        "Failure & Game Over",
+        "Results Screen",
+        "Post-Game Menu"
+      ],
+      "ocr_text": [
+        "Big Blind Score at least GAME OVER BLIND Reward Best Hand Most Played Hand Flush (13) Round score Info Hands Discards Options Ante Round I'm literally a fool, what's your excuse? Cards Played 146 Cards Discarded 97 Cards Purchased 18 Times Rerolled 0 New Discoveries 2 Seed PI9729W7 Copy Main Menu Ante Round 14 Defeated By Big Blind BLIND"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80423": {
+    "imageid": "80423",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-9569.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-9569_thumb.jpg",
+    "title": "Results Screen, Rewards and Experience",
+    "section": "Game States",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80423",
+    "tags": [
+      "Results Screen",
+      "Rewards and Experience"
+    ],
+    "file": "80423_results-screen-rewards-and-experience.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Results Screen",
+        "Rewards and Experience"
+      ],
+      "ocr_text": [
+        "Round score Info Hands Discards Options Ante Round SMALL BLIND Cash Out: $6 Score at least Remaining Hands ($1 each)"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80420": {
+    "imageid": "80420",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-13691.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-13691_thumb.jpg",
+    "title": "Inventory: Browse",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80420",
+    "tags": [
+      "Inventory: Browse"
+    ],
+    "file": "80420_inventory-browse.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Pink (Pale)",
+        "Red (Accent)"
+      ],
+      "screen_types": [
+        "Inventory: Browse"
+      ],
+      "ocr_text": [
+        "Small Blind Remaining Full Deck Red Deck +1 discard every round Base Cards"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80424": {
+    "imageid": "80424",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-81761.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-81761_thumb.jpg",
+    "title": "Buying & Trading: Browsing",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80424",
+    "tags": [
+      "Buying & Trading: Browsing"
+    ],
+    "file": "80424_buying-trading-browsing.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Buying & Trading: Browsing"
+      ],
+      "ocr_text": [
+        "SHOP Improve your run! Round score Info Hands Discards Options Ante Round ANTE 1 VOUCHER Next Round Reroll VOUCHER JOKER BUFFOON PACK STANDARD PACK"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80425": {
+    "imageid": "80425",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-71531.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-71531_thumb.jpg",
+    "title": "Buying & Trading: Browsing",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80425",
+    "tags": [
+      "Buying & Trading: Browsing"
+    ],
+    "file": "80425_buying-trading-browsing.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Buying & Trading: Browsing"
+      ],
+      "ocr_text": [
+        "SHOP Improve your run! ANTE 1 VOUCHER Red Card This Joker gains +3 Mult when any Booster Pack is skipped Common VOUCHER JOKER BUFFOON PACK STANDARD PACK"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80427": {
+    "imageid": "80427",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-3179.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-3179_thumb.jpg",
+    "title": "Choose Boon/Upgrade",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80427",
+    "tags": [
+      "Choose Boon/Upgrade"
+    ],
+    "file": "80427_choose-boon-upgrade.jpg",
+    "inspector": {
+      "palette": [
+        "Blue (Darkest)",
+        "Blue (Dark)",
+        "Blue (Deep)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Choose Boon/Upgrade"
+      ],
+      "ocr_text": [
+        "SHOP Improve your run! JOKER Not Discovered Create a copy of a random Joker, destroy all other Jokers ANKH MEDIUM Spectral Pack Choose 1 Skip"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80428": {
+    "imageid": "80428",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-36401.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-36401_thumb.jpg",
+    "title": "Choose Boon/Upgrade",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80428",
+    "tags": [
+      "Choose Boon/Upgrade"
+    ],
+    "file": "80428_choose-boon-upgrade.jpg",
+    "inspector": {
+      "palette": [
+        "Red (Darkest)",
+        "Red (Dark)",
+        "Red (Deep)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Choose Boon/Upgrade"
+      ],
+      "ocr_text": [
+        "SHOP Improve your run! JOKER Jack of Diamonds +10 chips SELECT Standard Pack Choose 1 Skip"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80432": {
+    "imageid": "80432",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-84427.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-84427_thumb.jpg",
+    "title": "Choose Boon/Upgrade",
+    "section": "Stats and Resources",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80432",
+    "tags": [
+      "Choose Boon/Upgrade"
+    ],
+    "file": "80432_choose-boon-upgrade.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Choose Boon/Upgrade"
+      ],
+      "ocr_text": [
+        "SHOP Improve your run! JOKER Pluto lvl.1 Level up High Card +1 Mult and +10 chips Dwarf Planet PLUTO SATURN NEPTUNE Celestial Pack Choose 1 Skip"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80392": {
+    "imageid": "80392",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-70925.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-70925_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80392",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80392_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Charcoal)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Orange (Accent)",
+        "Red (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress",
+        "Total Stats for the entire game, such as playtime, items collected, enemies killed and player profiles."
+      ],
+      "ocr_text": [
+        "Best Hand",
+        "Progress",
+        "Highest Round",
+        "Collection",
+        "Highest Ante",
+        "Challenges",
+        "Joker Stickers",
+        "Most Played Hand",
+        "Two Pair (117)",
+        "Deck Stake Wins",
+        "Most Money",
+        "Best Win Streak",
+        "Card Stats",
+        "1.0.1f-FULL",
+        "Back",
+        "Prof"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80393": {
+    "imageid": "80393",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-8699.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-8699_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80393",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80393_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Spectrals Vouchers",
+        "Total completed rounds with this card",
+        "Jokers Consumables Tarots",
+        "Planets",
+        "Back"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80394": {
+    "imageid": "80394",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-33507.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112802-33507_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80394",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80394_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Magenta (Accent)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Jokers Consumables Tarots",
+        "Planets"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80395": {
+    "imageid": "80395",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-83084.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-83084_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80395",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80395_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Magenta (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Jokers Consumables Tarots",
+        "Planets"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80396": {
+    "imageid": "80396",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-20434.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-20434_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80396",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80396_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Jokers Consumables Tarots",
+        "Planets"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80397": {
+    "imageid": "80397",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-8252.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-8252_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80397",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80397_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Blue (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Jokers Consumables Tarots",
+        "Planets"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80398": {
+    "imageid": "80398",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-28567.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112803-28567_thumb.jpg",
+    "title": "Game Totals and Progress",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80398",
+    "tags": [
+      "Game Totals and Progress"
+    ],
+    "file": "80398_game-totals-and-progress.jpg",
+    "inspector": {
+      "palette": [
+        "Aqua (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Game Totals and Progress"
+      ],
+      "ocr_text": [
+        "Jokers Consumables Tarots",
+        "Planets",
+        "Spectrals",
+        "Vouchers"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80402": {
+    "imageid": "80402",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-36538.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112804-36538_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80402",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80402_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Red (Pure)",
+        "Green (Pale)",
+        "Magenta (Accent)",
+        "Aqua (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "CONSUMABLES Jokers Decks Vouchers Tarot Cards Planet Cards Spectral Cards Enhanced Cards Seals Editions Booster Packs Tags Blinds",
+        "Back QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "Some of these menu items are **tiles**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80403": {
+    "imageid": "80403",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-32928.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-32928_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80403",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80403_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "Joker collection grid Page 3/10",
+        "Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80404": {
+    "imageid": "80404",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-7268.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-7268_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80404",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80404_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "Joker collection grid Page 6/10 JOKER RESERVE PARKING",
+        "Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80405": {
+    "imageid": "80405",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-43210.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-43210_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80405",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80405_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "VOUCHER Overstock +1 card slot available in shop",
+        "Page 1/4 Back",
+        "1.0.1f-FULL COLLECTION"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80406": {
+    "imageid": "80406",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-79148.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112805-79148_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80406",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80406_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "+30 extra chips Bonus Card",
+        "Playing cards may each have one Enhancement, Edition, and Seal",
+        "Back COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80407": {
+    "imageid": "80407",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-44517.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-44517_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80407",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80407_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "Gold Seal Earn $3 when this card is played and scores",
+        "Playing cards may each have one Enhancement, Edition, and Seal",
+        "Back PLAY OPTIONS QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80408": {
+    "imageid": "80408",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-68514.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-68514_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80408",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80408_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "Base No extra effects Edition",
+        "Playing cards may each have one Enhancement, Edition, and Seal",
+        "Back PLAY OPTIONS QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80409": {
+    "imageid": "80409",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-20176.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-20176_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80409",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80409_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "ARCANA PACK JUMBO Arcana Pack Choose 1 of up to 3 Tarot cards to be used immediately Booster PACK Page 1/4 Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80410": {
+    "imageid": "80410",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-86446.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112806-86446_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80410",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80410_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Blue (Grey)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "ANTE BASE SMALL BIG BLIND BLIND Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80411": {
+    "imageid": "80411",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-64150.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-64150_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80411",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80411_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "ANTE BASE SMALL BIG BLIND BLIND The Water Score at least 2X Base Reward Start with 0 discards Back",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80412": {
+    "imageid": "80412",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-41000.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-41000_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80412",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80412_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "HIEROPHANT FOOL MAGICIAN HIGH PRIESTESS EMPRESS EMPEROR CHARIOT JUSTICE LOVERS HERMIT WHEEL OF FORTUNE Page 1/2 Back PLAY OPTIONS QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80413": {
+    "imageid": "80413",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-22638.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-22638_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80413",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80413_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Near-Black)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "MERCURY Neptune lvl.1 Level up Straight Flush +4 Mult and +40 chips Planet EARTH MARS JUPITER URANUS NEPTUNE PLUTO SATURN Back PLAY OPTIONS QUIT COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80414": {
+    "imageid": "80414",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-39097.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112807-39097_thumb.jpg",
+    "title": "Codex & Journal",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80414",
+    "tags": [
+      "Codex & Journal"
+    ],
+    "file": "80414_codex-journal.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Aqua (Charcoal)",
+        "Red (Dark Grey)",
+        "Green (Pale)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Codex & Journal"
+      ],
+      "ocr_text": [
+        "INCANTATION Destroy 1 random card in your hand, add 4 random Enhanced numbered cards to your hand Spectral Page 1/2 Back PLAY COLLECTION",
+        "1.0.1f-FULL"
+      ],
+      "visual_properties": [
+        "This includes a **tooltip**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80430": {
+    "imageid": "80430",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-71146.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112811-71146_thumb.jpg",
+    "title": "Tutorials and Guides",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80430",
+    "tags": [
+      "Tutorials and Guides"
+    ],
+    "file": "80430_tutorials-and-guides.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Tutorials and Guides"
+      ],
+      "ocr_text": [
+        "Poker Hands Blinds Vouchers Choose your next Blind Straight Flush Four of a kind Full House Flush Straight Three of a Kind Two Pair Pair High Card Back"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80431": {
+    "imageid": "80431",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-42894.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112812-42894_thumb.jpg",
+    "title": "Tutorials and Guides",
+    "section": "Information & Extras",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80431",
+    "tags": [
+      "Tutorials and Guides"
+    ],
+    "file": "80431_tutorials-and-guides.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dark Charcoal)",
+        "Aqua (Charcoal)",
+        "Blue (Grey)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Tutorials and Guides"
+      ],
+      "ocr_text": [
+        "Poker Hands Blinds Vouchers Choose your next Blind Straight Flush Four of a Kind Full House Flush 5 cards that share the same suit High Card Back"
+      ],
+      "visual_properties": [
+        "This contains **tabs**.",
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80421": {
+    "imageid": "80421",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-75195.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-75195_thumb.jpg",
+    "title": "Scoring & Combos",
+    "section": "HUD and Overlays",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80421",
+    "tags": [
+      "Scoring & Combos"
+    ],
+    "file": "80421_scoring-combos.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Scoring & Combos"
+      ],
+      "ocr_text": [
+        "Small Blind Score at least SMALL BLIND Reward Round score Flush lvl.1 Hands Discards Info Options Ante Round Play Hand 6 of Hearts +6 chips Sort Hand Discard PEEK DECK Rank Suit"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80426": {
+    "imageid": "80426",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-62367.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112810-62367_thumb.jpg",
+    "title": "Scoring & Combos",
+    "section": "HUD and Overlays",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80426",
+    "tags": [
+      "Scoring & Combos"
+    ],
+    "file": "80426_scoring-combos.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [
+        "Scoring & Combos"
+      ],
+      "ocr_text": [
+        "Big Blind BLIND Score at least Reward Round score JOKER Flush lvl.1 Hands Discards Options Ante Round"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80419": {
+    "imageid": "80419",
+    "full_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-94162.jpg",
+    "thumb_url": "https://www.gameuidatabase.com/uploads/Balatro08032024-112809-94162_thumb.jpg",
+    "title": "All Gameplay & HUD Screens",
+    "section": "HUD and Overlays",
+    "size": "1920x1080",
+    "screen_url": "index.php?scrn=80419",
+    "tags": [
+      "All Gameplay & HUD Screens"
+    ],
+    "file": "80419_all-gameplay-hud-screens.jpg",
+    "inspector": {
+      "palette": [
+        "Teal (Dullest)",
+        "Teal (Dull)",
+        "Green (Pale)",
+        "Aqua (Accent)",
+        "Red (Accent)",
+        "Orange (Accent)"
+      ],
+      "screen_types": [],
+      "ocr_text": [
+        "Small Blind Score at least SMALL BLIND Reward Round score 8 of Clubs +8 chips Options Ante Round Play Hand Sort Hand Rank Suit Discard PEEK DECK Hands Discards Info"
+      ],
+      "visual_properties": [
+        "This uses **scanlines or grids** to look like a screen."
+      ]
+    }
+  },
+  "80651": {
+    "imageid": "80651",
+    "kind": "video",
+    "title": "VIDEO: Title Screen, Mode & Screen Select, Settings, Game Totals, Credits",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-7778.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated",
+      "one-time animation between two screens",
+      "VFX/particle elements",
+      "slide vertically"
+    ],
+    "timeline": [
+      {
+        "screen": "Title Screen",
+        "timestamp": "4.394383",
+        "frame": "frames/7778_4.394383.jpg"
+      },
+      {
+        "screen": "Mode & Screen Select",
+        "timestamp": "15.794307",
+        "frame": "frames/7778_15.794307.jpg"
+      },
+      {
+        "screen": "Settings: Menu",
+        "timestamp": "20.188691",
+        "frame": "frames/7778_20.188691.jpg"
+      },
+      {
+        "screen": "Settings: Gameplay",
+        "timestamp": "21.780859",
+        "frame": "frames/7778_21.780859.jpg"
+      },
+      {
+        "screen": "Settings: Display",
+        "timestamp": "23.500401",
+        "frame": "frames/7778_23.500401.jpg"
+      },
+      {
+        "screen": "Settings: Audio",
+        "timestamp": "29.232206",
+        "frame": "frames/7778_29.232206.jpg"
+      },
+      {
+        "screen": "Game Totals and Progress",
+        "timestamp": "36.046685",
+        "frame": "frames/7778_36.046685.jpg"
+      },
+      {
+        "screen": "Credits",
+        "timestamp": "52.796294",
+        "frame": "frames/7778_52.796294.jpg"
+      }
+    ]
+  },
+  "80653": {
+    "imageid": "80653",
+    "kind": "video",
+    "title": "VIDEO: Mode & Screen Select",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-176.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated",
+      "transition with intermediary blank state + two animations",
+      "slide vertically"
+    ],
+    "timeline": [
+      {
+        "screen": "Mode & Screen Select",
+        "timestamp": "0.129471",
+        "frame": "frames/176_0.129471.jpg"
+      },
+      {
+        "screen": "Custom Game Rules",
+        "timestamp": "1.014189",
+        "frame": "frames/176_1.014189.jpg"
+      },
+      {
+        "screen": "Pre-Game & Lobby",
+        "timestamp": "13.11974",
+        "frame": "frames/176_13.11974.jpg"
+      }
+    ]
+  },
+  "80654": {
+    "imageid": "80654",
+    "kind": "video",
+    "title": "VIDEO: Pre-Game & Lobby, Results Screen, Rewards and Experience",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-6953.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated"
+    ],
+    "timeline": [
+      {
+        "screen": "Pre-Game & Lobby",
+        "timestamp": null,
+        "frame": null
+      },
+      {
+        "screen": "Results Screen",
+        "timestamp": null,
+        "frame": null
+      },
+      {
+        "screen": "Rewards and Experience",
+        "timestamp": null,
+        "frame": null
+      },
+      {
+        "screen": "Buying & Trading: Browsing",
+        "timestamp": null,
+        "frame": null
+      },
+      {
+        "screen": "Choose Boon/Upgrade",
+        "timestamp": null,
+        "frame": null
+      }
+    ]
+  },
+  "80658": {
+    "imageid": "80658",
+    "kind": "video",
+    "title": "VIDEO: Failure & Game Over, Results Screen, Post-Game Menu",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-16613.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated",
+      "transition with intermediary blank state + two animations",
+      "slide vertically"
+    ],
+    "timeline": [
+      {
+        "screen": "Results Screen",
+        "timestamp": null,
+        "frame": null
+      },
+      {
+        "screen": "Scoring & Combos",
+        "timestamp": "1.626745",
+        "frame": "frames/16613_1.626745.jpg"
+      },
+      {
+        "screen": "Failure & Game Over",
+        "timestamp": "11.200541",
+        "frame": "frames/16613_11.200541.jpg"
+      },
+      {
+        "screen": "Post-Game Menu",
+        "timestamp": "16.507463",
+        "frame": "frames/16613_16.507463.jpg"
+      }
+    ]
+  },
+  "80655": {
+    "imageid": "80655",
+    "kind": "video",
+    "title": "VIDEO: Results Screen, Rewards and Experience",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-16046.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated"
+    ],
+    "timeline": [
+      {
+        "screen": "Scoring & Combos",
+        "timestamp": "9.870857",
+        "frame": "frames/16046_9.870857.jpg"
+      },
+      {
+        "screen": "Results Screen",
+        "timestamp": "15.866041",
+        "frame": "frames/16046_15.866041.jpg"
+      },
+      {
+        "screen": "Rewards and Experience",
+        "timestamp": "21.437322",
+        "frame": "frames/16046_21.437322.jpg"
+      },
+      {
+        "screen": "Buying & Trading: Browsing",
+        "timestamp": "28.946441",
+        "frame": "frames/16046_28.946441.jpg"
+      },
+      {
+        "screen": "Choose Boon/Upgrade",
+        "timestamp": "46.26586",
+        "frame": "frames/16046_46.26586.jpg"
+      }
+    ]
+  },
+  "80656": {
+    "imageid": "80656",
+    "kind": "video",
+    "title": "VIDEO: Results Screen, Rewards and Experience",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-25679.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated"
+    ],
+    "timeline": [
+      {
+        "screen": "Scoring & Combos",
+        "timestamp": "10.859016",
+        "frame": "frames/25679_10.859016.jpg"
+      },
+      {
+        "screen": "Results Screen",
+        "timestamp": "17.009255",
+        "frame": "frames/25679_17.009255.jpg"
+      },
+      {
+        "screen": "Rewards and Experience",
+        "timestamp": "22.614942",
+        "frame": "frames/25679_22.614942.jpg"
+      }
+    ]
+  },
+  "80652": {
+    "imageid": "80652",
+    "kind": "video",
+    "title": "VIDEO: Codex & Journal",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-31731.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated",
+      "cascading into view"
+    ],
+    "timeline": [
+      {
+        "screen": "Codex & Journal",
+        "timestamp": null,
+        "frame": null
+      }
+    ]
+  },
+  "80657": {
+    "imageid": "80657",
+    "kind": "video",
+    "title": "VIDEO: Tutorials and Guides",
+    "mp4_url": "https://www.gameuidatabase.com/uploads/video/Balatro08082024-081433-30684.mp4",
+    "mp4_local": null,
+    "animation": [
+      "menu being navigated",
+      "animated gamepad navigational cursor",
+      "slide vertically"
+    ],
+    "timeline": [
+      {
+        "screen": "Tutorials and Guides",
+        "timestamp": null,
+        "frame": null
+      }
+    ]
+  },
+  "_game": {
+    "title": "Balatro",
+    "guidb_id": 1935,
+    "year": 2024,
+    "platform": "Console & PC",
+    "badges": [
+      "Gamepad",
+      "Widescreen",
+      "Xbox"
+    ],
+    "genres": [
+      "Card",
+      "Roguelike"
+    ],
+    "aesthetic": "Retro",
+    "camera": "Top-Down",
+    "theme": "Abstract",
+    "ui_style": "Art & Vector",
+    "ratings": [
+      "ESRB (see badges/ESRB_2)",
+      "PEGI 12"
+    ],
+    "tabs": [
+      "OVERVIEW",
+      "HUD & GAMEPLAY",
+      "MENU FLOW & ANIMATION",
+      "VIDEO FOOTAGE (RAW)"
+    ],
+    "related_titles": [
+      {
+        "id": 2061,
+        "title": "Cobalt Core"
+      },
+      {
+        "id": 508,
+        "title": "Guild of Dungeoneering"
+      },
+      {
+        "id": 1029,
+        "title": "Cards Up! Merge Puzzle"
+      },
+      {
+        "id": 539,
+        "title": "Crawl"
+      },
+      {
+        "id": 499,
+        "title": "Enter the Gungeon"
+      },
+      {
+        "id": 503,
+        "title": "The Swords of Ditto"
+      },
+      {
+        "id": 1636,
+        "title": "DreamWeb"
+      },
+      {
+        "id": 1748,
+        "title": "Baldur's Gate II"
+      },
+      {
+        "id": 2192,
+        "title": "Hades II"
+      },
+      {
+        "id": 2255,
+        "title": "Dragon Quest IX"
+      },
+      {
+        "id": 561,
+        "title": "Cadence of Hyrule: Crypt of the NecroDancer"
+      },
+      {
+        "id": 627,
+        "title": "RemiLore Lost Girl in the Lands of Lore"
+      },
+      {
+        "id": 1391,
+        "title": "Videoball"
+      },
+      {
+        "id": 1549,
+        "title": "Cult of the Lamb"
+      },
+      {
+        "id": 1820,
+        "title": "The Legend of Zelda: A Link to the Past"
+      }
+    ],
+    "usage_notice": "Site footer prohibits use of its content for AI asset generation, machine learning, or cryptocurrency initiatives. This repo uses GUIDB only as visual-design reference (colour values, screen taxonomy); images are gitignored, not redistributed; no models trained.",
+    "source": "https://www.gameuidatabase.com/gameData.php?id=1935"
+  }
+}

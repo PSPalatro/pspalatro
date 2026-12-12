@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 126 272" width="126" height="272">
+  <!-- Background Base Canvas -->
+  <rect id="bg_canvas" x="0" y="0" width="126" height="272" fill="#1c2022"/>
+  <!-- UI Sidebar Divider Axis -->
+  <rect id="border_stroke_right" x="125" y="0" width="1" height="272" fill="#111111"/>
+
+  <!-- ZONE 1: Primary Header Selection Panel (y=8-58) -->
+  <g id="widget_container_header_panel" transform="translate(4, 8)">
+    <!-- Active state variable text blocks load here at runtime -->
+  </g>
+
+  <!-- ZONE 2: Live Performance Score Scorebox (y=80-98) -->
+  <g id="widget_score_tracking_panel" transform="translate(0, 0)">
+    <rect id="container_score_badge" x="4" y="80" width="118" height="18" fill="#121415" rx="3"/>
+    <!-- Score capsule: 80px wide spanning x=42-118, 12px tall centred in 18px parent -->
+    <rect id="capsule_score_value" x="42" y="83" width="80" height="12" fill="#2c3235" rx="2"/>
+    <rect id="ico_score_chip_mini" x="110" y="85" width="8" height="8" fill="#FFFFFF" rx="1"/>
+  </g>
+
+  <!-- ZONE 3: Computational Multiplier Calculator (y=100-160) — parent tray h=60, capsules h=30 -->
+  <g id="widget_mult_pill_display" transform="translate(0, 0)">
+    <rect id="multiplier_parent_frame" x="4" y="100" width="118" height="60" fill="#17191b" rx="3"/>
+    <!-- Left Capsule: Cobalt Blue, 30px high, bottom-aligned (2px margin) -->
+    <rect id="pill_left_chips" x="8" y="128" width="50" height="30" fill="#0066ee" rx="3"/>
+    <!-- Right Capsule: Crimson Red, 30px high, bottom-aligned (2px margin) -->
+    <rect id="pill_right_mult" x="68" y="128" width="50" height="30" fill="#ef233c" rx="3"/>
+    <!-- Center Divider Pillar: 10px wide covering full gap (x=58-68) -->
+    <rect id="pill_center_sign" x="58" y="100" width="10" height="60" fill="#17191b"/>
+  </g>
+
+  <!-- ZONE 4: Action & Telemetry Grid (merged Zone 4+5) — 2-column, 3-row layout -->
+  <g id="widget_action_telemetry_grid" transform="translate(0, 0)">
+    <!-- COLUMN 1 (x=4-40): Run Info + Options — scaled to fill full zone height -->
+    <rect id="btn_run_info" x="4" y="168" width="36" height="44" fill="#ef233c" rx="3"/>
+    <rect id="btn_options"  x="4" y="216" width="36" height="38" fill="#F08A00" rx="3"/>
+
+    <!-- COLUMN 2 (x=45-122): Row 1 — Hands + Discards (30px tall) -->
+    <rect id="hands_parent"    x="45" y="168" width="36" height="30" fill="#17191b" rx="2"/>
+    <rect id="hands_inner"     x="47" y="176" width="32" height="18" fill="#323a3d" rx="2"/>
+    <rect id="discards_parent" x="86" y="168" width="36" height="30" fill="#17191b" rx="2"/>
+    <rect id="discards_inner"  x="88" y="176" width="32" height="18" fill="#323a3d" rx="2"/>
+
+    <!-- COLUMN 2: Row 2 — Cash wallet -->
+    <rect id="cash_parent" x="45" y="203" width="77" height="24" fill="#141718" rx="2"/>
+    <rect id="cash_inner"  x="47" y="205" width="73" height="20" fill="#2c3235" rx="2"/>
+
+    <!-- COLUMN 2: Row 3 — Ante + Round with parent+inner containers -->
+    <rect id="ante_parent"  x="45" y="233" width="36" height="30" fill="#17191b" rx="2"/>
+    <rect id="ante_inner"   x="47" y="241" width="32" height="18" fill="#323a3d" rx="2"/>
+    <rect id="round_parent" x="86" y="233" width="36" height="30" fill="#17191b" rx="2"/>
+    <rect id="round_inner"  x="88" y="241" width="32" height="18" fill="#323a3d" rx="2"/>
+  </g>
+</svg>
