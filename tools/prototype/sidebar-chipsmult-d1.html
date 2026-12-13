@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — chips × mult, D1 centred</title>
+<style>
+  :root{--rail:#1c2225;--band:#313a3d;--tile:#272f32;--field:#414c50;
+        --chips:#0099ff;--mult:#ff5555;--cream:#ffeeee}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;display:flex;flex-direction:column;align-items:center;padding:20px;font:12px/1.4 ui-monospace,Menlo,monospace;color:#cfd6d8}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:14px}
+  .plate{width:520px;height:300px;position:relative;overflow:hidden;background:var(--rail);border-radius:5px;
+         box-shadow:0 10px 30px #000a,0 0 0 4px #0a0d0e}
+  .stage{position:absolute;left:0;top:0;width:130px;height:75px;transform:scale(4);transform-origin:top left}
+  .band{position:absolute;left:8px;top:8px;width:92px;height:58px;background:var(--band);border-radius:5px}
+  .name{position:absolute;left:12px;top:14px;width:84px;height:12px;background:var(--field);border-radius:3px;
+        display:flex;align-items:center;padding-left:3px}
+  .name span{font-size:8px;color:var(--cream);font-weight:700}
+  .bar{position:absolute;left:12px;top:30px;width:84px;height:30px;border-radius:4px;overflow:hidden;display:flex}
+  .half{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1}
+  .half.chips{width:39px;background:var(--chips)}
+  .half.mult{width:39px;background:var(--mult)}
+  .pillar{width:6px;background:var(--tile);display:flex;align-items:center;justify-content:center;line-height:1}
+  .val{font-weight:700;font-size:13px;line-height:1;color:#fff}
+  .x{font-size:8px;color:var(--cream);line-height:1}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — chips × mult, D1</h1>
+<div class="sub">One bar: 41 px blue · 6 px × pillar · 41 px red, values centred in each half and on the bar's vertical centre.</div>
+<div class="plate"><div class="stage">
+  <div class="band">
+    <div class="name"><span>Flush Lv2 35+4</span></div>
+    <div class="bar">
+      <div class="half chips"><span class="val">1,240</span></div>
+      <div class="pillar"><span class="x">×</span></div>
+      <div class="half mult"><span class="val">4.5</span></div>
+    </div>
+  </div>
+</div></div>
+</body>
+</html>

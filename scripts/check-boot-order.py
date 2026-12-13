@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""check-boot-order.py — the first progress line must not be drawn before the display and the fonts exist (#2671).
+
+WHY THIS EXISTS
+
+    On 2026-12-03 the console showed the boot text as solid white blocks, and on some launches the
+    whole frame appeared doubled with shifted colours. One cause: `archive_open()` draws
+    "Opening archive ..." immediately, and it ran 92 lines before `graphics_init()` and 189 before
+    `game_init_draw_load_fonts()`. Glyphs sampled an atlas page that was not resident, and the frames
+    went through display state the code had never configured.
+
+    Nothing caught it. `src/main.c` is the PSP entry point and `src/graphics.c` drives the GU, so no
+    host suite links either (`make edit-gate` reports them as a coverage gap), and PPSSPP is tolerant
+    of exactly the state that breaks the hardware. The fault was only visible on the device.
+
+    So the invariant is asserted mechanically instead: inside `init_more_stuff()`, the display and the
+    font atlas are initialised before the archive is opened, and the loading-text path refuses to draw
+    an invalid font rather than drawing garbage.
+
+CHECKS
+    1. `graphics_init()` appears before `archive_open(` in `init_more_stuff()`.
+    2. `game_init_draw_load_fonts()` appears before `archive_open(` in the same function.
+    3. `graphics_show_loading_text()` guards on the font slot being valid and resident.
+
+Exit: 0 ok · 1 a check failed · 2 the source could not be read as expected.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = ROOT / "src" / "main.c"
+GRAPHICS = ROOT / "src" / "graphics.c"
+
+
+def strip_comments(text):
+    """Remove // and /* */ comments: a comment that names a call is not a call (#2671 tripped this)."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def init_more_stuff(text):
+    """The body of init_more_stuff(), or None when the function moved or was renamed."""
+    start = text.find("bool init_more_stuff(")
+    if start < 0:
+        return None
+    # The function ends at the first line that is exactly "}" after the opening brace.
+    end = re.search(r"\n\}\n", text[start:])
+    if not end:
+        return None
+    return text[start:start + end.start()]
+
+
+def first_offset(body, needle):
+    i = body.find(needle)
+    return i if i >= 0 else -1
+
+
+def main():
+    try:
+        text = strip_comments(MAIN.read_text(encoding="utf-8"))
+        graphics = strip_comments(GRAPHICS.read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"check-boot-order: cannot read sources ({exc})")
+        return 2
+
+    body = init_more_stuff(text)
+    if body is None:
+        print("check-boot-order: init_more_stuff() not found — update this check with it")
+        return 2
+
+    failures = []
+    archive = first_offset(body, "archive_open(")
+    if archive < 0:
+        print("check-boot-order: init_more_stuff() no longer opens the archive — update this check")
+        return 2
+
+    for call, why in (
+        ("graphics_init();", "the display buffer would be unconfigured"),
+        ("game_init_draw_load_fonts();", "glyphs would sample an atlas page that is not resident"),
+    ):
+        at = first_offset(body, call)
+        if at < 0:
+            failures.append(f"{call} is not called in init_more_stuff() — {why}")
+        elif at > archive:
+            failures.append(
+                f"{call} runs AFTER archive_open(), which draws the first progress line — {why} "
+                f"(#2671)")
+        else:
+            print(f"  ok   {call} before archive_open()")
+
+    if not re.search(
+        r"graphics_show_loading_text\(int font_tex.*?\n(?:.|\n)*?!g_fonts\[font_tex\]\.in_use",
+        graphics,
+    ):
+        failures.append(
+            "graphics_show_loading_text() does not guard on the font being resident — an invalid "
+            "font draws garbage glyphs instead of nothing (#2671)")
+    else:
+        print("  ok   graphics_show_loading_text() guards on a resident font")
+
+    if failures:
+        print("\ncheck-boot-order: FAILED")
+        for f in failures:
+            print(f"  · {f}")
+        return 1
+    print("boot order: display and fonts precede the first progress line")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

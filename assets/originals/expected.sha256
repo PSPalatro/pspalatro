@@ -1,0 +1,24 @@
+# Game-derived assets (GH #2616): one sha256 per file that `make assets-from-game`
+# produces from your own Balatro archive. The hashes are ours; the art is not.
+# Verify with `make check-assets-reproducible`. Regenerate this file with
+# `python3 tools/derive_assets.py --write-expected` when the derivation changes.
+6f2e32dfe2182a572fddcae5d6de110e029f0aafce47dc0502da0493e3705d63  assets/originals/atlases/Jokers_0_0.png
+b89071ee12b1896d3816e876c27792a3713868914512f150c500ae3d5111cfb2  assets/originals/atlases/Jokers_0_1.png
+e2e090080423adf090e06b60e3cd8be37fe6a80fff42c2ab8b4e7c77d5643eb5  assets/originals/atlases/Jokers_0_2.png
+90e8c98820258488fbe692f33f90325a1b679a26c9da142b00297bd5c9e364df  assets/originals/atlases/Jokers_0_3.png
+f4fad1bb901f6cd87b0258dee7768172ef4aa80a0b819246f9b8a88f6f95cb89  assets/originals/atlases/Jokers_1_0.png
+d52ba5c87394eb326ded63945bd3b23631371da71f3efbaadc95bcf3e342eabe  assets/originals/atlases/Jokers_1_1.png
+6fc185f76efc3c95f9b1216082bfec5777560eaa39afa659b0a5844e3ac2b9aa  assets/originals/atlases/Jokers_1_2.png
+31b7ad3d1af3e21f57728ef5ecc552975bd72aa6ef42099e166b9a1ac1bc90ed  assets/originals/atlases/Jokers_1_3.png
+7f0b750eb79b1caa10b43dc8fe4b61241ced376f0851502fe136f28da159beb9  assets/originals/atlases/Tarots_0_0.png
+11fb6cd8d63eaa78a7fa8cef615f7ebd4d39395b12d625166521bee2a57be5cc  assets/originals/atlases/Tarots_0_1.png
+d640d2295c4ee3b7c088b5b4e66e528ce585e7f027e3a05f4fc21cce92d4daf0  assets/originals/atlases/Tarots_1_0.png
+074065f07e35265d9695cced0f42844dbb02e5766c4ed185d0a372b2d033b093  assets/originals/atlases/Tarots_1_1.png
+287f2e931f33728207aaa3b012d2e5d267f1dd78f079be40cc54b16448ff2832  assets/originals/atlases/Vouchers_0_0.png
+4f6577d9beec48a5a6bcb03ead22e335517984587fc917c96ad7be6865548363  assets/originals/atlases/Vouchers_1_0.png
+baa1cc23e53bbf7900885b76270f61a2f37001951a0c2431cc069dcc0ddc2869  assets/originals/atlases/boosters_0_0.png
+038ce0de3499a21d69618d04a24d61c20f026f78bf793f3899fabb289ee84dc9  assets/originals/atlases/boosters_0_1.png
+79e523057f42c1e8e7e01073143c7f587cc1da8fe54fe4fd7cf521a5b9d16873  assets/originals/textures/BlindChips.png
+c370417f6b7f3ccda1cfa8da57fa60fb484695738899fe0c8b4600c53b869637  assets/originals/textures/ShopSignAnimation.png
+581cec4ea5d63359d5c39079a92618cfaacb0efff2d67b1621130f93f8d37c0a  assets/originals/textures/chips.png
+dd235809da5e06396aec58c7e17a83f05415f3b14f1f6292b315f7b7b5ee7a6b  assets/originals/textures/localthunk-logo-512.png

@@ -1,0 +1,85 @@
+<!doctype html><meta charset="utf-8"><title>Sidebar by phase — agreed</title><style>
+:root{--panel:#2c3536;--dim:#2b3635;--main:#3a2222;--dark:#1a2123;--box:#1a2123;--label:#A0A0A0;
+      --chips:#8BE9FD;--mult:#FF79C6;--money:#F3C828;--rule:#3d2a2a;--felt:#3a5b47}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0e;color:#e8e8e8;font:12px/1.5 ui-monospace,Menlo,monospace;padding:20px 24px}
+h1{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9a9a9a;margin:0 0 4px}
+.lead{color:#a8a8a8;max-width:980px;margin:0 0 16px}.lead b{color:#dcdcdc}
+.shot{position:relative;width:480px;height:272px;background:#2c3536;transform:scale(2);transform-origin:top left;margin-bottom:560px}
+.panel{position:absolute;left:4px;top:0;width:100px;height:272px;background:var(--panel);
+       border-left:2px solid #173a5e;border-right:2px solid #173a5e;display:flex;flex-direction:column;justify-content:space-between;padding:8px 2px}  /* bands keep their size; the 32 px of extra height becomes gaps */
+.slot{position:relative}
+.sblabel{position:absolute;top:-15px;left:0;font-size:8px;letter-spacing:.18em;color:#7f8f88;text-transform:uppercase}
+.b3{background:#1a2123;border-radius:4px;padding:2px;display:flex;flex-direction:column;gap:3px}
+.name{background:#173a5e;border-radius:3px;color:#fff;font-size:6.9px;text-align:center;padding:2px 0;position:relative}
+.srow{display:flex;gap:3px;flex:1;min-height:0;position:relative;background:#173a5e;border-radius:3px;padding:2px;align-items:center}
+.sprite{width:22px;height:24px;background:#173a5e;border:1px solid #173a5e;border-radius:3px;display:flex;align-items:center;
+        justify-content:center;font-size:5.6px;color:#e9b9b9;position:relative}
+.info{flex:1;background:var(--box);border-radius:3px;position:relative;display:flex;flex-direction:column;
+      justify-content:center;gap:2px;padding:1px 3px}
+.info .l{color:#fff;font-size:5.3px;text-align:center;line-height:1.1}
+.info .v{display:flex;align-items:center;justify-content:center;gap:3px;color:#FE5F55;font-weight:700;line-height:1}
+.big{font-size:11px;font-weight:900;color:#fff;letter-spacing:-.02em}
+.info .r{color:#ffbb55;font-size:5.3px;text-align:center;line-height:1.1}
+.dot{width:6px;height:6px;border-radius:50%;background:#c98b2e;display:inline-block}
+.b19{background:#1a2123;border-radius:4px;padding:3px 4px;display:flex;align-items:center;gap:2px;padding:2px 3px}
+.labels{width:32px;color:var(--label);font-size:5.3px;text-align:center;line-height:1.15}
+.pill{flex:1;background:#2e3338;box-shadow:inset 0 0 0 1px #4a2f2f;border-radius:3px;height:100%;
+      display:flex;align-items:center;justify-content:center;gap:3px;position:relative}
+.pill .big{color:#fff}
+.b20{background:#1a2123;border-radius:4px;padding:3px 4px;display:flex;flex-direction:column;
+     justify-content:center;gap:2px}
+.hrow{display:flex;align-items:center;justify-content:center;gap:3px;position:relative;flex:1;min-height:0;margin:2px 0}
+.hname{color:#fff;font-size:7.5px;line-height:1.1}
+.lvl{color:var(--label);font-size:5.8px}
+.pills{display:flex;align-items:stretch;gap:3px;flex:1;min-height:0;margin:2px 0}
+.pill.chips{background:#0099ff;color:#fff;font-size:9.4px;font-weight:700;height:100%;display:flex;align-items:center;justify-content:center;padding:0}
+.pill.mult{background:#ff5555;color:#fff;font-size:9.4px;font-weight:700;height:100%;display:flex;align-items:center;justify-content:center;padding:0}
+.xs{color:var(--mult);font-size:8.8px;font-weight:700;position:relative;display:flex;align-items:center}
+.xmult{color:#c9a227;font-size:5.8px;text-align:center;position:relative;line-height:1}
+.b21{background:transparent;padding:3px;display:flex;gap:3px;align-items:stretch}
+.btns{display:flex;flex-direction:column;gap:2px;flex:0 0 32px;height:100%}
+.btn{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;border-radius:3px;
+     color:#fff;font-size:6px;position:relative;line-height:1.15;text-align:center}
+.bl{display:block;line-height:1.15}
+.btn.run{background:#e95448}.btn.opt{background:#e19434}
+.grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:4px;min-height:0}
+.tile{background:#1a2123;border-radius:3px;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;position:relative;line-height:1}
+.tile b{color:#fff;font-size:11px;font-weight:900;letter-spacing:-.02em}
+.tile span{color:var(--label);font-size:4.6px;text-align:center;line-height:1.1;padding:2px 0;width:100%}
+/* the value field sits LIGHTER than its tile: the container is the frame, the
+   sub-container is the surface the number is written on */
+.tile .val{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#2b3635;border-radius:2px;position:relative;margin:2px;width:calc(100% - 4px)}
+.tile.wide{grid-column:1 / -1}.tile.money b{color:#ffbb55}
+.frac{display:flex;align-items:baseline;justify-content:center;gap:0}
+.frac .num29{color:#ffbb55;font-size:12px;font-weight:900}
+.frac .slash,.frac .den{color:#cfcfcf;font-size:8px;font-weight:700}  /* G.C.MONEY #f3b958 -> RGBA4444 */
+/* 15 carries no header: the $ sign is the label, and the tile spans the row */
+.tile.money .val{flex:1}
+i{font-style:normal;font-weight:700;font-size:5.8px;line-height:1;padding:1px 1.6px;border-radius:2px;
+  box-shadow:0 0 0 1px #000;position:absolute;z-index:9}
+i.g{background:#8BE9FD;color:#08222a;top:-3px;right:-3px}
+i.c{background:#FFD166;color:#111;top:-3px;left:-3px}
+.play{position:absolute;left:104px;top:0;right:0;bottom:0;border-left:1px dashed #2f6b52}
+.play span{position:absolute;left:8px;top:8px;color:#5c9c82;font-size:10px}
+.lblline{color:#9a9a9a;font-size:11.5px;margin:0 0 18px}
+.inv{position:relative;padding:1px;flex:1;min-height:0;margin:2px 0;
+     /* layout container only: groups elements, paints nothing, fills its share of the band */}
+.note{max-width:980px;color:#9a9a9a;margin:0;font-size:11.5px}.note b{color:#dcdcdc}
+
+.ph{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.ph figure{margin:0;width:290px}
+.ph figcaption{color:#9a9a9a;font-size:11.5px;margin:0 0 6px;height:3em}
+.ph figcaption b{color:#e0e0e0;display:block;font-size:12px;margin-bottom:2px}
+.ph .frame{position:relative;width:290px;height:790px}
+.ph .panel{position:absolute;left:0;top:0;transform:scale(2.9);transform-origin:top left}
+body{padding:22px 26px}
+.shopimg{height:77px;display:flex;flex-direction:column;gap:2px}
+.shopimg .tex{flex:1;min-height:0;background:#111;border:2px solid #d74f43;border-radius:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:#f3c828;font-size:5.6px;letter-spacing:.08em;text-align:center}
+.shopimg .s{color:#f3c828;font-size:5.6px;text-align:center}
+.shopborder{border-left-color:#d74f43 !important;border-right-color:#d74f43 !important}
+.nodblind{border-left-color:#1d2a2a !important;border-right-color:#1d2a2a !important}
+.promptbox{height:77px;background:transparent;display:flex;align-items:center;
+           justify-content:center;color:#fff;font-size:7px;text-align:center;padding:4px}
+</style><h1>Sidebar by phase — agreed design</h1><p class="lead">Blind select: <b>2 and 3 are absent</b>; a prompt box (31) takes the top. Every other phase keeps four bands: 3 77, 19 20, 20 58, 21 92.</p><div class="ph"><figure><figcaption><b>Blind select</b>2 and 3 removed; 31 prompts</figcaption><div class="frame"><div class="panel nodblind"><div class="slot promptbox"><i class="g">31</i>Choose your next blind</div><div class="slot b19" style="height:20px"><i class="g">19</i><div class="labels"><i class="c">6</i>ROUND<br>SCORE</div><div class="pill"><i class="c">7</i><span class="dot"></span><span class="big">0</span></div></div><div class="slot b20" style="height:58px"><i class="g">20</i><div class="hrow inv"><i class="g">24</i><i class="c">8</i><span class="hname">&#8212;</span><span class="lvl">Lv.1</span></div><div class="pills inv"><i class="g">25</i><div class="pill chips"><i class="c">9</i>5</div><span class="xs"><i class="c">22</i>&#215;</span><div class="pill mult"><i class="c">10</i>1</div></div></div><div class="slot b21" style="height:92px"><i class="g">21</i><div class="btns"><div class="btn run"><i class="c">11</i><span class="bl">Run<br>Info</span></div><div class="btn opt"><i class="c">12</i>Options</div></div><div class="grid"><div class="tile"><i class="c">13</i><span>HANDS</span><div class="val"><i class="c">26</i><b>4</b></div></div><div class="tile"><i class="c">14</i><span>DISC</span><div class="val"><i class="c">27</i><b>3</b></div></div><div class="tile wide money"><i class="c">15</i><div class="val"><i class="c">28</i><b>$4</b></div></div><div class="tile"><i class="c">16</i><span>ANTE</span><div class="val"><i class="c">29</i><b class="frac"><span class="num29">1</span><span class="slash">/</span><span class="den">8</span></b></div></div><div class="tile"><i class="c">17</i><span>ROUND</span><div class="val"><i class="c">30</i><b>1</b></div></div></div></div></div></div></figure><figure><figcaption><b>In game</b>the agreed design</figcaption><div class="frame"><div class="panel"><div class="sblabel">SIDEBAR</div><div class="slot b3" style="height:77px"><i class="g">3</i><div class="name"><i class="c">2</i>THE HOOK</div><div class="srow"><i class="g">23</i><div class="sprite"><i class="c">4</i>badge</div><div class="info"><i class="c">5</i><div class="l">SCORE AT LEAST</div><div class="v"><span class="dot"></span><span class="big">300</span></div><div class="r">Reward $5</div></div></div></div><div class="slot b19" style="height:20px"><i class="g">19</i><div class="labels"><i class="c">6</i>ROUND<br>SCORE</div><div class="pill"><i class="c">7</i><span class="dot"></span><span class="big">0</span></div></div><div class="slot b20" style="height:58px"><i class="g">20</i><div class="hrow inv"><i class="g">24</i><i class="c">8</i><span class="hname">High Card</span><span class="lvl">Lv.1</span></div><div class="pills inv"><i class="g">25</i><div class="pill chips"><i class="c">9</i>5</div><span class="xs"><i class="c">22</i>&#215;</span><div class="pill mult"><i class="c">10</i>1</div></div></div><div class="slot b21" style="height:92px"><i class="g">21</i><div class="btns"><div class="btn run"><i class="c">11</i><span class="bl">Run<br>Info</span></div><div class="btn opt"><i class="c">12</i>Options</div></div><div class="grid"><div class="tile"><i class="c">13</i><span>HANDS</span><div class="val"><i class="c">26</i><b>4</b></div></div><div class="tile"><i class="c">14</i><span>DISC</span><div class="val"><i class="c">27</i><b>3</b></div></div><div class="tile wide money"><i class="c">15</i><div class="val"><i class="c">28</i><b>$4</b></div></div><div class="tile"><i class="c">16</i><span>ANTE</span><div class="val"><i class="c">29</i><b class="frac"><span class="num29">1</span><span class="slash">/</span><span class="den">8</span></b></div></div><div class="tile"><i class="c">17</i><span>ROUND</span><div class="val"><i class="c">30</i><b>1</b></div></div></div></div></div></div></figure><figure><figcaption><b>Shop</b>2 becomes the sign; 20 previews the next blind</figcaption><div class="frame"><div class="panel shopborder"><div class="slot shopimg"><i class="g">3</i><div class="tex">shop sign texture</div><div class="s">Improve your run!</div></div><div class="slot b19" style="height:20px"><i class="g">19</i><div class="labels"><i class="c">6</i>ROUND<br>SCORE</div><div class="pill"><i class="c">7</i><span class="dot"></span><span class="big">0</span></div></div><div class="slot b20" style="height:58px"><i class="g">20</i><div class="hrow inv"><i class="g">24</i><i class="c">8</i><span class="hname"></span></div><div class="pills inv"><i class="g">25</i><div class="pill chips"><i class="c">9</i>5</div><span class="xs"><i class="c">22</i>&#215;</span><div class="pill mult"><i class="c">10</i>1</div></div></div><div class="slot b21" style="height:92px"><i class="g">21</i><div class="btns"><div class="btn run"><i class="c">11</i><span class="bl">Run<br>Info</span></div><div class="btn opt"><i class="c">12</i>Options</div></div><div class="grid"><div class="tile"><i class="c">13</i><span>HANDS</span><div class="val"><i class="c">26</i><b>4</b></div></div><div class="tile"><i class="c">14</i><span>DISC</span><div class="val"><i class="c">27</i><b>3</b></div></div><div class="tile wide money"><i class="c">15</i><div class="val"><i class="c">28</i><b>$4</b></div></div><div class="tile"><i class="c">16</i><span>ANTE</span><div class="val"><i class="c">29</i><b class="frac"><span class="num29">1</span><span class="slash">/</span><span class="den">8</span></b></div></div><div class="tile"><i class="c">17</i><span>ROUND</span><div class="val"><i class="c">30</i><b>1</b></div></div></div></div></div></div></figure><figure><figcaption><b>Cash-out</b>same as in game, dimmed by the overlay</figcaption><div class="frame"><div class="panel nodblind"><div class="slot promptbox"><i class="g">31</i></div><div class="slot b19" style="height:20px"><i class="g">19</i><div class="labels"><i class="c">6</i>ROUND<br>SCORE</div><div class="pill"><i class="c">7</i><span class="dot"></span><span class="big">0</span></div></div><div class="slot b20" style="height:58px"><i class="g">20</i><div class="hrow inv"><i class="g">24</i><i class="c">8</i><span class="hname">Flush</span><span class="lvl">Lv.1</span></div><div class="pills inv"><i class="g">25</i><div class="pill chips"><i class="c">9</i>140</div><span class="xs"><i class="c">22</i>&#215;</span><div class="pill mult"><i class="c">10</i>1</div></div></div><div class="slot b21" style="height:92px"><i class="g">21</i><div class="btns"><div class="btn run"><i class="c">11</i><span class="bl">Run<br>Info</span></div><div class="btn opt"><i class="c">12</i>Options</div></div><div class="grid"><div class="tile"><i class="c">13</i><span>HANDS</span><div class="val"><i class="c">26</i><b>4</b></div></div><div class="tile"><i class="c">14</i><span>DISC</span><div class="val"><i class="c">27</i><b>3</b></div></div><div class="tile wide money"><i class="c">15</i><div class="val"><i class="c">28</i><b>$4</b></div></div><div class="tile"><i class="c">16</i><span>ANTE</span><div class="val"><i class="c">29</i><b class="frac"><span class="num29">1</span><span class="slash">/</span><span class="den">8</span></b></div></div><div class="tile"><i class="c">17</i><span>ROUND</span><div class="val"><i class="c">30</i><b>1</b></div></div></div></div></div></div></figure></div>

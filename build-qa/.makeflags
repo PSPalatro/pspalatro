@@ -1,0 +1,1 @@
+-I. -I/Users/Scott/pspdev/psp/include -I/Users/Scott/pspdev/psp/sdk/include -Isrc -Ibuild -w -march=allegrex -G0 -Ofast -ffunction-sections -fdata-sections -fstack-protector-strong -MMD -MP  -DVERSION_SHORT=\"v3929\" -DDISC_ID=\"PSPALATRO-fixgolden-didate\" -D_PSP_FW_VERSION=600 -DASSET_ROOT=ms0:/PSP/GAME/PSPalatro-worktree-2565 -DPSP_LATRO_QA_INPUT

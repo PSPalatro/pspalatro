@@ -1,0 +1,1 @@
+| 2489 | CHG-2489-define-landed.md | "landed" gets one written definition where an orchestrator reads it: a commit on a pushed branch, a PR that names the issue, and `make pre-merge-check` exiting 0 on that tree — with the statement that a completion message is a claim and the artifacts are the evidence | build agent | 2026-10-20 |

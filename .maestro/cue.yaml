@@ -1,0 +1,176 @@
+# Maestro Cue — PSP-latro pipelines
+# Enable: Settings > Encore Features > Maestro Cue
+# GitHub CLI (gh) must be installed and authenticated
+
+settings:
+  timeout_minutes: 30
+  max_concurrent: 1
+
+# ──────────────────────────────────────────────
+# Pipeline: Daily Standup (color: #06b6d4)
+# ──────────────────────────────────────────────
+subscriptions:
+  - name: Daily Standup
+    label: Morning Standup
+    event: time.scheduled
+    schedule_times: ["09:00"]
+    schedule_days: ["mon", "tue", "wed", "thu", "fri"]
+    prompt: |
+      Scan PSP-latro's git log for the last 24 hours.
+      Summarize: what changed, what's in progress, any blockers.
+      5 bullet points max.
+
+# ──────────────────────────────────────────────
+# Pipeline: Auto Build & Test (color: #10b981)
+# ──────────────────────────────────────────────
+  - name: Auto Build & Test
+    label: Build & Test
+    event: file.changed
+    watch: 'src/**/*.{c,h}'
+    prompt: |
+      Source change detected: {{CUE_FILE_PATH}}
+      PSP homebrew project (C, PSPSDK, unity build, 32MB RAM).
+
+      Run:
+      make clean && make -j$(nproc)
+      make -C tests/unit test
+
+      Fix any build or test failures.
+
+# ──────────────────────────────────────────────
+# Pipeline: GitHub Automation (color: #f59e0b)
+# ──────────────────────────────────────────────
+  - name: GitHub Automation
+    label: Triage New Issues
+    event: github.issue
+    prompt: |
+      New PSP-latro issue: {{CUE_GH_TITLE}} (#{{CUE_GH_NUMBER}})
+      {{CUE_GH_BODY}}
+
+      Analyze. If actionable, create a worktree, fix it, push, open a PR.
+
+  - name: GitHub Automation-chain-1
+    label: Review Pull Requests
+    event: github.pull_request
+    prompt: |
+      PSP-latro PR #{{CUE_GH_NUMBER}}: {{CUE_GH_TITLE}}
+      {{CUE_GH_BODY}}
+
+      Check: memory leaks, sceGu GPU, unity build, 32MB RAM.
+      Leave a review on GitHub.
+
+# ──────────────────────────────────────────────
+# Pipeline: Release Readiness (color: #ef4444)
+# ──────────────────────────────────────────────
+  - name: Release Readiness
+    label: Friday Pre-Release
+    event: time.scheduled
+    schedule_times: ["18:00"]
+    schedule_days: ["fri"]
+    prompt: |
+      PSP-latro release checks:
+      1. make clean && make -j$(nproc)
+      2. make -C tests/unit test
+      3. Check memory usage (~24MB limit)
+      4. Check VRAM / texture constraints
+      Report failures.
+
+# ──────────────────────────────────────────────
+# Pipeline: PR Cleanup (color: #ec4899)
+# ──────────────────────────────────────────────
+  - name: PR Cleanup
+    label: Stale Worktree Cleanup
+    event: time.scheduled
+    schedule_times: ["10:00"]
+    schedule_days: ["mon"]
+    prompt: |
+      Scan PSP-latro's git worktrees at ~/PSP-latro-1-worktrees/.
+      For each stale worktree (branch already merged to main):
+      - git worktree remove <path>
+      - git branch -d <branch>
+      Report what was cleaned up.
+
+# ──────────────────────────────────────────────
+# Pipeline: Weekend Code Health (color: #6366f1)
+# ──────────────────────────────────────────────
+  - name: Weekend Code Health
+    label: Saturday Code Scan
+    event: time.scheduled
+    schedule_times: ["10:00"]
+    schedule_days: ["sat"]
+    prompt: |
+      PSP-latro code health scan:
+
+      1. Find any outdated inline comments vs implementation (grep FIXME/TODO/HACK)
+      2. Check for stale branches not touched in 2+ weeks: git branch -v
+      3. Scan docs/ for gaps (files referenced in code that lack docs)
+      4. Check src/ for any magic numbers that should be constants
+
+      Report findings. Don't make changes — just flag issues.
+
+# ──────────────────────────────────────────────
+# Pipeline: Asset Sync (color: #14b8a6)
+# ──────────────────────────────────────────────
+  - name: Asset Sync
+    label: Lua Asset Change Detected
+    event: file.changed
+    watch: 'Balatro V0.11/game_unpacked/**/*'
+    prompt: |
+      Lua/asset source changed: {{CUE_FILE_PATH}}
+
+      This file is in the reference Balatro Lua source (read-only).
+      Check if the change affects any PSP ported assets in assets/.
+      If a PSP texture needs updating:
+      1. Run: bash scripts/unpack_all_love.sh
+      2. Run: bash scripts/check-assets.sh
+      3. Flag the needed texture conversion
+
+# ──────────────────────────────────────────────
+# Pipeline: ScreenDef Progress (color: #f97316)
+# ──────────────────────────────────────────────
+  - name: ScreenDef Progress
+    label: Weekly ScreenDef Status
+    event: time.scheduled
+    schedule_times: ["10:00"]
+    schedule_days: ["wed"]
+    prompt: |
+      Check progress on the ScreenDef rewrite:
+      1. git log --oneline --since="7 days ago" -- src/screen/ src/ui/ui.c src/ui/ui_screens.h
+      2. Count how many screens are still using old pattern vs ScreenDef
+      3. Compare against docs/ARCHITECTURE.md for planned scope
+
+      Report: what was done this week, what's remaining, any blockers.
+
+# ──────────────────────────────────────────────
+# Pipeline: GitHub Backlog (color: #e11d48)
+# ──────────────────────────────────────────────
+  - name: GitHub Backlog
+    label: Triage Open Issues
+    event: time.heartbeat
+    interval_minutes: 60
+    prompt: |
+      Fetch open PSP-latro issues: gh issue list --limit 10 --json number,title,labels,state
+      For each unassigned issue, pick one and:
+      1. Assign it to yourself
+      2. Create a worktree branch
+      3. Fix it
+      4. Create a PR
+
+      If all issues are assigned or in progress, report that.
+
+# ──────────────────────────────────────────────
+# Pipeline: Task Queue (color: #a855f7)
+# ──────────────────────────────────────────────
+  - name: Task Queue
+    label: Work Through Backlog
+    event: task.pending
+    watch: '.maestro/backlog.md'
+    poll_minutes: 2
+    prompt: |
+      There are pending tasks in the backlog:
+
+      {{CUE_TASK_LIST}}
+
+      Pick the highest priority task and complete it.
+      Check it off when done.
+      If blocked, leave a note explaining why.

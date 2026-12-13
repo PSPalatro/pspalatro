@@ -1,0 +1,89 @@
+---
+type: doc
+status: done
+area: project
+tags: [template]
+---
+
+# CHG-2559-implementation-findings
+
+<!-- The id above is the issue this branch serves — scaffolded by
+     scripts/workflow/chg-new.sh, never typed by hand. Never take the next number
+     from INDEX.md: a local max+1 cannot see a sibling branch. -->
+
+| Field | Value |
+|-------|-------|
+| Created | 2026-10-22 |
+| Last updated | 2026-10-22 |
+| Owner | build agent |
+
+## Context
+
+Four design contradictions were found while building, and all four were fixed in passing. The fixes
+live on `main` as a diff, which means the specifications still read as though they were always right —
+and the next reader re-derives the mistake.
+
+## Approach
+
+A **one-line note beside the sentence that was wrong**, saying what the build found. Not a separate
+errata file, which drifts from the specs it describes.
+
+- `sidebar.md` §7: "keeps 358 px" vs "gains 18" — the panel's shrink pays for content, so the play
+  area is 376 and `CANVAS_X` is 104. The sentence that said "keeps 358" is gone.
+- `sidebar.md` §7.1: "32 is invisible in game" vs "the border takes the top slot's occupant" read as a
+  contradiction until 54 was understood to take turns.
+- `ingame.md` §8: "play zone" and "hand zone" named a phase that does not exist — the action bar and
+  the hand are never on screen together.
+- `panel.md` §2: the general rule the four share — **a region is not specified until its contents
+  are**. "Empty in this phase" is a state; "the hand" is not a specification.
+
+## Tasks
+
+- [x] `sidebar.md` §7 and §7.1 annotated
+- [x] `ingame.md` §8 annotated
+- [x] `panel.md` §2 carries the general rule
+- [x] Tooling issues left in #2559 — different audience, different lifetime
+
+## Verification
+
+- [ ] Build passes (`make clean && make`)
+- [ ] Tests pass (`make test`)
+- [ ] Visual verification (if UI change)
+
+## Context sync
+
+<!-- If this change alters file ownership, key paths, or architecture docs,
+     update the relevant context files and check the boxes below. -->
+
+- [ ] No — change is internal, no context update needed
+- [ ] Yes — updated:
+  - [ ] `docs/project/CONTEXT.md` (if key files or constraints changed)
+  - [ ] `docs/project/REFERENCES.md` (if skills or docs added/removed)
+  - [ ] `docs/project/WORKFLOWS.md` (if build/test/deploy commands changed)
+  - [ ] `docs/ARCHITECTURE.md` (if layer structure changed)
+  - [ ] Ran `bash scripts/check-context.sh` — passed
+
+## Notes
+
+<!-- Anything else worth recording: gotchas, alternatives considered, follow-ups. -->
+
+## See Also
+
+- [[docs/README|Documentation Map]]
+- [[HOME|Back to Home]]
+
+## Follow-on — the preflight's verdict row (22 Oct)
+
+The harness preflight added above printed `CLEAR`, exited 0, and the gate still reported
+**COULD NOT AUDIT**, blocking every branch that ran it — including a docs-only one that
+captures nothing.
+
+`verdict_state()` maps a `(check, exit code)` pair to a state, and an **unknown check name
+falls through to `error` for every exit code**, including 0. `check-capture-harness` was
+added to the gate without a row in `scripts/lib/verdict.sh`.
+
+Two rows: `0 → ok`, `2 → could-not-audit` (BUSY, or no licensed archive). Verified
+directly: `verdict_state check-capture-harness 0` → `ok`; `2` → `could-not-audit`.
+
+Found by the #2549 implementer, whose gate was the first to use the check — not by review
+of the change that introduced it.

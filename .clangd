@@ -1,0 +1,18 @@
+CompileFlags:
+  Remove:
+    -G0
+    -D_PSP_FW_VERSION=*
+  Add:
+    -D_PSP_FW_VERSION=600
+    -D__PSP__
+    -std=c99
+  CompilationDatabase: .
+
+Diagnostics:
+  Suppress:
+    - unknown_diagnostic
+    - unknown_warning_option
+    - missing_include_dirs
+
+Index:
+  Background: Skip

@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — collection subpages, all of them</title>
+<style>
+  :root{
+    /* src/colors.h RGBA_TO_PSP values, read back as RRGGBB */
+    --band:#272F32; --rail:#313A3D; --tile:#1F2527; --field:#4A565A;
+    --panel:#2B3B41; --cream:#FFEEEE; --dim:#888888;
+    --red:#FE5F55; --blind-red:#FF4444; --orange:#FF8844; --gold:#EAC058; --blue:#4466EE;
+    --purple:#AA44CC; --cyan:#E0A82B; --steel:#4488CC; --teal:#44AA88;
+    --felt-1:#3f6350; --felt-2:#2b463a; --felt-3:#1b2c25;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 20px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  h2{font-size:12px;font-weight:600;color:#c3d0d2;margin:28px 0 8px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:16px;max-width:1480px}
+  .sub b{color:#c3d0d2}
+  .grid{display:grid;grid-template-columns:720px 720px;gap:26px;justify-content:start}
+  @media (max-width:1520px){.grid{grid-template-columns:720px}}
+  .cell{display:flex;flex-direction:column;gap:6px}
+  .label{font-size:11px;color:#c3d0d2}
+  .label b{color:#e9f1f2}
+  .label span{color:#7f9092}
+  .frame{width:720px;height:408px;position:relative;overflow:hidden;border-radius:6px;
+         box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+         background:radial-gradient(120% 90% at 50% 40%, var(--felt-1) 0%, var(--felt-2) 60%, var(--felt-3) 100%)}
+  .stage{position:absolute;left:0;top:0;width:480px;height:272px;transform:scale(1.5);transform-origin:top left;
+         font-family:ui-monospace,Menlo,monospace}
+  .txt{position:absolute;white-space:nowrap;line-height:1}
+  .px{position:absolute}
+  .note{font-size:10.5px;color:#9fb0b2;max-width:1480px;margin-top:10px}
+  .note b{color:#c3d0d2}
+  table{border-collapse:collapse;font-size:10px;margin-top:6px}
+  th,td{padding:3px 14px 3px 0;text-align:left;vertical-align:top}
+  th{color:#7f9092;font-weight:400;border-bottom:1px solid #26302f}
+  td.n{color:#c3d0d2;font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>PROTOTYPE — the collection pages, all twelve categories</h1>
+<div class="sub">
+  Read from the original: <b>the collection is rows of Cards in a CardArea</b>, and the rows sit tight. This
+  pass keeps those row shapes but <b>fans each row</b> like the hand — cards overlap, rotate a few degrees
+  around a pivot below the row, and the focused card lifts — so a compact page carries the category.
+  <br><br>
+  There is <b>no persistent text</b> on the list or detail screens: the list is cards only and the detail pairs the navigated card with a compact text tooltip beside it;
+  <b>Back is the only persistent label.</b> The category, count, page and item's rule live in the <b>hover tooltip</b>.
+  The hub keeps the previous pass's two-column page with its labels and counts.
+  <br><br>
+  Pages are deliberately smaller than the source's, and each panel <b>shrinks to its grid</b>: jokers and
+  consumables are two fanned rows of five, vouchers/boosters/enhancements two rows of four, tags a 4 x 6 grid,
+  blinds a 6 x 5 pinwall. A list panel is the grid plus the dots and Back, centred on the stage. A red page button between two arrows carries the paging; on the real screen the shoulders do the same job.
+</div>
+
+<h2>All pages</h2>
+<div class="grid" id="grid"></div>
+
+<h2>Source row shapes</h2>
+<table>
+  <tr><th>category</th><th>source layout</th><th>this page</th><th>cards</th></tr>
+  <tr><td>Jokers</td><td class="n">3 x 5, area 5 x CARD_W</td><td>2 x 5</td><td>48 x 64</td></tr>
+  <tr><td>Tarots</td><td class="n">5 + 6, area 5.25/6.25 x CARD_W</td><td>2 x 5</td><td>56 x 74</td></tr>
+  <tr><td>Planets</td><td class="n">6 + 6, area 6.25 x CARD_W</td><td>2 x 5</td><td>56 x 74</td></tr>
+  <tr><td>Spectrals</td><td class="n">4 + 5, area 4.25/5.25 x CARD_W</td><td>2 x 4</td><td>56 x 74</td></tr>
+  <tr><td>Vouchers</td><td class="n">2 x 4, area 4.25 x CARD_W</td><td>2 x 4</td><td>64 x 84</td></tr>
+  <tr><td>Boosters</td><td class="n">2 x 4, cards 1.27 x</td><td>2 x 4</td><td>64 x 84</td></tr>
+  <tr><td>Enhancements</td><td class="n">2 x 4</td><td>2 x 4</td><td>64 x 84</td></tr>
+  <tr><td>Seals</td><td class="n">1 x 4</td><td>1 x 4</td><td>64 x 84</td></tr>
+  <tr><td>Editions</td><td class="n">1 x 5, area 5.3 x CARD_W</td><td>1 x 5</td><td>64 x 84</td></tr>
+  <tr><td>Tags</td><td class="n">4 rows x 6</td><td>4 x 6 grid</td><td>34 x 34</td></tr>
+  <tr><td>Blinds</td><td class="n">6 rows x 5</td><td>6 x 5 pinwall</td><td>28 x 28</td></tr>
+  <tr><td>Decks</td><td class="n">one deck viewer + name, cycle</td><td>3 x 5 if they fit</td><td>48 x 64</td></tr>
+</table>
+
+<div class="note">
+  <b>Sample data.</b> Counts and discovered states are illustrative. The grid's <b>?</b> cells are the
+  undiscovered shape (dimmed art + the shared breathing question mark); the detail page is only reachable
+  for a discovered item in the build.
+  <br><br>
+  <b>Tooltip.</b> Hover a card to see its name and rule. The list's arrows and page button are clickable in this prototype;
+  on the PSP the shoulder buttons page. The hub's progress bars are the only count on screen.
+</div>
+
+<script src="../../../tools/prototype/collections-data.js"></script>
+<script>
+const DATA = window.COLLECTION_DATA;
+const ITEMS = DATA.items;
+const ART = DATA.art;
+const grid = document.getElementById('grid');
+
+function el(tag, css, text) {
+  const d = document.createElement('div');
+  // Every element placed with left/top must leave normal flow; without this the
+  // atlas-sized background images stack down the page instead of cropping into
+  // their card rect. Test the property, not the substring in background-position.
+  if (css && /(^|;)\s*(left|top):/.test(css) && !/(^|;)\s*position\s*:/.test(css))
+    css = 'position:absolute;' + css;
+  if (css) d.style.cssText = css;
+  if (text != null) d.textContent = text;
+  return d;
+}
+function txt(x, y, size, color, text, weight) {
+  const d = el('div', `left:${x}px;top:${y}px;font-size:${size}px;color:${color};` +
+    `line-height:1;white-space:nowrap;${weight ? 'font-weight:' + weight + ';' : ''}`);
+  d.className = 'txt';
+  d.textContent = text;
+  return d;
+}
+function centre(x, y, size, color, text, weight) {
+  const d = txt(0, 0, size, color, text, weight);
+  d.style.left = x + 'px';
+  d.style.transform = 'translateX(-50%)';
+  d.style.top = (y - size / 2) + 'px';
+  return d;
+}
+function rect(x, y, w, h, color) {
+  return el('div', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${color};`);
+}
+function boxAt(x, y, w, h, r) {
+  return el('div', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r == null ? 4 : r}px;` +
+    `background:var(--tile);border:1px solid var(--rail);`);
+}
+function backBtn(st, x, y, onClick) {
+  const d = el('div', `left:${x}px;top:${y}px;width:96px;height:22px;border-radius:3px;` +
+    `background:var(--gold);display:flex;align-items:center;justify-content:center;` +
+    `font-size:11px;font-weight:700;color:#281E08;`);
+  d.textContent = '< Back';
+  if (onClick) d.onclick = onClick;
+  st.appendChild(d);
+}
+function frame(label, sub) {
+  const cell = el('div'); cell.className = 'cell';
+  const lab = el('div'); lab.className = 'label';
+  lab.innerHTML = `<b>${label}</b> <span>${sub || ''}</span>`;
+  const fr = el('div'); fr.className = 'frame';
+  const st = el('div'); st.className = 'stage';
+  fr.appendChild(st); cell.appendChild(lab); cell.appendChild(fr);
+  grid.appendChild(cell);
+  return st;
+}
+
+/* ── category data ───────────────────────────────────────────────────────── */
+const CATS = [
+  {id:'jokers',    name:'JOKERS',         n:52, total:0, color:'var(--blind-red)', rows:[5,5],   cw:48, ch:64},
+  {id:'tarots',    name:'TAROTS',         n:19, total:0, color:'var(--purple)',    rows:[5,5],     cw:56, ch:74},
+  {id:'planets',   name:'PLANETS',        n:9,  total:0, color:'var(--cyan)',      rows:[5,5],     cw:56, ch:74},
+  {id:'spectrals', name:'SPECTRAL',       n:3,  total:0, color:'var(--steel)',     rows:[4,4],     cw:56, ch:74},
+  {id:'decks',     name:'DECKS',          n:5,  total:0, color:'var(--cream)',     rows:[5,5,5],   cw:48, ch:64},
+  {id:'vouchers',  name:'VOUCHERS',       n:8,  total:0, color:'var(--orange)',    rows:[4,4],     cw:64, ch:84},
+  {id:'enhanced',  name:'ENHANCED CARDS', n:7,  total:0, color:'var(--teal)',      rows:[4,4],     cw:64, ch:84},
+  {id:'seals',     name:'SEALS',          n:2,  total:0, color:'var(--gold)',      rows:[4],       cw:64, ch:84},
+  {id:'editions',  name:'EDITIONS',       n:4,  total:0, color:'var(--purple)',    rows:[5],       cw:64, ch:84},
+  {id:'boosters',  name:'BOOSTER PACKS',  n:12, total:0, color:'var(--red)',       rows:[4,4],     cw:64, ch:84},
+  {id:'tags',      name:'TAGS',           n:9,  total:0, color:'var(--gold)',      rows:[6,6], cw:34, ch:34},
+  {id:'blinds',    name:'BLINDS',         n:18, total:0, color:'var(--red)',       rows:[5,5], cw:28, ch:28},
+];
+for (const c of CATS) {
+  c.total = ITEMS[c.id].length;
+  c.perPage = c.rows.reduce((a, b) => a + b, 0);
+}
+const BY_ID = Object.fromEntries(CATS.map(c => [c.id, c]));
+
+/* ── source shapes / art descriptors ─────────────────────────────────────── */
+const SHAPE = {
+  jokers:'card', tarots:'consumable', planets:'consumable', spectrals:'consumable', decks:'deck',
+  vouchers:'voucher', enhanced:'card', seals:'seal', editions:'edition', boosters:'pack', tags:'tag', blinds:'blind',
+};
+const SHAPE_META = {
+  card:'Playing card · Joker', consumable:'Consumable', deck:'Deck back', voucher:'Shop voucher',
+  seal:'Card seal', edition:'Card edition', pack:'Booster pack', tag:'Tag · one-shot', blind:'Blind',
+};
+
+const BLIND_Y = [0,16,33,49,66,82,99,115,132,148,165,181,198,214,231,247,264,280,297,313,330,346,
+  362,379,395,412,428,445,461,478,494];
+
+function artFor(cat, name, index) {
+  if (cat === 'tags') {
+    const i = Math.max(0, ITEMS.tags.indexOf(name));
+    return {src:'../../../tools/prototype/assets/Tags.png', sheetW:204, sheetH:170, cellW:34, cellH:34,
+            x:(i % 6) * 34, y:Math.floor(i / 6) * 34};
+  }
+  if (cat === 'blinds') {
+    const i = Math.max(0, ITEMS.blinds.indexOf(name));
+    let row = i < 2 ? i : 2;
+    if (i >= 3 && i <= 25) row = i - 1; // bosses 0..22 occupy rows 2..24
+    return {src:'../../../tools/prototype/assets/BlindChips.png', sheetW:346, sheetH:512, cellW:16, cellH:16,
+            x:0, y:BLIND_Y[row]};
+  }
+  const uv = (ART[cat] || {})[name];
+  if (!uv) return null;
+  if (cat === 'decks' || cat === 'enhanced' || cat === 'editions')
+    return {src:'../../../tools/prototype/assets/Enhancers.png', sheetW:497, sheetH:475, cellW:71, cellH:95,
+            x:uv[0], y:uv[1]};
+  if (cat === 'seals')
+    return {src:'../../../tools/prototype/assets/Enhancers.png', sheetW:497, sheetH:475, cellW:27, cellH:27,
+            x:uv[0], y:uv[1]};
+  if (cat === 'vouchers')
+    return {src:`../../../tools/prototype/assets/Vouchers_${(uv[0]/7)|0}_${(uv[1]/5)|0}.png`,
+            sheetW:512, sheetH:512, cellW:71, cellH:95,
+            x:1 + (uv[0]%7)*71, y:1 + (uv[1]%5)*95};
+  if (cat === 'boosters')
+    return {src:`../../../tools/prototype/assets/boosters_0_${(uv[1]/5)|0}.png`,
+            sheetW:512, sheetH:512, cellW:71, cellH:95,
+            x:1 + (uv[0]%7)*71, y:1 + (uv[1]%5)*95};
+  const sheet = cat === 'jokers' ? 'Jokers' : 'Tarots';
+  return {src:`../../../tools/prototype/assets/${sheet}_${(uv[0]/7)|0}_${(uv[1]/5)|0}.png`,
+          sheetW:512, sheetH:512, cellW:71, cellH:95,
+          x:1 + (uv[0]%7)*71, y:1 + (uv[1]%5)*95};
+}
+
+function artDiv(st, cat, name, index, x, y, w, h, opacity) {
+  const a = artFor(cat, name, index);
+  if (!a) return false;
+  // Contain, not stretch: cards are 71 x 95, tags 34 x 34, blind chips 16 x 16.
+  const s = Math.min(w / a.cellW, h / a.cellH);
+  const dw = a.cellW * s, dh = a.cellH * s;
+  const ox = x + (w - dw) / 2, oy = y + (h - dh) / 2;
+  st.appendChild(el('div', `left:${ox}px;top:${oy}px;width:${dw}px;height:${dh}px;` +
+    `border-radius:3px;overflow:hidden;background-image:url(${a.src});` +
+    `background-position:${-a.x * s}px ${-a.y * s}px;` +
+    `background-size:${a.sheetW * s}px ${a.sheetH * s}px;` +
+    `image-rendering:pixelated;${opacity ? 'opacity:' + opacity + ';' : ''}`));
+  return true;
+}
+
+/* ── shells ──────────────────────────────────────────────────────────────── */
+const PX = 30, CX = 41;
+
+function panelAt(st, x, y, w, h) {
+  st.appendChild(el('div', 'position:absolute;inset:0;background:rgba(0,0,0,.53);'));
+  st.appendChild(el('div', `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;` +
+    'border-radius:6px;border:1px solid #fff;background:var(--panel);'));
+}
+function shell(st, panelH, panelY) {
+  panelAt(st, PX, panelY, 420, panelH);
+}
+
+function listMetrics(c) {
+  const gap = c.id === 'tags' ? 4 : c.id === 'blinds' ? 6 : 0;
+  const rowGap = c.id === 'decks' ? 2 : c.id === 'tags' ? 4 : c.id === 'blinds' ? 6 : 8;
+  let gw = 0, gh = 0;
+  c.rows.forEach((cols, r) => {
+    let rw;
+    if (c.id === 'tags' || c.id === 'blinds') rw = cols * c.cw + (cols - 1) * gap;
+    else {
+      const ov = c.cw >= 60 ? 14 : c.cw >= 50 ? 10 : 6;
+      rw = (c.cw - ov) * (cols - 1) + c.cw;
+    }
+    gw = Math.max(gw, rw);
+    gh += c.ch + (r > 0 ? rowGap : 0);
+  });
+  const pw = Math.max(190, gw + 28);
+  const ph = gh + 64;
+  return {gw, gh, gap, rowGap, pw, ph, px: (480 - pw) / 2, py: (272 - ph) / 2};
+}
+function header(st, y, left, right) {
+  st.appendChild(boxAt(CX, y, 398, 21, 3));
+  st.appendChild(txt(CX + 8, y + 5, 11, 'var(--cream)', left, 700));
+  st.appendChild(txt(CX + 390 - right.length * 6, y + 5, 11, 'var(--dim)', right));
+}
+function footer(st, y, left, right) {
+  st.appendChild(boxAt(CX, y, 398, 18, 3));
+  st.appendChild(txt(CX + 8, y + 4, 11, 'var(--cream)', left, 700));
+  if (right) st.appendChild(txt(CX + 390 - right.length * 6, y + 4, 11, 'var(--dim)', right));
+}
+function pager(st, y, page, pages, rerender) {
+  const mk = (x, label, delta) => {
+    const d = el('div', `left:${x}px;top:${y}px;width:16px;height:16px;border-radius:3px;` +
+      'background:var(--tile);border:1px solid var(--rail);display:flex;align-items:center;' +
+      'justify-content:center;font-size:11px;color:var(--dim);cursor:pointer;');
+    d.textContent = label;
+    d.onclick = () => rerender((page + delta + pages) % pages);
+    st.appendChild(d);
+  };
+  mk(CX + 340, '<', -1);
+  mk(CX + 360, '>', +1);
+}
+
+/* ── hub ─────────────────────────────────────────────────────────────────── */
+function hubRow(st, x, y, w, c, focused) {
+  st.appendChild(boxAt(x, y, w, 21, 3));
+  st.appendChild(rect(x, y + 3, 3, 15, c.color));
+  st.appendChild(txt(x + 9, y + 5, 11, 'var(--cream)', c.name));
+  const count = `${c.n}/${c.total}`;
+  st.appendChild(txt(x + w - 8 - count.length * 6, y + 5, 11, 'var(--gold)', count));
+  if (focused)
+    st.appendChild(el('div', `left:${x - 2}px;top:${y - 2}px;width:${w + 4}px;height:25px;` +
+      'border:2px solid #fff;border-radius:5px;'));
+}
+
+function drawHub(st) {
+  shell(st, 250, 11);
+  const disc = CATS.reduce((n, c) => n + c.n, 0);
+  const total = CATS.reduce((n, c) => n + c.total, 0);
+  header(st, 19, 'COLLECTION', `${disc} / ${total}`);
+
+  const lx = CX, lw = 232;
+  hubRow(st, lx, 48, lw, BY_ID.jokers, true);
+  hubRow(st, lx, 72, lw, BY_ID.decks);
+  hubRow(st, lx, 96, lw, BY_ID.vouchers);
+
+  st.appendChild(boxAt(lx, 124, lw, 86, 3));
+  st.appendChild(txt(lx + 9, 129, 9, 'var(--dim)', 'CONSUMABLES'));
+  const cons = [BY_ID.tarots, BY_ID.planets, BY_ID.spectrals];
+  cons.forEach((c, i) => {
+    const y = 140 + i * 23;
+    st.appendChild(boxAt(lx + 8, y, lw - 16, 20, 3));
+    st.appendChild(txt(lx + 16, y + 5, 11, 'var(--cream)', c.name));
+    const count = `${c.n}/${c.total}`;
+    st.appendChild(txt(lx + lw - 16 - count.length * 6, y + 5, 11, c.color, count));
+  });
+
+  const rx = CX + 240, rw = 158;
+  const right = [BY_ID.enhanced, BY_ID.seals, BY_ID.editions, BY_ID.boosters, BY_ID.tags, BY_ID.blinds];
+  right.forEach((c, i) => hubRow(st, rx, 48 + i * 24, rw, c));
+
+  backBtn(st, CX + (398 - 96) / 2, 226);
+}
+
+/* ── list pages ──────────────────────────────────────────────────────────── */
+function artCard(st, cat, name, index, x, y, w, h, color, discovered, selected) {
+  const composite = cat === 'seals' || cat === 'enhanced' || cat === 'editions';
+  const ok = !composite && artDiv(st, cat, name, index, x, y, w, h, discovered ? 1 : 0.3);
+  if (composite) {
+    artDiv(st, 'decks', ITEMS.decks[0], 0, x, y, w, h, discovered ? 1 : 0.3);
+    if (cat === 'seals') {
+      const a = artFor('seals', name, index);
+      if (a) {
+        const s = 26 / a.cellW;
+        st.appendChild(el('div', `left:${x + (w - 26) / 2}px;top:${y + (h - 26) / 2}px;width:26px;height:26px;` +
+          `background-image:url(${a.src});background-position:${-a.x * s}px ${-a.y * s}px;` +
+          `background-size:${a.sheetW * s}px ${a.sheetH * s}px;image-rendering:pixelated;` +
+          `${discovered ? '' : 'opacity:.35;'}`));
+      }
+    } else {
+      artDiv(st, cat, name, index, x, y, w, h, discovered ? 1 : 0.35);
+      if (cat === 'editions' && (name === 'Polychrome' || name === 'Negative')) {
+        const tint = name === 'Polychrome' ? 'rgba(255,0,220,.28)' : 'rgba(0,0,0,.45)';
+        st.appendChild(el('div', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;` +
+          `background:${tint};border-radius:3px;`));
+      }
+    }
+  } else if (!ok) {
+    st.appendChild(el('div', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:3px;` +
+      `background:${discovered ? color : 'var(--rail)'};border:1px solid rgba(255,255,255,.7);` +
+      `${discovered ? '' : 'opacity:.5;'}`));
+    st.appendChild(centre(x + w / 2, y + h / 2, Math.round(h * 0.28), discovered ? '#111' : 'var(--dim)',
+      discovered ? (name || '?')[0] : '?', 700));
+  } else {
+    st.appendChild(el('div', `left:${x}px;top:${y}px;width:${w}px;height:${h}px;` +
+      'border:1px solid rgba(255,255,255,.7);border-radius:3px;pointer-events:none;'));
+  }
+  if (!discovered)
+    st.appendChild(centre(x + w / 2, y + h / 2, Math.round(h * 0.26), 'var(--cream)', '?', 700));
+  st.appendChild(el('div', `left:${x + 3}px;top:${y + 3}px;width:4px;height:4px;` +
+    `background:${discovered ? color : 'var(--field)'};border-radius:50%;`));
+  if (selected)
+    st.appendChild(el('div', `left:${x - 2}px;top:${y - 2}px;width:${w + 4}px;height:${h + 4}px;` +
+      'border:2px solid #fff;border-radius:5px;'));
+}
+
+function tooltip(st, x, y, name, desc) {
+  const d = el('div', `left:${x}px;top:${y}px;max-width:210px;padding:5px 7px;` +
+    'background:var(--band);border:1px solid #fff;border-radius:4px;' +
+    'font-size:11px;line-height:1.25;color:var(--cream);white-space:normal;z-index:20;');
+  d.innerHTML = `<b>${name}</b><br><span style="color:var(--dim)">${desc || ''}</span>`;
+  st.appendChild(d);
+  return d;
+}
+
+function rowDesc(c, name) {
+  return (DATA.desc && DATA.desc[c.id] && DATA.desc[c.id][name]) || SHAPE_META[SHAPE[c.id]] || '';
+}
+
+function attachTip(g, st, c, name, x, y) {
+  g.onmouseenter = () => {
+    const t = g.__tip = tooltip(st, Math.max(8, Math.min(x, 420 - 210)), Math.max(8, y - 46),
+                                 name, rowDesc(c, name));
+    t.style.zIndex = 30;
+  };
+  g.onmouseleave = () => { if (g.__tip) { g.__tip.remove(); g.__tip = null; } };
+}
+
+function fanRow(st, c, start, count, areaX, areaW, y, pageStart, rerender, tipIdx) {
+  const n = Math.min(count, c.total - start);
+  if (n <= 0) return;
+  const overlap = c.cw >= 60 ? 14 : c.cw >= 50 ? 10 : 6;
+  const spacing = c.cw - overlap;
+  const totalW = spacing * (n - 1) + c.cw;
+  const x0 = areaX + (areaW - totalW) / 2;
+  const mid = (n - 1) / 2;
+  const sel = start === pageStart ? 0 : -1;
+  const order = [...Array(n).keys()].sort((a, b) => (a === sel ? 1 : 0) - (b === sel ? 1 : 0));
+
+  for (const i of order) {
+    const idx = start + i;
+    if (idx >= c.total) continue;
+    const angle = (i - mid) * (c.cw < 40 ? 7 : 3.5);
+    const dy = Math.abs(i - mid) * 1.2 + (i === sel ? -6 : 0);
+    const x = x0 + i * spacing;
+    const g = el('div', `left:${x}px;top:${y + dy}px;width:${c.cw}px;height:${c.ch}px;` +
+      `transform:rotate(${angle}deg);transform-origin:50% 110%;z-index:${i === sel ? 6 : 1};`);
+    st.appendChild(g);
+    artCard(g, c.id, ITEMS[c.id][idx], idx, 0, 0, c.cw, c.ch, c.color, idx < c.n, i === sel);
+    attachTip(g, st, c, ITEMS[c.id][idx], x, y + dy);
+    if (idx === tipIdx) {
+      const t = tooltip(st, Math.min(x + c.cw + 6, 420 - 210), Math.max(8, y + dy),
+                         ITEMS[c.id][idx], rowDesc(c, ITEMS[c.id][idx]));
+      t.style.zIndex = 25;
+    }
+  }
+}
+
+function gridRow(st, c, start, count, areaX, areaW, y, pageStart, gap, pin) {
+  const n = Math.min(count, c.total - start);
+  if (n <= 0) return;
+  const rowW = n * c.cw + (n - 1) * gap;
+  const x0 = areaX + (areaW - rowW) / 2;
+  for (let i = 0; i < n; i++) {
+    const idx = start + i;
+    const x = x0 + i * (c.cw + gap);
+    const angle = pin ? ((idx * 37) % 11) - 5 : 0;
+    const g = el('div', `left:${x}px;top:${y}px;width:${c.cw}px;height:${c.ch}px;` +
+      `transform:rotate(${angle}deg);transform-origin:50% 0;z-index:${idx === pageStart ? 6 : 1};`);
+    st.appendChild(g);
+    artCard(g, c.id, ITEMS[c.id][idx], idx, 0, 0, c.cw, c.ch, c.color, idx < c.n, idx === pageStart);
+    if (pin)
+      g.appendChild(el('div', `left:${c.cw / 2 - 2}px;top:-3px;width:4px;height:4px;border-radius:50%;` +
+        'background:var(--gold);border:1px solid #fff;'));
+    attachTip(g, st, c, ITEMS[c.id][idx], x, y);
+  }
+}
+
+function pagerRow(st, cx, y, page, pages, rerender) {
+  if (pages <= 1) return;
+  const label = `${page + 1}/${pages}`;
+  const chipW = label.length * 6 + 14;
+  const gap = 6;
+  const totalW = 18 + gap + chipW + gap + 18;
+  const x0 = cx - totalW / 2;
+
+  const arrow = (x, dir) => {
+    const g = el('div', `left:${x}px;top:${y}px;width:18px;height:18px;border-radius:3px;` +
+      'background:var(--tile);border:1px solid var(--rail);cursor:pointer;');
+    g.appendChild(el('div', `left:${dir < 0 ? 6 : 7}px;top:5px;width:0;height:0;` +
+      'border-top:4px solid transparent;border-bottom:4px solid transparent;' +
+      `${dir < 0 ? 'border-right' : 'border-left'}:6px solid var(--cream);`));
+    g.onclick = () => rerender((page + dir + pages) % pages);
+    st.appendChild(g);
+  };
+  arrow(x0, -1);
+
+  const chip = el('div', `left:${x0 + 18 + gap}px;top:${y}px;width:${chipW}px;height:18px;` +
+    'border-radius:3px;background:var(--red);display:flex;align-items:center;justify-content:center;' +
+    'font-size:11px;font-weight:700;color:#fff;cursor:pointer;');
+  chip.textContent = label;
+  chip.onclick = () => rerender((page + 1) % pages);
+  st.appendChild(chip);
+
+  arrow(x0 + 18 + gap + chipW + gap, +1);
+}
+
+function drawList(st, catIdx, page, rerender, tipIdx) {
+  const c = CATS[catIdx];
+  const per = c.perPage;
+  const pages = Math.max(1, Math.ceil(c.total / per));
+  const m = listMetrics(c);
+  panelAt(st, m.px, m.py, m.pw, m.ph);
+
+  const start = page * per;
+  const gx = m.px + (m.pw - m.gw) / 2;
+  const gy = m.py + 8;
+  if (c.id === 'tags' || c.id === 'blinds') {
+    let k = 0;
+    c.rows.forEach((cols, r) => {
+      gridRow(st, c, start + k, cols, gx, m.gw, gy + r * (c.ch + m.rowGap), start, m.gap,
+              c.id === 'blinds');
+      k += cols;
+    });
+  } else {
+    let k = 0;
+    c.rows.forEach((cols, r) => {
+      fanRow(st, c, start + k, cols, gx, m.gw, gy + r * (c.ch + m.rowGap), start, rerender, tipIdx);
+      k += cols;
+    });
+  }
+
+  const by = m.py + m.ph - 28;
+  pagerRow(st, m.px + m.pw / 2, m.py + 8 + m.gh + 4, page, pages, rerender);
+  backBtn(st, m.px + (m.pw - 96) / 2, by);
+}
+
+function drawDetail(st, catIdx, itemIdx, onBack) {
+  const c = CATS[catIdx];
+  const name = ITEMS[c.id][itemIdx] || 'Unknown';
+  const pw = 310, ph = 184, px = (480 - pw) / 2, py = (272 - ph) / 2;
+  panelAt(st, px, py, pw, ph);
+
+  const cw = 90, ch = 120, cx = px + 14, cy = py + 14;
+  artCard(st, c.id, name, itemIdx, cx, cy, cw, ch, c.color, true, true);
+
+  // The tooltip sits beside the navigated card, sized to its text.
+  const tx = cx + cw + 10, ty = cy, tw = 180;
+  const tip = el('div', `left:${tx}px;top:${ty}px;width:${tw}px;padding:7px 9px;` +
+    'background:var(--band);border:1px solid #fff;border-left:2px solid ' + c.color + ';border-radius:4px;');
+  tip.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--cream);margin-bottom:4px;text-align:center;">${name}</div>` +
+    `<div style="font-size:11px;line-height:1.3;color:var(--dim);text-align:center;">${rowDesc(c, name)}</div>`;
+  st.appendChild(tip);
+
+  backBtn(st, px + (pw - 96) / 2, py + ph - 28, onBack);
+}
+
+/* ── build all frames ────────────────────────────────────────────────────── */
+function addFrame(label, sub, draw) {
+  const st = frame(label, sub);
+  draw(st);
+}
+function addListFrame(c, i) {
+  const st = frame(`List · ${c.name}`, `${c.rows.join('+')} per page`);
+  let page = 0;
+  const render = (p) => {
+    page = p;
+    st.innerHTML = '';
+    drawList(st, i, page, render);
+  };
+  render(0);
+}
+
+addFrame('Collection · hub', 'source two columns', drawHub);
+CATS.forEach((c, i) => addListFrame(c, i));
+addFrame('Jokers · tooltip', 'hover state, first card', (st) => drawList(st, 0, 0, () => {}, 0));
+addFrame('Detail · joker', 'card art + text', (st) => drawDetail(st, 0, 0));
+addFrame('Detail · tarot', 'consumable art', (st) => drawDetail(st, 1, 0));
+addFrame('Detail · deck back', 'one deck + name', (st) => drawDetail(st, 4, 0));
+addFrame('Detail · voucher', 'voucher art', (st) => drawDetail(st, 5, 0));
+addFrame('Detail · tag', 'tag art', (st) => drawDetail(st, 10, 0));
+addFrame('Detail · blind', 'blind art', (st) => drawDetail(st, 11, 2));
+</script>
+</body>
+</html>

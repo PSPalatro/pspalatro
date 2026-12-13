@@ -1,0 +1,1 @@
+| 2514 | CHG-2514-sidebar-bg-one-size.md | `sidebar_bg` is one size at every hop: the frame wins at 118x272, so the bake is generated at 118 instead of 126, the UV reads `TEX_GEOM_SIDEBAR_BG_W/H` from the geometry record instead of a second literal, and the node and fallback already agreed — the 0.937 downscale on every frame is gone | build agent | 2026-10-20 |

@@ -1,0 +1,14 @@
+name: menu_state_restore
+# PSP-291 seed 3 — PSP-290 save-state restore path.
+#
+# PPSSPP --state=<file> restores guest RAM including the in-guest qa_script
+# loader. The PSPALATRO_menu.ppst snapshot was taken mid-IDLE during capture,
+# so after restore the loader RESUMES the capture script's tail and replays
+# it — fresh [QA_SCRIPT] step lines prove live guest execution from restored
+# state (mechanism proven by save_states/verify_state.sh). Fresh injection is
+# impossible here (would race the resumed tail), hence no input lines and a
+# log-only assertion. Deeper stage crossings from MENU are blocked by the
+# B1 start-run freeze — tracked as PSP-297.
+start_state: tests/integration/save_states/states/PSPALATRO_menu.ppst
+expect_log: \[QA_SCRIPT\] step
+max_seconds: 120

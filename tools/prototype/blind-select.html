@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — blind selection</title>
+<style>
+  :root{
+    --felt:#3A5B47; --sidebar:#2C3536; --frame:#3A4E51; --band:#1A2123; --field:#2B3635;
+    --gold:#DAA520; --money:#F3B958; --ink:#281E08; --text:#FFEEEE;
+    --small:#2BA8E0; --big:#4BC292; --boss:#FE5F55;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:#14181a; color:#cfd6d6; font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+       display:flex; flex-direction:column; align-items:center; padding:14px 12px 150px}
+  h1{font-size:13px; font-weight:600; color:#9fb3b3}
+  .sub{font-size:11px; color:#6f7f7f; margin-bottom:10px}
+  .psp{width:960px; height:544px; position:relative; overflow:hidden; border-radius:6px;
+       box-shadow:0 12px 40px #000a, 0 0 0 6px #0a0d0e, 0 0 0 7px #232b2b; background:var(--felt)}
+  #screen{position:absolute; inset:0; transform:scale(2); transform-origin:top left; width:480px; height:272px;
+          overflow:hidden; background:var(--felt) url("../../assets/originals/felt_paint.png") center/cover}
+  .px{position:absolute}
+  .tag{position:absolute; border-radius:3px; display:flex; align-items:center; justify-content:center;
+       font-size:6px; font-weight:700; letter-spacing:.08em; color:#0d1112}
+  .name{position:absolute; text-align:center; font-size:8px; font-weight:700; color:var(--text)}
+  .desc{position:absolute; text-align:center; font-size:6px; color:#d7e0e0; line-height:1.35}
+  .reward{position:absolute; text-align:center; font-size:6px; color:var(--money); font-weight:700}
+  .chips{position:absolute; text-align:center; font-size:10px; font-weight:700; color:#009DFF}
+  .btn{position:absolute; border-radius:4px; display:flex; align-items:center; justify-content:center;
+       font-size:6px; font-weight:700; letter-spacing:.05em; color:#fff}
+  .sel{background:#2E8B57} .skip{background:#8B2020}
+  .panel{position:absolute; background:rgba(0,0,0,.26); border-radius:8px}
+  .panel.sel{border:1px solid #ffffffcc}
+  .cardart{position:absolute; background:#374244; border-radius:4px}
+  #bar{position:fixed; left:50%; bottom:14px; transform:translateX(-50%); display:flex; align-items:center; gap:10px;
+       background:#f2f2f0; color:#111; border-radius:999px; padding:8px 14px; box-shadow:0 8px 26px #0008; font-size:12px}
+  #bar button{border:0; background:#111; color:#fff; width:26px; height:26px; border-radius:50%; cursor:pointer}
+  .notes{max-width:960px; margin-top:14px; color:#93a3a3; font-size:11px; line-height:1.5}
+  .palette{max-width:960px; margin-top:12px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;
+           font-size:10px; color:#9fb3b3}
+  .sw{display:inline-flex; align-items:center; gap:6px}
+  .sw i{width:14px; height:14px; border-radius:3px; display:inline-block; border:1px solid #ffffff22}
+  .notes b{color:#cfd6d6}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — blind selection</h1>
+<div class="sub">480 × 272 at 2× · panel <code>112,82 300×190</code> split into three 97.33 px blinds · ← → to switch</div>
+
+<div class="psp"><div id="screen">
+  <!-- sidebar: blind-select variant -->
+  <div class="px" style="left:4px;top:0;width:100px;height:272px;background:var(--sidebar);
+       border:1px solid var(--frame);border-radius:6px"></div>
+  <div class="px" style="left:12px;top:10px;font-size:6px;color:#b8c3c3;letter-spacing:.1em">ROUND SCORE</div>
+  <div class="px" style="left:12px;top:20px;font-size:12px;font-weight:700;color:var(--text)">0</div>
+  <div class="px" style="left:12px;top:44px;font-size:6px;color:#b8c3c3">HANDS <b style="color:#FFEEEE">4</b> · DISC <b style="color:#FFEEEE">4</b></div>
+  <div class="px" style="left:12px;top:58px;font-size:6px;color:#b8c3c3">MONEY <b style="color:#F3B958">$4</b></div>
+  <div class="px" style="left:12px;top:72px;font-size:6px;color:#b8c3c3">ANTE <b style="color:#FFEEEE">1/8</b> · ROUND <b style="color:#FFEEEE">0</b></div>
+  <div class="px" style="left:8px;top:96px;width:92px;height:26px;background:rgba(0,0,0,.2);border-radius:8px"></div>
+  <div class="px" style="left:8px;top:126px;width:92px;height:26px;background:rgba(0,0,0,.2);border-radius:8px"></div>
+  <div class="px" style="left:12px;top:102px;font-size:6px;color:#b8c3c3">RUN INFO</div>
+  <div class="px" style="left:12px;top:132px;font-size:6px;color:#b8c3c3">OPTIONS</div>
+  <div class="px" style="left:12px;top:236px;font-size:6px;color:#b8c3c3">DECK 52/52</div>
+
+  <!-- the panel: three blind panels (55/56/57) -->
+  <div class="px" id="blindrow"></div>
+</div></div>
+
+<div class="palette" id="pal"></div>
+<div class="notes" id="notes"></div>
+<div id="bar">
+  <button id="prev">←</button><span><b id="key">A</b> — <span id="name">Current</span></span><button id="next">→</button>
+</div>
+
+<script>
+const el = id => document.getElementById(id);
+const row = el('blindrow');
+const X0 = 112, Y0 = 82, PH = 190, GAP = 4;
+const PW = (300 - 2*GAP) / 3; // 97.33
+const PX = i => X0 + i * (PW + GAP);
+
+const BLINDS = [
+  {tag:'SMALL', colour:'#2BA8E0', name:'Small Blind', target:300, reward:'$3', desc:['No modifier'], skip:'+$4', canSkip:true},
+  {tag:'BIG',   colour:'#4BC292', name:'Big Blind',   target:450, reward:'$4', desc:['No modifier'], skip:'+$6', canSkip:true},
+  {tag:'BOSS',  colour:'#FE5F55', name:'The Goad',    target:600, reward:'$5', desc:['All Spade cards','are debuffed'], skip:null, canSkip:false},
+];
+
+function panel(i, focused){
+  const b = BLINDS[i], x = PX(i);
+  let h = `<div class="panel${focused?' sel':''}" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH}px"></div>`;
+  // tag pill
+  h += `<div class="tag" style="left:${x+8}px;top:${Y0+8}px;width:44px;height:14px;background:${b.colour}">${b.tag}</div>`;
+  return h;
+}
+
+/* The real screen's state, from the source: run.blind is the CURRENT index,
+ * blinds before it are settled (drawn at 45% tint), after it are upcoming (60%),
+ * the current is full colour with the actions. S shows that state mid-run — the
+ * run is on the BIG blind, so SMALL is passed and the BOSS is upcoming. */
+function renderS(){
+  let h = '';
+  const cur = 1;                     // the run is on the Big Blind
+  const wStamp = 68, wCur = 150;
+  const xStamp = X0, xCur = X0 + wStamp + GAP, xNext = xCur + wCur + GAP;
+
+  // settled: a stamp, not a poster
+  {
+    const b = BLINDS[0], x = xStamp;
+    h += `<div class="panel" style="left:${x}px;top:${Y0}px;width:${wStamp}px;height:${PH}px;opacity:.55"></div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+10}px;width:${wStamp}px;font-size:5px;letter-spacing:.1em;color:#8fa39b">PASSED</div>`;
+    h += `<div class="name" style="left:${x}px;top:${Y0+24}px;width:${wStamp}px;font-size:6px">${b.name}</div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+40}px;width:${wStamp}px;font-size:11px">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+58}px;width:${wStamp}px;color:#8fa39b">beaten</div>`;
+  }
+
+  // current: the hero card
+  {
+    const b = BLINDS[cur], x = xCur;
+    h += `<div class="panel sel" style="left:${x}px;top:${Y0}px;width:${wCur}px;height:${PH}px"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${wCur}px;height:22px;background:${b.colour};` +
+         `border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;` +
+         `font-size:7px;font-weight:700;letter-spacing:.1em;color:#0d1112">${b.name.toUpperCase()}</div>`;
+    h += `<div class="cardart" style="left:${x+(wCur-76)/2}px;top:${Y0+30}px;width:76px;height:50px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+88}px;width:${wCur}px;font-size:22px;color:#FFEEEE">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+114}px;width:${wCur}px;font-size:5px;letter-spacing:.08em;color:#9fb3b3">CHIPS TO BEAT</div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+128}px;width:${wCur}px">Reward ${b.reward}</div>`;
+    h += `<div class="btn sel" style="left:${x+8}px;top:${Y0+148}px;width:${wCur-16}px;height:22px">SELECT</div>`;
+    h += `<div class="px" style="left:${x+8}px;top:${Y0+174}px;width:13px;height:13px;border-radius:3px;background:#4F6367"></div>`;
+    h += `<div class="btn skip" style="left:${x+25}px;top:${Y0+172}px;width:${wCur-33}px;height:17px">SKIP ${b.skip}</div>`;
+  }
+
+  // upcoming: a preview, dimmed, no actions
+  {
+    const b = BLINDS[2], x = xNext;
+    h += `<div class="panel" style="left:${x}px;top:${Y0}px;width:${wStamp}px;height:${PH}px;opacity:.55"></div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+10}px;width:${wStamp}px;font-size:5px;letter-spacing:.1em;color:#8fa39b">UPCOMING</div>`;
+    h += `<div class="name" style="left:${x}px;top:${Y0+24}px;width:${wStamp}px;font-size:6px">${b.name}</div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+40}px;width:${wStamp}px;font-size:11px">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+58}px;width:${wStamp-8}px">${b.desc.join('<br>')}</div>`;
+  }
+  return h;
+}
+
+function renderT(){
+  // equal cards, the current one lifted and scaled — a spread with depth
+  let h = '';
+  const cur = 1;
+  BLINDS.forEach((b,i) => {
+    const x = PX(i), sel = i === cur;
+    const lift = sel ? 6 : 0, sc = sel ? 1.0 : 0.94;
+    h += `<div class="panel${sel?' sel':''}" style="left:${x}px;top:${Y0+lift}px;width:${PW}px;` +
+         `height:${PH-lift}px;opacity:${sel?1:0.55}"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+lift}px;width:${PW}px;height:18px;background:${b.colour};` +
+         `border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.08em;color:#0d1112">${b.tag}</div>`;
+    h += `<div class="cardart" style="left:${x+(PW-52)/2}px;top:${Y0+lift+26}px;width:52px;height:36px"></div>`;
+    h += `<div class="name" style="left:${x}px;top:${Y0+lift+68}px;width:${PW}px;font-size:7px">${b.name}</div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+lift+84}px;width:${PW}px;font-size:14px;color:#FFEEEE">${b.target}</div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+lift+104}px;width:${PW}px">${b.reward}</div>`;
+    if (sel){
+      h += `<div class="btn sel" style="left:${x+6}px;top:${Y0+lift+136}px;width:${PW-12}px;height:22px">SELECT</div>`;
+      if (b.canSkip) h += `<div class="btn skip" style="left:${x+6}px;top:${Y0+lift+160}px;width:${PW-12}px;height:18px">SKIP ${b.skip}</div>`;
+    }
+  });
+  return h;
+}
+
+/* R4 — the reference's own card, from functions/UI_definitions.lua
+ * create_UIBox_blind_choice(), top to bottom:
+ *   select_blind_button (orange, label = the blind's state)
+ *   blind_name  (the blind colour darkened 0.3, outlined in it)
+ *   blind_desc  (chip animation, then the effect text)
+ *   a BLACK box: "Score at least" + the chip glyph + the number in RED, then "Reward: $N+"
+ *   blind_extras: the tag sprite + a "Skip Blind" button, or the boss's ante text
+ * Blind colours: Small = mix(BLUE, BLACK, .6), Big = mix(ORANGE, BLACK, .6), Boss = its own.
+ */
+const REF = [
+  {tag:'SMALL', name:'Small Blind', target:300, reward:3, state:'CURRENT',  skip:true,  colour:'#1679B4', banner:'#0F547E'},
+  {tag:'BIG',   name:'Big Blind',   target:450, reward:4, state:'UPCOMING', skip:true,  colour:'#AE7C1B', banner:'#7A5613'},
+  {tag:'BOSS',  name:'The Goad',    target:600, reward:5, state:'UPCOMING', skip:false, colour:'#B95C96', banner:'#814069',
+   desc:['All Spade cards','are debuffed']},
+];
+
+/* R5 — two containers per card, which is what the reference actually shows:
+ *   [ the card ]   state button, name banner, chip art, effect, score + reward
+ *   [ the strip ]  the tag sprite and Skip Blind (or the boss's ante note)
+ * The score is inside the card, not a box of its own.
+ */
+/* R6 — the panel is the container; the card block and the actions strip are its
+ * two visible children. Levels: blind panel > (card, strip).
+ */
+function renderR6(){
+  let h = '';
+  REF.forEach((b,i) => {
+    const x = PX(i), sel = b.state === 'CURRENT', dim = sel ? '' : 'opacity:.55';
+    // the blind panel — stops 4 px above the screen's bottom so its rounded
+    // bottom edge is visible instead of running off the frame
+    // the panel runs PAST the screen's bottom edge — its bottom is the frame, not
+    // a rounded corner, so the row reads as continuous with the screen
+    h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH+20}px;border-radius:8px 8px 0 0;` +
+         `background:#435356;border:1px solid #4F6367;border-bottom:0;${dim}"></div>`;
+    // its two children
+    h += `<div class="px" style="left:${x+4}px;top:${Y0+4}px;width:${PW-8}px;height:138px;border-radius:6px;` +
+         `background:rgba(0,0,0,.22)"></div>`;
+    h += `<div class="px" style="left:${x+4}px;top:${Y0+146}px;width:${PW-8}px;height:34px;border-radius:6px;` +
+         `background:rgba(0,0,0,.34)"></div>`;
+
+    // card block contents
+    h += `<div class="px" style="left:${x+9}px;top:${Y0+9}px;width:${PW-18}px;height:13px;border-radius:4px;` +
+         `background:#FDA200;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.08em;color:#281E08">${b.state}</div>`;
+    h += `<div class="px" style="left:${x+9}px;top:${Y0+26}px;width:${PW-18}px;height:14px;border-radius:3px;` +
+         `background:${b.banner};border:1px solid ${b.colour};display:flex;align-items:center;` +
+         `justify-content:center;font-size:6px;font-weight:700;color:#FFFFFF">${b.name}</div>`;
+    h += `<div class="cardart" style="left:${x+(PW-42)/2}px;top:${Y0+44}px;width:42px;height:25px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+54}px;width:${PW}px;text-align:center;font-size:8px;color:#009DFF">●</div>`;
+    if (b.desc) h += `<div class="desc" style="left:${x+8}px;top:${Y0+72}px;width:${PW-16}px">${b.desc.join('<br>')}</div>`;
+    // the score gets its OWN container inside the card — the reference's black
+    // box: "Score at least", the chip and the number in red, then the reward.
+    h += `<div class="px" style="left:${x+8}px;top:${Y0+88}px;width:${PW-16}px;height:48px;border-radius:4px;` +
+         `background:#374244;border:1px solid #4F6367;display:flex;flex-direction:column;` +
+         `align-items:center;justify-content:center;gap:1px">` +
+         `<span style="font-size:5px;letter-spacing:.04em;color:#cfd6d6">Score at least</span>` +
+         `<span><span style="font-size:7px;color:#009DFF">●</span> ` +
+         `<span style="font-size:13px;font-weight:700;color:#FE5F55">${b.target}</span></span>` +
+         `<span style="font-size:5px;color:#cfd6d6">Reward: <b style="color:#F3B958">$${b.reward}+</b></span></div>`;
+
+    // strip contents
+    if (b.skip){
+      h += `<div class="px" style="left:${x+9}px;top:${Y0+161}px;width:14px;height:14px;border-radius:3px;` +
+           `background:#4F6367;border:1px solid #5F7377"></div>`;
+      h += `<div class="btn" style="left:${x+27}px;top:${Y0+160}px;width:${PW-36}px;height:16px;` +
+           `background:#666666;color:#888888">SKIP BLIND</div>`;
+    } else {
+      h += `<div class="desc" style="left:${x+4}px;top:${Y0+161}px;width:${PW-8}px;color:#8fa39b;font-size:5px">` +
+           `UP THE ANTE</div>`;
+    }
+  });
+  return h;
+}
+
+function renderR5(){
+  let h = '';
+  REF.forEach((b,i) => {
+    const x = PX(i), sel = b.state === 'CURRENT', dim = sel ? '' : 'opacity:.55';
+    // container 1: the card
+    h += `<div class="px" style="left:${x+2}px;top:${Y0+2}px;width:${PW-4}px;height:146px;border-radius:8px;` +
+         `background:rgba(0,0,0,.32);border:1px solid #4F6367;${dim}"></div>`;
+    // container 2: the actions strip
+    h += `<div class="px" style="left:${x+2}px;top:${Y0+152}px;width:${PW-4}px;height:32px;border-radius:8px;` +
+         `background:rgba(0,0,0,.45);border:1px solid #4F6367;${dim}"></div>`;
+
+    // card contents
+    h += `<div class="px" style="left:${x+7}px;top:${Y0+8}px;width:${PW-14}px;height:13px;border-radius:4px;` +
+         `background:#FDA200;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.08em;color:#281E08">${b.state}</div>`;
+    h += `<div class="px" style="left:${x+7}px;top:${Y0+25}px;width:${PW-14}px;height:14px;border-radius:3px;` +
+         `background:${b.banner};border:1px solid ${b.colour};display:flex;align-items:center;` +
+         `justify-content:center;font-size:6px;font-weight:700;color:#FFFFFF">${b.name}</div>`;
+    h += `<div class="cardart" style="left:${x+(PW-44)/2}px;top:${Y0+43}px;width:44px;height:26px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+54}px;width:${PW}px;text-align:center;font-size:8px;color:#009DFF">●</div>`;
+    if (b.desc) h += `<div class="desc" style="left:${x+6}px;top:${Y0+72}px;width:${PW-12}px">${b.desc.join('<br>')}</div>`;
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+92}px;width:${PW-8}px;font-size:5px;letter-spacing:.04em;color:#cfd6d6">Score at least</div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+100}px;width:${PW}px;text-align:center">` +
+         `<span style="font-size:7px;color:#009DFF">●</span> ` +
+         `<span style="font-size:14px;font-weight:700;color:#FE5F55">${b.target}</span></div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+124}px;width:${PW}px;font-size:5px">` +
+         `Reward: <b style="color:#F3B958">$${b.reward}+</b></div>`;
+
+    // strip contents
+    if (b.skip){
+      h += `<div class="px" style="left:${x+7}px;top:${Y0+161}px;width:14px;height:14px;border-radius:3px;` +
+           `background:#4F6367;border:1px solid #ffffff33"></div>`;
+      h += `<div class="btn" style="left:${x+25}px;top:${Y0+160}px;width:${PW-32}px;height:16px;` +
+           `background:#3a4a44;color:#cfd6d6">SKIP BLIND</div>`;
+    } else {
+      h += `<div class="desc" style="left:${x+4}px;top:${Y0+163}px;width:${PW-8}px;color:#8fa39b;font-size:5px">` +
+           `UP THE ANTE</div>`;
+    }
+  });
+  return h;
+}
+
+function renderR4(){
+  let h = '';
+  REF.forEach((b,i) => {
+    const x = PX(i), sel = b.state === 'CURRENT', dim = sel ? '' : 'opacity:.55';
+    h += `<div class="panel" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH}px;${dim}"></div>`;
+
+    // 1. the state button, at the TOP, orange — its label is the state
+    h += `<div class="px" style="left:${x+4}px;top:${Y0+5}px;width:${PW-8}px;height:13px;border-radius:4px;` +
+         `background:#FDA200;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.08em;color:#281E08">${b.state}</div>`;
+
+    // 2. the name banner: the blind's colour, darkened, outlined in it
+    h += `<div class="px" style="left:${x+4}px;top:${Y0+21}px;width:${PW-8}px;height:14px;border-radius:3px;` +
+         `background:${b.banner};border:1px solid ${b.colour};display:flex;align-items:center;` +
+         `justify-content:center;font-size:6px;font-weight:700;color:#FFFFFF">${b.name}</div>`;
+
+    // 3. chip animation, then the effect text
+    h += `<div class="cardart" style="left:${x+(PW-46)/2}px;top:${Y0+38}px;width:46px;height:28px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+50}px;width:${PW}px;text-align:center;font-size:8px;color:#009DFF">●</div>`;
+    if (b.desc) h += `<div class="desc" style="left:${x+4}px;top:${Y0+70}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+
+    // 4. the score box: black, "Score at least", the chip + the number in RED, the reward
+    h += `<div class="px" style="left:${x+4}px;top:${Y0+84}px;width:${PW-8}px;height:44px;border-radius:4px;` +
+         `background:#374244;border:1px solid #4F6367;display:flex;flex-direction:column;` +
+         `align-items:center;justify-content:center;gap:1px">` +
+         `<span style="font-size:5px;letter-spacing:.04em;color:#cfd6d6">Score at least</span>` +
+         `<span style="font-size:7px;color:#009DFF">●</span>` +
+         `<span style="font-size:14px;font-weight:700;color:#FE5F55">${b.target}</span>` +
+         `<span style="font-size:5px;color:#cfd6d6">Reward: <b style="color:#F3B958">$${b.reward}+</b></span></div>`;
+
+    // 5. the extras: tag sprite + Skip Blind, or the boss's ante note
+    if (b.skip){
+      h += `<div class="px" style="left:${x+6}px;top:${Y0+164}px;width:13px;height:13px;border-radius:3px;` +
+           `background:#4F6367;border:1px solid #ffffff33"></div>`;
+      h += `<div class="btn" style="left:${x+22}px;top:${Y0+163}px;width:${PW-28}px;height:15px;` +
+           `background:#3a4a44;color:#cfd6d6">SKIP BLIND</div>`;
+    } else {
+      h += `<div class="desc" style="left:${x+4}px;top:${Y0+158}px;width:${PW-8}px;color:#8fa39b;font-size:5px">` +
+           `UP THE ANTE</div>`;
+    }
+  });
+  return h;
+}
+
+function renderR3(){
+  // R2 with the three things the owner asked for: a state button on EVERY card
+  // (SELECT / UPCOMING / PASSED), the target inside its own container, and the
+  // skip beside its token.
+  const cur = 1;
+  let h = '';
+  BLINDS.forEach((b,i) => {
+    const x = PX(i), sel = i === cur, passed = i < cur;
+    const dim = sel ? '' : (passed ? 'opacity:.45' : 'opacity:.6');
+    h += `<div class="panel${sel?' sel':''}" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH}px;${dim}"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${PW}px;height:18px;background:${b.colour};` +
+         `border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.06em;color:#0d1112">${b.name.toUpperCase()}</div>`;
+    h += `<div class="cardart" style="left:${x+(PW-46)/2}px;top:${Y0+24}px;width:46px;height:30px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+36}px;width:${PW}px;text-align:center;font-size:8px;color:#009DFF">●</div>`;
+
+    // the target in its own container: chip glyph + score, rounded and darker
+    h += `<div class="px" style="left:${x+11}px;top:${Y0+58}px;width:${PW-22}px;height:26px;` +
+         `border-radius:5px;background:rgba(0,0,0,.42);border:1px solid #ffffff22;` +
+         `display:flex;align-items:center;justify-content:center;gap:3px">` +
+         `<span style="font-size:8px;color:#009DFF">●</span>` +
+         `<span style="font-size:13px;font-weight:700;color:#FFEEEE">${b.target}</span></div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+86}px;width:${PW}px;font-size:5px;letter-spacing:.08em;color:#9fb3b3">CHIPS TO BEAT</div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+98}px;width:${PW}px">Reward ${b.reward}</div>`;
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+110}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+
+    // state button: SELECT on the current card, UPCOMING / PASSED on the others
+    if (sel){
+      h += `<div class="btn sel" style="left:${x+6}px;top:${Y0+134}px;width:${PW-12}px;height:20px">SELECT</div>`;
+      if (b.canSkip){
+        h += `<div class="px" style="left:${x+7}px;top:${Y0+160}px;width:13px;height:13px;border-radius:3px;` +
+             `background:#4F6367;border:1px solid #ffffff33"></div>`;
+        h += `<div class="btn skip" style="left:${x+24}px;top:${Y0+158}px;width:${PW-30}px;height:17px">SKIP ${b.skip}</div>`;
+      } else {
+        h += `<div class="btn" style="left:${x+6}px;top:${Y0+158}px;width:${PW-12}px;height:17px;background:#3a4a44;color:#8fa39b">CANNOT SKIP</div>`;
+      }
+    } else {
+      h += `<div class="btn" style="left:${x+6}px;top:${Y0+134}px;width:${PW-12}px;height:20px;` +
+           `background:#3a4a44;color:#8fa39b">${passed ? 'PASSED' : 'UPCOMING'}</div>`;
+      h += `<div class="px" style="left:${x+7}px;top:${Y0+160}px;width:13px;height:13px;border-radius:3px;` +
+           `background:#3a4a44"></div>`;
+      h += `<div class="btn" style="left:${x+24}px;top:${Y0+158}px;width:${PW-30}px;height:17px;` +
+           `background:#3a4a44;color:#8fa39b">SKIP</div>`;
+    }
+  });
+  return h;
+}
+
+function renderR2(){
+  // R iterated: the same three equal cards, but the screen's real states on show —
+  // the run is on the BIG blind, so SMALL is passed (45%), BOSS is upcoming (60%),
+  // and only the current card carries the actions. Sizes tuned to 97x190.
+  const cur = 1;
+  let h = '';
+  BLINDS.forEach((b,i) => {
+    const x = PX(i), sel = i === cur, passed = i < cur;
+    const dim = sel ? '' : (passed ? 'opacity:.45' : 'opacity:.6');
+    h += `<div class="panel${sel?' sel':''}" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH}px;${dim}"></div>`;
+    // banner: the blind's colour, its name
+    h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${PW}px;height:18px;background:${b.colour};` +
+         `border-radius:8px 8px 0 0;display:flex;align-items:center;justify-content:center;` +
+         `font-size:6px;font-weight:700;letter-spacing:.06em;color:#0d1112">${b.name.toUpperCase()}</div>`;
+    // chip art
+    h += `<div class="cardart" style="left:${x+(PW-46)/2}px;top:${Y0+24}px;width:46px;height:32px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+38}px;width:${PW}px;text-align:center;font-size:8px;color:#009DFF">●</div>`;
+    // target
+    h += `<div class="chips" style="left:${x}px;top:${Y0+62}px;width:${PW}px;font-size:15px;color:#FFEEEE">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+80}px;width:${PW}px;font-size:5px;letter-spacing:.08em;color:#9fb3b3">CHIPS TO BEAT</div>`;
+    // reward
+    h += `<div class="reward" style="left:${x}px;top:${Y0+94}px;width:${PW}px">Reward ${b.reward}</div>`;
+    // state line: the boss's effect, or which side of the run the card is on
+    if (i === cur){
+      h += `<div class="desc" style="left:${x+4}px;top:${Y0+108}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+      h += `<div class="btn sel" style="left:${x+6}px;top:${Y0+136}px;width:${PW-12}px;height:22px">SELECT</div>`;
+      if (b.canSkip){
+        h += `<div class="px" style="left:${x+7}px;top:${Y0+164}px;width:12px;height:12px;border-radius:3px;background:#4F6367"></div>`;
+        h += `<div class="btn skip" style="left:${x+23}px;top:${Y0+162}px;width:${PW-30}px;height:16px">SKIP ${b.skip}</div>`;
+      } else {
+        h += `<div class="desc" style="left:${x}px;top:${Y0+164}px;width:${PW}px;color:#8fa39b;font-size:5px;letter-spacing:.06em">BOSS · CANNOT SKIP</div>`;
+      }
+    } else {
+      h += `<div class="desc" style="left:${x+4}px;top:${Y0+108}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+      h += `<div class="desc" style="left:${x}px;top:${Y0+164}px;width:${PW}px;letter-spacing:.1em;` +
+           `color:#8fa39b;font-size:5px">${passed ? 'PASSED' : 'UPCOMING'}</div>`;
+    }
+  });
+  return h;
+}
+
+function renderR(){
+  // Faithful: a name banner, the chip sprite as the hero, the target big under it,
+  // the reward line, then full-width PLAY and SKIP (with the tag chip). Blinds that
+  // are not the current one are dimmed and carry no buttons.
+  let h = '';
+  BLINDS.forEach((b,i) => {
+    const x = PX(i), sel = i === 0;
+    h += panel(i, sel);
+    // name banner: the blind's own colour, the name in caps
+    h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${PW}px;height:20px;` +
+         `background:${b.colour};border-radius:8px 8px 0 0;display:flex;align-items:center;` +
+         `justify-content:center;font-size:7px;font-weight:700;letter-spacing:.1em;color:#0d1112">` +
+         `${b.name.toUpperCase()}</div>`;
+    // chip sprite (the reference's 50x34 art, scaled to the panel)
+    h += `<div class="cardart" style="left:${x+(PW-56)/2}px;top:${Y0+28}px;width:56px;height:38px;` +
+         `background:#2b3635;border:1px solid #ffffff22"></div>`;
+    h += `<div class="px" style="left:${x}px;top:${Y0+46}px;width:${PW}px;text-align:center;` +
+         `font-size:9px;font-weight:700;color:#009DFF">●</div>`;
+    // target as the hero
+    h += `<div class="chips" style="left:${x}px;top:${Y0+72}px;width:${PW}px;font-size:16px;color:#FFEEEE">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+92}px;width:${PW}px;font-size:5px;letter-spacing:.08em;color:#9fb3b3">CHIPS</div>`;
+    // reward
+    h += `<div class="reward" style="left:${x}px;top:${Y0+104}px;width:${PW}px">Reward ${b.reward}</div>`;
+    // effect text (the boss's, or the blind's modifier)
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+118}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+    if (sel){
+      h += `<div class="btn sel" style="left:${x+6}px;top:${Y0+146}px;width:${PW-12}px;height:24px">SELECT</div>`;
+      if (b.canSkip){
+        // the tag chip beside the skip, as the reference shows the tag it awards
+        h += `<div class="px" style="left:${x+6}px;top:${Y0+174}px;width:12px;height:12px;border-radius:3px;` +
+             `background:#4F6367"></div>`;
+        h += `<div class="btn skip" style="left:${x+22}px;top:${Y0+172}px;width:${PW-28}px;height:18px">SKIP ${b.skip}</div>`;
+      }
+    } else {
+      // dimmed, no buttons
+      h += `<div class="px" style="left:${x}px;top:${Y0}px;width:${PW}px;height:${PH}px;border-radius:8px;` +
+           `background:rgba(0,0,0,.45)"></div>`;
+      h += `<div class="desc" style="left:${x}px;top:${Y0+168}px;width:${PW}px;color:#8fa39b;font-size:5px;` +
+           `letter-spacing:.1em">UPCOMING</div>`;
+    }
+  });
+  return h;
+}
+
+function renderA(){
+  let h = '';
+  BLINDS.forEach((b,i) => {
+    const x = PX(i);
+    h += panel(i, i === 0);
+    // chip art
+    h += `<div class="cardart" style="left:${x+(PW-46)/2}px;top:${Y0+28}px;width:46px;height:30px"></div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+38}px;width:${PW}px">●${b.target}</div>`;
+    h += `<div class="name" style="left:${x}px;top:${Y0+62}px;width:${PW}px">${b.name}</div>`;
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+76}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+98}px;width:${PW}px">Reward ${b.reward}</div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+112}px;width:${PW}px;font-size:7px">Chips ${b.target}</div>`;
+    if (i === 0) h += `<div class="btn sel" style="left:${x+(PW-78)/2}px;top:${Y0+136}px;width:78px;height:22px">SELECT</div>`;
+    if (b.canSkip) h += `<div class="btn skip" style="left:${x+(PW-78)/2}px;top:${Y0+160}px;width:78px;height:20px">SKIP ${b.skip}</div>`;
+    else h += `<div class="desc" style="left:${x}px;top:${Y0+160}px;width:${PW}px;color:#8fa39b">UPCOMING</div>`;
+  });
+  return h;
+}
+
+function renderB(){
+  // tag + chip + name; the TARGET is the hero; reward as one gold line; two compact actions
+  let h = '';
+  BLINDS.forEach((b,i) => {
+    const x = PX(i), sel = i === 0;
+    h += panel(i, sel);
+    h += `<div class="tag" style="left:${x+7}px;top:${Y0+7}px;width:40px;height:12px;background:${b.colour}">${b.tag}</div>`;
+    h += `<div class="cardart" style="left:${x+(PW-40)/2}px;top:${Y0+24}px;width:40px;height:26px"></div>`;
+    h += `<div class="name" style="left:${x}px;top:${Y0+54}px;width:${PW}px;font-size:7px">${b.name}</div>`;
+    h += `<div class="chips" style="left:${x}px;top:${Y0+68}px;width:${PW}px;font-size:13px">${b.target}</div>`;
+    h += `<div class="desc" style="left:${x}px;top:${Y0+86}px;width:${PW}px;font-size:5px">CHIPS TO BEAT</div>`;
+    h += `<div class="desc" style="left:${x+4}px;top:${Y0+100}px;width:${PW-8}px">${b.desc.join('<br>')}</div>`;
+    h += `<div class="reward" style="left:${x}px;top:${Y0+118}px;width:${PW}px">${b.reward}${b.skip ? ' · skip '+b.skip : ''}</div>`;
+    // actions: one row, two halves
+    if (b.canSkip){
+      h += `<div class="btn sel"  style="left:${x+6}px;top:${Y0+150}px;width:40px;height:22px">PLAY</div>`;
+      h += `<div class="btn skip" style="left:${x+51}px;top:${Y0+150}px;width:40px;height:22px">SKIP</div>`;
+    } else {
+      h += `<div class="btn sel" style="left:${x+6}px;top:${Y0+150}px;width:${PW-12}px;height:22px">PLAY</div>`;
+      h += `<div class="desc" style="left:${x}px;top:${Y0+174}px;width:${PW}px;color:#8fa39b;font-size:5px">BOSS · CANNOT SKIP</div>`;
+    }
+  });
+  return h;
+}
+
+function renderC(){
+  // three rows: name + modifier + reward on the left, target and action on the right
+  let h = '';
+  const RH = 60, RGAP = 5;
+  BLINDS.forEach((b,i) => {
+    const y = Y0 + 4 + i * (RH + RGAP), sel = i === 0;
+    h += `<div class="panel${sel?' sel':''}" style="left:${X0}px;top:${y}px;width:300px;height:${RH}px"></div>`;
+    h += `<div class="tag" style="left:${X0+8}px;top:${y+7}px;width:36px;height:11px;background:${b.colour}">${b.tag}</div>`;
+    h += `<div class="name" style="left:${X0+8}px;top:${y+22}px;width:150px;text-align:left;font-size:8px">${b.name}</div>`;
+    h += `<div class="desc" style="left:${X0+8}px;top:${y+34}px;width:150px;text-align:left">${b.desc.join(' · ')}</div>`;
+    h += `<div class="reward" style="left:${X0+8}px;top:${y+46}px;width:150px;text-align:left">${b.reward}${b.skip ? ' · skip '+b.skip : ''}</div>`;
+    h += `<div class="chips" style="left:${X0+170}px;top:${y+18}px;width:60px;font-size:14px">${b.target}</div>`;
+    h += `<div class="desc" style="left:${X0+170}px;top:${y+34}px;width:60px;color:#8fa39b;font-size:5px">CHIPS</div>`;
+    h += `<div class="btn sel" style="left:${X0+238}px;top:${y+10}px;width:54px;height:20px">PLAY</div>`;
+    if (b.canSkip) h += `<div class="btn skip" style="left:${X0+238}px;top:${y+33}px;width:54px;height:18px">SKIP</div>`;
+  });
+  return h;
+}
+
+const V = {
+  S:{name:'Gauntlet', r:renderS, n:"<b>S — the blind you can face is the biggest thing.</b> The source's three states are the layout: a settled blind is a narrow <b>stamp</b> (name, target, 'beaten'), the <b>current</b> blind is a 150 px hero card with the chip art, a 22 px target, the reward and the SELECT/SKIP pair, and the upcoming blind is a 68 px dimmed preview. 150 + 68 + 68 + gutters = 294 of the panel's 300. The equal 97 px split is what squeezes today's panels: every card is a poster and none can be the hero."},
+  R6:{name:'Panel + two containers', r:renderR6, n:"<b>R6 — the panel is the container.</b> Three levels, which is what the screen really has: the <b>blind panel</b> (grey, outlined), and inside it the two surfaces — the <b>card block</b> holding the state button, name banner, chip art, effect and score, and the <b>actions strip</b> holding the tag sprite and SKIP BLIND. The panel extends <b>past the screen's bottom</b> (radius only at the top) so the row is continuous with the frame.<br><br><b>Assets:</b> the chip art is <code>TEX_BLIND_CHIPS</code> (BlindChips.png, a 3-row atlas — small/big/boss — drawn as a 17×17 animated frame); the skip token is a cell of <code>TEX_TAGS</code> (tags.png, 34×34) at 14×14; the boss skull is procedural (<code>draw_boss_skull</code>); the panel, card and strip surfaces are code-drawn rounded rects, which <b>retires the three baked 100×220 panel PNGs</b> whose art was also being squashed into 97×190."},
+  R5:{name:'Two containers (source)', r:renderR5, n:"<b>R5 — two containers, as the reference shows them.</b> One card holds the state button (orange, its label is the state), the name banner in the blind's colour, the chip art, the effect text and the score line with the number in red. A second strip at the foot holds the tag sprite and <code>SKIP BLIND</code> — or the boss's <code>UP THE ANTE</code> note. The score is inside the card, not a box of its own, so the eye sees a card and its actions."},
+  R4:{name:'Reference card (source)', r:renderR4, n:"<b>R4 — the reference's card, read from <code>UI_definitions.lua</code>.</b> The order is the reference's own: the <b>state button at the top</b> (orange, its label is the blind's state — Select / Upcoming / Defeated), the <b>name banner</b> in the blind's colour, the chip animation and effect text, then a <b>black score box</b>: 'Score at least', the chip glyph and the number in RED, 'Reward: $N+'. At the foot, the <b>tag sprite + Skip Blind</b> for Small and Big, or 'up the ante' on the Boss. Blind colours are the reference's: Small = blue × black, Big = orange × black."},
+  R3:{name:'Faithful, with containers', r:renderR3, n:"<b>R3 — the three parts the owner named.</b> Every card carries a <b>state button</b> in the same place: SELECT on the current, UPCOMING on the next, PASSED on the one behind. The <b>target sits in its own container</b> — a darker rounded box with the chip glyph — so the number you must beat is a thing, not a line of text. The <b>skip keeps its token</b> beside it, and a card that cannot skip shows CANNOT SKIP rather than an empty slot."},
+  R2:{name:'Faithful, iterated', r:renderR2, n:"<b>R2 — R with the screen's real states.</b> Same three equal cards, but mid-run: SMALL is passed at 45% and marked <code>PASSED</code>, the BOSS sits at 60% marked <code>UPCOMING</code>, and only the current card is full colour with actions. Inside the card: an 18 px name banner, 46×32 chip art, a 15 px target with a caption, the reward in money gold, and SELECT / SKIP with the tag chip — or, on the boss, a single SELECT and <code>BOSS · CANNOT SKIP</code>."},
+  R:{name:'Faithful', r:renderR, n:"<b>R — the reference's card.</b> A colour banner carries the blind's name, the chip sprite is the hero at 56×38, the <b>target</b> is 16 px under it, the reward is one gold line, and the actions are full-width: SELECT, then SKIP with the tag chip it awards. Blinds that are not the current one are dimmed and carry no buttons, which is how the reference shows what is upcoming without pretending it is reachable."},
+  A:{name:'Current', r:renderA, n:"<b>A — what ships.</b> Three 97×190 posters: tag pill, chip art, name, description, reward, target, then SELECT and SKIP stacked. Everything is present and nothing is ranked — the target (the number you must beat) sits between two labels at 7 px, and the two buttons take 44 px of a 190 px tall card."},
+  B:{name:'Target first', r:renderB, n:"<b>B — the same three panels, ranked.</b> The tags and chip art stay at the top, the <b>target is the hero</b> number, the modifier sits under it, and the reward and skip value share one gold line. The actions become one row at the bottom: PLAY / SKIP, 40 px each, or a full-width PLAY for the boss with 'cannot skip' beneath."},
+  T:{name:'Spread', r:renderT, n:"<b>T — equal cards with depth.</b> The three stay 97 px, but the current one lifts 6 px, keeps full colour and carries the actions, while the others drop to 55% and sit lower. The reference's rule without an asymmetric split, at the cost of keeping every card the same width."},
+  C:{name:'List', r:renderC, n:"<b>C — the blinds as rows.</b> Three 300×60 rows: tag, name, modifier and reward on the left, the target on the right with PLAY/SKIP beside it. Same information, read top-to-bottom instead of left-to-right; the boss is simply a row with no SKIP. Changes the shape of the screen most."},
+};
+const order = ['R6','R5','R4','R3','R2','R','S','T','A','B','C'];
+const params = new URLSearchParams(location.search);
+let current = V[params.get('variant')] ? params.get('variant') : 'R6';
+function render(){
+  row.innerHTML = V[current].r();
+  el('key').textContent = current;
+  el('name').textContent = V[current].name;
+  el('notes').innerHTML = V[current].n;
+  const u = new URLSearchParams(location.search); u.set('variant', current); history.replaceState(null,'','?'+u);
+}
+el('prev').onclick = () => { const i = order.indexOf(current); current = order[(i-1+order.length)%order.length]; render(); };
+el('next').onclick = () => { const i = order.indexOf(current); current = order[(i+1)%order.length]; render(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') el('prev').click();
+  if (e.key === 'ArrowRight') el('next').click();
+});
+const PAL = [
+  ['card',        '#435356', 'mix(BLACK, L_BLACK, .5)'],
+  ['outline',     '#4F6367', 'G.C.L_BLACK'],
+  ['state',       '#FDA200', 'G.C.ORANGE'],
+  ['Small',       '#1679B4', 'mix(BLUE, BLACK, .6)'],
+  ['Big',         '#AE7C1B', 'mix(ORANGE, BLACK, .6)'],
+  ['Boss (Goad)', '#B95C96', 'boss_colour'],
+  ['banner',      '#0F547E', 'darken(blind, .3)'],
+  ['score box',   '#374244', 'G.C.BLACK'],
+  ['chips',       '#009DFF', 'G.C.BLUE'],
+  ['target',      '#FE5F55', 'G.C.RED'],
+  ['money',       '#F3B958', 'G.C.MONEY'],
+  ['skip bg',     '#666666', 'UI.BACKGROUND_INACTIVE'],
+  ['skip text',   '#888888', 'UI.TEXT_INACTIVE'],
+  ['boss note',   '#21668F', 'mix(BLUE, BLACK, .4)'],
+];
+el('pal').innerHTML = PAL.map(([n,c,k]) =>
+  `<span class="sw"><i style="background:${c}"></i>${n} <span style="color:#5f6f6f">${k}</span></span>`).join('');
+render();
+</script>
+</body>
+</html>

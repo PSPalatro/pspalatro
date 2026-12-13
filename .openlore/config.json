@@ -1,0 +1,28 @@
+{
+  "version": "1.0.0",
+  "projectType": "unknown",
+  "openspecPath": "./openspec",
+  "analysis": {
+    "maxFiles": 100000,
+    "includePatterns": [
+      "docs/**/*.md",
+      "src/**/*.c",
+      "src/**/*.h",
+      "Balatro V0.11/game_unpacked/**/*.lua"
+    ],
+    "excludePatterns": [
+      "build/**",
+      ".worktrees/**",
+      "node_modules/**"
+    ]
+  },
+  "generation": {
+    "model": "claude-sonnet-4-6",
+    "domains": "auto"
+  },
+  "panicResponse": {
+    "mode": "off"
+  },
+  "createdAt": "2026-07-18T09:42:01.138Z",
+  "lastRun": null
+}

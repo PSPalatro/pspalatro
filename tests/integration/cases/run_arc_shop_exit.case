@@ -1,0 +1,51 @@
+name: run_arc_shop_exit
+# The run's exit half, by input: shop -> next round -> blind select -> INGAME. Issue #2199.
+#
+# Companion to run_arc.case, which covers the entry half (BLINDS -> INGAME -> hand
+# played via SQUARE). This covers what a player does between rounds, which no
+# committed case reached.
+#
+# ROUTE, and the two things that were tried and rejected before it:
+#
+#   · TRIANGLE from INGAME performs a DISCARD, not a stage change
+#     (input_game.c:270 game_discard_selected_cards). It is the shop's Next Round
+#     button only while the SHOP handler owns input — so it is used here, from the
+#     shop, and not from INGAME.
+#   · Reaching the shop by input (squaring through a whole blind): the small blind
+#     wants 300 chips and the hand this driver assembles scores 20, so ~15 hands
+#     at ~900 frames each. Measured on run_arc.case — the hand scored, the stage
+#     did not move. That seam is not crossable at any sane frame budget, so the
+#     shop is entered by WARP and the case says so in its header instead of
+#     hiding the shortcut.
+#
+# After the shop everything is plain input, and the settle matters more than it
+# looks: the shop exit calls game_save_run() (input_shop.c:14) and the guest
+# ignores input while that runs.
+#
+# Measured settle budget, because a too-short one fails *silently* — the case
+# stops one screen short of its own assertion and reads as "the shop is broken":
+#
+#   IDLE 400  -> blind select never opens (cursor's hyper-targeted sequence)
+#   IDLE 1200 -> reached INGAME once in three runs
+#   IDLE 2400 + a second CROSS -> INGAME on both of two consecutive runs
+#
+# So the committed sequence is the third one. The driver is cheap and the retry
+# costs 900 frames; the cheap version cost an hour of misdiagnosis.
+#
+#   WARP SHOP -> IDLE 300 -> TRIANGLE -> IDLE 2400 -> CROSS -> IDLE 900 -> CROSS
+#
+# Each hop asserts a real [QA_STAGE] with prev_stage set, which debug_warp_to()
+# never emits — so a warp echo cannot satisfy any assertion here.
+start_state: boot
+input: WARP SHOP
+input: IDLE 300
+input: TRIANGLE 15
+input: IDLE 2400
+input: CROSS 15
+input: IDLE 900
+input: CROSS 15
+input: IDLE 900
+expect_stage: stage=1 \(BLINDS\).*prev_stage=3
+expect_log: stage=2 \(INGAME\).*prev_stage=1
+expect_done: 1
+max_seconds: 400

@@ -1,0 +1,1 @@
+| 2850 | CHG-2850-option-subpages.md | the stats screen becomes four tabs (Records, Completion, Cards, Hands) on the settings strip's containers and 11 px type, with L/R cycling, honest collection totals on Cards and this-run-only hand bars; the sticker and per-playing-card grids stay reachable as sub-views (#2850) | build agent | 2026-12-11 |

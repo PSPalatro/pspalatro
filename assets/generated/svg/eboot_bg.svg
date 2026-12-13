@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="272" viewBox="0 0 480 272">
+  <!-- EBOOT PIC1 background (GH #2634). Project-owned art: an abstract card fan
+       and accent bars, drawn from scratch so the EBOOT carries a background
+       without the game-derived press-kit PNG. Flat RGBA4444-safe colours only:
+       the PSP screen shows 16 levels per channel, so gradients read as mud. -->
+  <rect x="0" y="0" width="480" height="272" fill="#1A1A1A"/>
+
+  <!-- diagonal bands, one shade off the base -->
+  <polygon points="0,272 0,196 216,0 336,0" fill="#1F2326"/>
+  <polygon points="0,272 0,244 384,0 456,0" fill="#232629"/>
+
+  <!-- panel -->
+  <rect x="26" y="26" width="428" height="220" rx="8" fill="#232629" stroke="#3A3E43" stroke-width="2"/>
+
+  <!-- three accent bars: gold, red, blue -->
+  <rect x="56" y="86" width="150" height="16" rx="3" fill="#E0B428"/>
+  <rect x="56" y="112" width="110" height="16" rx="3" fill="#D2232A"/>
+  <rect x="56" y="138" width="76" height="16" rx="3" fill="#0066EE"/>
+
+  <!-- small chip / mult pills -->
+  <rect x="56" y="176" width="54" height="20" rx="10" fill="#0066EE"/>
+  <rect x="118" y="176" width="54" height="20" rx="10" fill="#EF233C"/>
+
+  <!-- card fan on the right -->
+  <g transform="rotate(-18 360 150)">
+    <rect x="316" y="86" width="72" height="104" rx="6" fill="#111111"/>
+    <rect x="318" y="88" width="68" height="100" rx="5" fill="#2A2E33" stroke="#E0B428" stroke-width="2"/>
+  </g>
+  <g transform="rotate(-6 360 150)">
+    <rect x="342" y="80" width="72" height="104" rx="6" fill="#111111"/>
+    <rect x="344" y="82" width="68" height="100" rx="5" fill="#D2232A" stroke="#E0B428" stroke-width="2"/>
+    <circle cx="362" cy="104" r="7" fill="#FFFFFF"/>
+    <circle cx="374" cy="104" r="7" fill="#FFFFFF"/>
+    <polygon points="368,90 355,110 381,110" fill="#FFFFFF"/>
+    <rect x="365.5" y="109" width="5" height="12" fill="#FFFFFF"/>
+  </g>
+  <g transform="rotate(8 360 150)">
+    <rect x="366" y="86" width="72" height="104" rx="6" fill="#111111"/>
+    <rect x="368" y="88" width="68" height="100" rx="5" fill="#2A2E33" stroke="#E0B428" stroke-width="2"/>
+  </g>
+</svg>

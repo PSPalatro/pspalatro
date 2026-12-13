@@ -1,0 +1,115 @@
+# tests/gates/path-map.overlay.toml — the hand-written half of the path map.
+#
+# The generated half (path-map.toml) answers "which host suites link this file?"
+# by inverting tests/unit/Makefile. It cannot answer "does this file even reach
+# the PSP binary, or the emulator?" — that is a judgement about the repository,
+# so it is written here, once, in the open.
+#
+# Both halves are read by scripts/gates/edit-gate.sh. Longest prefix wins.
+#
+# `suites_from_files = true` means: the suites for a path here come from the
+# generated map, and a path with no entry there is a COVERAGE GAP — the gate
+# says so (exit 3) rather than quietly running nothing. That is the one setting
+# worth being careful with: it is what stops a new src/ file from arriving with
+# no coverage and no signal.
+#
+# Every other prefix must say what it means. `build = false` with no suites is
+# a deliberate "the edit gate judges nothing here", not an omission — a docs
+# typo should not pay for a compile.
+
+[prefixes."src/"]
+# Everything that reaches EBOOT.PBP lives here.
+build = true
+suites_from_files = true
+
+# The PSP GE layer. No host suite links graphics.c: every suite stubs the
+# graphics_* entry points, and the GE calls cannot run on the host. Its scissor
+# and quad contract is judged through ui_draw's stubbed suites and in the
+# emulator; the edit gate has nothing here to select.
+[prefixes."src/graphics.c"]
+build = true
+
+# #2877: the deck preview draws through graphics_* into the offscreen buffer and
+# samples it back, none of which the host can run. Its geometry — the part that can
+# be wrong silently — lives in src/deck_info_geometry.h and is pinned by
+# test_deck_info_geometry; this .c is the graphics shell around it.
+[prefixes."src/draw_deck_info.c"]
+build = true
+
+[prefixes."assets/"]
+# Baked into the EBOOT; pixel truth is the landing gate's job, not this one's.
+build = true
+
+[prefixes."docs/"]
+# Cannot move a frame or a suite. `make check-docs` owns it.
+build = false
+
+[prefixes."tests/"]
+# Test infrastructure. The suites it names are selected per-file above; a
+# harness edit is judged by running the suites, not by editing this map.
+build = false
+
+[prefixes."scripts/"]
+build = false
+
+[prefixes."tools/"]
+build = false
+
+[prefixes."semgrep-rules/"]
+build = false
+
+[prefixes.".github/"]
+build = false
+
+[prefixes."openspec/"]
+build = false
+
+[prefixes."specs/"]
+build = false
+
+[prefixes."daily/"]
+build = false
+
+[prefixes.".githooks/"]
+build = false
+
+[prefixes.".maestro/"]
+build = false
+
+# Root-level files: no prefix can reach them, so they are named individually.
+# A new root-level file is a GAP on purpose — something should decide, once,
+# whether it reaches the binary, rather than inheriting "nothing to judge" by
+# accident of where it was created.
+[files_build]
+"Makefile" = true
+# Which paths git tracks cannot move a frame or a suite (#2600). A .gitignore
+# edit used to be a root-level file the map did not name, so the gate reported
+# it as a coverage gap and the fix for a false gap produced another one.
+".gitignore" = false
+# The save pair #2600 removed from tracking. They were never sources and no suite
+# links them, so naming them here is what keeps their removal from reading as a
+# coverage gap in the change that removes them — the gap rule is right for a new
+# root-level file, wrong for the deletion of runtime data.
+"highscores.dat" = false
+"profile1.dat" = false
+"CHANGELOG.md" = false
+"requirements.txt" = false
+"AGENTS.md" = false
+"CLAUDE.md" = false
+"CONTRIBUTING.md" = false
+"GLOSSARY.md" = false
+"HOME.md" = false
+"README.md" = false
+"TAGS.md" = false
+"CODE_OF_CONDUCT.md" = false
+"SECURITY.md" = false
+"SUPPORT.md" = false
+# The licence artefacts (#2615). The terms statement and the provenance table are
+# read, not built: no frame and no suite depends on either. Named here for the same
+# reason `LICENSE` is named below -- a root-level file the map does not know is a
+# coverage gap in the change that adds it.
+"NOTICE" = false
+"PROVENANCE.md" = false
+# Withdrawn in #2615: the GPLv3 grant is gone and so is the file. The entry stays
+# because the deletion is a changed path, and an unnamed root-level path is a gap.
+"LICENSE" = false

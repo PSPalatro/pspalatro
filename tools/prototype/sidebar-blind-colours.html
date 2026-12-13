@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — blind container colour by blind</title>
+<style>
+  :root{--frame:#bfc7d5;--panel:#4f6367;--deep:#374244;--deep2:#2b3635;--red:#fe5f55;--gold:#eac058;--cream:#ffeeee;--dim:#a8b0b2}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 22px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:16px;max-width:960px}
+  .row{display:flex;gap:24px}
+  figure{margin:0}
+  figcaption{color:#9fb0b3;margin-bottom:6px;font-size:11px}
+  .plate{width:416px;height:360px;overflow:hidden;position:relative;background:var(--panel);
+         border-right:1px solid var(--frame);box-shadow:0 8px 26px #000a,0 0 0 4px #0a0d0e}
+  .stage{position:absolute;left:0;top:0;width:104px;height:90px;transform:scale(4);transform-origin:top left}
+  .band{position:absolute;left:8px;top:8px;width:92px;height:77px;background:var(--deep);
+        border-radius:5px;border:1px solid rgba(191,199,213,.12)}
+  .namebtn{position:absolute;left:1px;top:1px;width:88px;height:15px;background:var(--blind);
+           border:1px solid rgba(255,255,255,.28);border-radius:3px;box-shadow:0 1px 0 rgba(0,0,0,.4);
+           display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:7px;letter-spacing:.03em}
+  .body{position:absolute;left:1px;top:18px;width:88px;height:56px;background:var(--blindbody);
+        border:1px solid rgba(255,255,255,.18);border-radius:3px}
+  .icon{position:absolute;left:4px;top:16px;width:24px;height:24px;background:var(--blindicon);
+        border:1px solid rgba(255,255,255,.2);border-radius:3px}
+  .text{position:absolute;left:31px;top:4px;width:53px;height:48px;display:flex;flex-direction:column;
+        justify-content:center;gap:2px;background:var(--blindtext);border:1px solid rgba(255,255,255,.16);
+        border-radius:3px;padding:2px 3px}
+  .l{font-size:5px;line-height:1;color:rgba(255,255,255,.7);letter-spacing:.04em}
+  .v{font-weight:700;line-height:1}
+  .v.target{color:var(--red);font-size:13px}
+  .v.reward{color:var(--gold);font-size:8px}
+  .debuff{position:absolute;left:4px;top:3px;width:80px;display:flex;flex-direction:column;gap:1px}
+  .debuff span{font-size:5px;line-height:1;color:rgba(255,255,255,.75)}
+  .small{--blind:#005e99;--blindbody:#004a7a;--blindicon:#003a5e;--blindtext:#003a5e}
+  .big{--blind:#986100;--blindbody:#7a4e00;--blindicon:#5e3c00;--blindtext:#5e3c00}
+  .boss{--blind:#7e6752;--blindbody:#655241;--blindicon:#4e3f32;--blindtext:#4e3f32}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — blind container fill follows the blind</h1>
+<div class="sub">The reference's <code>get_blind_main_colour</code>: Small = blue × 0.6, Big = orange × 0.6, boss = its own <code>boss_colour</code>.
+Name button takes the colour; the body is the same hue darkened one step; the icon field one more.</div>
+
+<div class="row">
+  <figure><figcaption>Small Blind — #005E99</figcaption>
+    <div class="plate"><div class="stage"><div class="band small">
+      <div class="namebtn">SMALL BLIND</div>
+      <div class="body"><div class="icon"></div>
+        <div class="text"><span class="l">SCORE AT LEAST</span><span class="v target">300</span><span class="v reward">REWARD $3</span></div>
+      </div>
+    </div></div></div>
+  </figure>
+
+  <figure><figcaption>Big Blind — #986100</figcaption>
+    <div class="plate"><div class="stage"><div class="band big">
+      <div class="namebtn">BIG BLIND</div>
+      <div class="body"><div class="icon"></div>
+        <div class="text"><span class="l">SCORE AT LEAST</span><span class="v target">450</span><span class="v reward">REWARD $4</span></div>
+      </div>
+    </div></div></div>
+  </figure>
+
+  <figure><figcaption>The Pillar (boss) — #7E6752</figcaption>
+    <div class="plate"><div class="stage"><div class="band boss">
+      <div class="namebtn">THE PILLAR</div>
+      <div class="body">
+        <div class="debuff"><span>Cards played previously</span><span>this Ante are debuffed</span></div>
+        <div class="icon" style="top:28px;width:20px;height:20px"></div>
+        <div class="text" style="top:18px;height:34px"><span class="l">SCORE AT LEAST</span><span class="v target" style="font-size:11px">60,000</span><span class="v reward">REWARD $5</span></div>
+      </div>
+    </div></div></div>
+  </figure>
+</div>
+</body>
+</html>

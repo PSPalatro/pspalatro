@@ -1,0 +1,1 @@
+| 2503 | CHG-2503-semgrep-provenance.md | the fast lane is passable again: the two endgame wash constants carry the `REF:` annotation the provenance rule asks for, so `semgrep-check` no longer fails on `main` and commits stop needing `PSP_LATRO_SKIP_FAST=1` | build agent | 2026-10-20 |

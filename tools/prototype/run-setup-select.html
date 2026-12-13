@@ -1,0 +1,187 @@
+<!doctype html><meta charset="utf-8"><title>Run setup — deck carousel + stake carousel</title>
+<style>
+:root{--felt:#346343;--black:#374244;--lblack:#4f6367;--blue:#009dff;--red:#fe5f55;--money:#f3b958;
+      --white:#fff;--grey:#5f7377;--jokergrey:#bfc7d5;--orange:#fda200;--green:#4bc292;--charcoal:#413b2b}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0e;color:#e8e8e8;font:12px/1.5 ui-monospace,Menlo,monospace;padding:24px 28px}
+h1{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9a9a9a;margin:0 0 4px}
+.lead{color:#a8a8a8;max-width:1080px;margin:0 0 22px}.lead b{color:#dcdcdc}
+.variant{margin:0 0 16px}
+.variant h2{font-size:12px;letter-spacing:.08em;color:#dcdcdc;margin:0 0 2px}
+.variant p{color:#9a9a9a;margin:0 0 10px;max-width:1030px}
+.frame{width:1000px;height:556px}
+.shot{position:relative;width:480px;height:272px;background:var(--felt);
+      transform:scale(2);transform-origin:top left;font-size:6px;color:#fff;overflow:hidden}
+.shot > *{position:absolute}
+/* page stack (reference create_UIBox_generic_options) */
+.dim{left:0;top:0;width:480px;height:272px;background:rgba(95,115,119,.70)}
+.pageframe{left:12px;top:6px;width:456px;height:260px;border-radius:8px;background:var(--jokergrey);
+           box-shadow:inset 0 1px 0 #ffffffcc, inset 0 -1px 0 #00000044}
+.pagepanel{left:15px;top:9px;width:450px;height:254px;border-radius:6px;background:var(--lblack)}
+.backpill{left:186px;top:238px;width:108px;height:20px;border-radius:4px;background:var(--orange);
+          color:#281e08;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:700;
+          letter-spacing:.06em;box-shadow:0 2px 0 #00000055}
+.backpill .b{width:11px;height:11px;border-radius:50%;background:#c22b2b;color:#fff;font-size:6px;
+             display:flex;align-items:center;justify-content:center;margin-right:5px}
+/* tabs */
+.tabs{left:23px;top:16px;width:270px;height:18px;display:flex;gap:4px}
+.tab{flex:1;border-radius:3px;background:#00000055;color:#bbb;display:flex;align-items:center;justify-content:center;
+     font-size:6px;letter-spacing:.06em}
+.tab.on{background:var(--blue);color:#fff;font-weight:700}
+.ring{outline:2px solid #fff;outline-offset:1px;box-shadow:0 0 0 3px rgba(255,255,255,.28)}
+/* deck carousel */
+.arrow{width:20px;height:96px;border-radius:4px;background:#00000040;display:flex;align-items:center;
+       justify-content:center;font-size:13px}
+.deckcard{left:118px;top:42px;width:244px;height:96px;background:var(--black);border-radius:5px;padding:5px;
+          display:flex;gap:6px;border:1px solid #ffffff18}
+.deckart{width:52px;height:72px;background:#1a2123;border:1px solid #ffffff22;border-radius:3px;
+         display:flex;align-items:center;justify-content:center;color:#8fa3a8;font-size:5px;text-align:center}
+.info{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.name{height:14px;border-radius:3px;background:var(--lblack);display:flex;align-items:center;justify-content:center;
+      font-size:7px;font-weight:700}
+.desc{flex:1;background:#f2f2f2;color:#333;border-radius:3px;padding:3px 4px;font-size:5.5px;line-height:8px}
+.stakecol{width:16px;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center}
+.chip{width:14px;height:14px;border-radius:50%;border:1px solid #00000066}
+.chip.w{background:#fff}.chip.r{background:#e05050}.chip.g{background:#4bc292}.chip.k{background:#333}
+.chip.b{background:#3b6fd6}.chip.p{background:#9a6bbd}.chip.o{background:#e08a2c}.chip.y{background:#eac058}
+.chip.locked{background:#00000033;border-color:#ffffff22}
+.chip.sm{width:10px;height:10px}
+/* stake carousel */
+.stakearrow{width:20px;height:30px;border-radius:4px;background:#00000040;display:flex;align-items:center;
+            justify-content:center;font-size:12px}
+.stakerow{left:118px;top:152px;width:244px;height:30px;background:#00000033;border:1px solid #ffffff14;
+          border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 8px}
+.stakename{font-size:7px;font-weight:700}
+.stakedesc{font-size:5px;color:#9fb0b2}
+.position{font-size:5px;color:#8fa3a8;margin-left:auto}
+/* bottom */
+.seeded{left:118px;top:192px;display:flex;align-items:center;gap:4px;font-size:5px;color:#cfd6d6}
+.box{width:8px;height:8px;border-radius:2px;border:1px solid #ffffff55;background:#00000055}
+.play{left:300px;top:186px;width:96px;height:22px;border-radius:4px;background:#10579e;display:flex;
+      align-items:center;justify-content:center;font-size:8px;font-weight:700;letter-spacing:.08em}
+.pip{width:10px;height:10px;border-radius:50%;background:#4bc292;margin-right:5px;display:flex;
+     align-items:center;justify-content:center;font-size:6px;color:#113}
+.label{position:absolute;font-size:5px;color:#8fa3a8;letter-spacing:.1em}
+.note{max-width:1040px;color:#9a9a9a;font-size:11.5px;margin:2px 0 34px}
+.note b{color:#dcdcdc}
+table.anat{border-collapse:collapse;font-size:11px;color:#cfd6d6;max-width:1000px}
+table.anat td{border-top:1px solid #ffffff14;padding:4px 10px 4px 0;vertical-align:top}
+table.anat td:first-child{color:#fff;white-space:nowrap}
+.swatch{width:22px;height:14px;border-radius:2px;border:1px solid #ffffff33;display:inline-block;vertical-align:-3px;margin-right:4px}
+</style>
+<h1>Run setup — deck carousel + stake carousel, inside the reference page</h1>
+<p class="lead">As asked: <b>two carousels</b>, deck above, stake below, inside the reference's page
+chrome. The deck carousel is the reference's card — art, name, description, and the stake
+<b>progress</b> column inside it. The stake carousel is its own row: a chip, the stake's name and
+description, arrows either side, and a "3 of 8" position so the row says where you are. No list, no
+grid, nothing down the left side.</p>
+
+<div class="variant">
+  <h2>The page — reference stack</h2>
+  <table class="anat">
+    <tr><td><span class="swatch" style="background:rgba(95,115,119,.7)"></span>wash</td>
+        <td><code>{G.C.GREY, 0.7}</code> — #5F7377 at 70%, a light wash (port uses black at 53%).</td></tr>
+    <tr><td><span class="swatch" style="background:#bfc7d5"></span>frame</td>
+        <td><code>G.C.JOKER_GREY</code> #BFC7D5, <code>r 0.3</code>, emboss (port uses a 1 px white ring).</td></tr>
+    <tr><td><span class="swatch" style="background:#4f6367"></span>panel</td>
+        <td><code>G.C.L_BLACK</code> #4F6367, <code>r 0.2</code> (port uses charcoal #413B2B).</td></tr>
+    <tr><td><span class="swatch" style="background:#fda200"></span>back</td>
+        <td><code>G.C.ORANGE</code> pill, <code>minw 2.5</code>, with the <code>B</code> pip and the label.</td></tr>
+  </table>
+</div>
+
+<div class="variant">
+  <h2>D — two carousels (the design)</h2>
+  <p>Deck carousel on top: arrows, then the card (art · name · description · stake progress). Stake
+     carousel below: arrows, the chip, the stake's name and one-line description, and its position in
+     the eight. Seeded toggle and PLAY on the last row; BACK in the orange pill. Every control takes
+     the white focus ring, so the arrows, the card and the stake row each show when they hold it.</p>
+  <div class="frame"><div class="shot">
+    <div class="dim"></div><div class="pageframe"></div><div class="pagepanel"></div>
+    <div class="tabs"><div class="tab on">NEW RUN</div><div class="tab">CONTINUE</div><div class="tab">CHALLENGES</div></div>
+
+    <div class="label" style="left:23px;top:38px">DECK</div>
+    <div class="arrow" style="left:92px;top:44px">‹</div>
+    <div class="deckcard">
+      <div class="deckart">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck</div>
+        <div class="desc">+1 discard<br><span style="color:#888">Start with 4 discards instead of 3.</span></div>
+      </div>
+      <div class="stakecol">
+        <div class="chip sm w"></div><div class="chip sm r locked"></div><div class="chip sm g locked"></div>
+        <div class="chip sm k locked"></div><div class="chip sm b locked"></div><div class="chip sm p locked"></div>
+        <div class="chip sm o locked"></div><div class="chip sm y locked"></div>
+      </div>
+    </div>
+    <div class="arrow" style="left:368px;top:44px">›</div>
+
+    <div class="label" style="left:23px;top:148px">STAKE</div>
+    <div class="stakearrow" style="left:92px;top:152px">‹</div>
+    <div class="stakerow">
+      <div class="chip w"></div>
+      <div><div class="stakename">White Stake</div><div class="stakedesc">No stake modifiers</div></div>
+      <div class="position">1 / 8</div>
+    </div>
+    <div class="stakearrow" style="left:368px;top:152px">›</div>
+
+    <div class="seeded"><span class="box"></span> SEEDED RUN</div>
+    <div class="play"><span class="pip">✕</span>PLAY</div>
+    <div class="backpill"><span class="b">B</span>BACK</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>D2 — the stake carousel with neighbours visible</h2>
+  <p>Same design, but the stake row shows the previous and next chips dimmed either side of the
+     current one, so the row reads as a carousel rather than a value that merely changes. One press
+     still moves one stake.</p>
+  <div class="frame"><div class="shot">
+    <div class="dim"></div><div class="pageframe"></div><div class="pagepanel"></div>
+    <div class="tabs"><div class="tab on">NEW RUN</div><div class="tab">CONTINUE</div><div class="tab">CHALLENGES</div></div>
+
+    <div class="label" style="left:23px;top:38px">DECK</div>
+    <div class="arrow" style="left:92px;top:44px">‹</div>
+    <div class="deckcard">
+      <div class="deckart">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck</div>
+        <div class="desc">+1 discard<br><span style="color:#888">Start with 4 discards instead of 3.</span></div>
+      </div>
+      <div class="stakecol">
+        <div class="chip sm w"></div><div class="chip sm r locked"></div><div class="chip sm g locked"></div>
+        <div class="chip sm k locked"></div><div class="chip sm b locked"></div><div class="chip sm p locked"></div>
+        <div class="chip sm o locked"></div><div class="chip sm y locked"></div>
+      </div>
+    </div>
+    <div class="arrow" style="left:368px;top:44px">›</div>
+
+    <div class="label" style="left:23px;top:148px">STAKE</div>
+    <div class="stakearrow" style="left:92px;top:152px">‹</div>
+    <div class="stakerow focus" style="gap:4px">
+      <div class="chip sm" style="background:#e05050;opacity:.35"></div>
+      <div class="chip"></div>
+      <div class="chip sm" style="background:#4bc292;opacity:.35"></div>
+      <div style="margin-left:2px"><div class="stakename">White Stake</div><div class="stakedesc">No stake modifiers</div></div>
+      <div class="position">1 / 8</div>
+    </div>
+    <div class="stakearrow" style="left:368px;top:152px">›</div>
+
+    <div class="seeded"><span class="box"></span> SEEDED RUN</div>
+    <div class="play"><span class="pip">✕</span>PLAY</div>
+    <div class="backpill"><span class="b">B</span>BACK</div>
+  </div></div>
+</div>
+
+<p class="note"><b>Geometry</b> (480×272): page frame 12,6 456×260 · panel 15,9 450×254 · tabs 23,16
+270×18 · deck label at 23,38 · deck arrows 92/368,44 20×96 · deck card 118,42 244×96 (art 52×72, the
+stake progress column 16 wide at its right) · stake arrows 92/368,152 20×30 · stake row 118,152 244×30 ·
+seeded 118,192 · PLAY 300,186 96×22 · BACK 186,238 108×20.</p>
+<p class="note"><b>Navigation</b>: tabs (left/right) → deck arrows and card (left/right steps the deck,
+the card is one stop) → stake arrows and row (left/right steps the stake) → seeded → PLAY → BACK.
+The deck card carries the deck's effect so a choice is informed before PLAY; the stake row carries
+its effect the same way. CONTINUE swaps the card's description for the saved run's numbers; CHALLENGES
+replaces both carousels with the challenge rows.</p>
+<p class="note"><b>Ask:</b> D or D2 for the stake row? And is the page stack to be adopted as drawn
+(joker-grey frame, L_BLACK panel, light wash, orange BACK)? With that I will build the page, the two
+carousels and the focus ring, and extend the run-setup tests to cover deck/stake stepping and the tabs.</p>

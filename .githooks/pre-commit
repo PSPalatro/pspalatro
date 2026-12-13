@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# PSP-latro pre-commit hook
+# 1. Branch guard — block protected branches unless in sandbox or override set
+# 2. Fast lane — scripts/pre-commit-checks.sh (seconds): change record,
+#    context refs, semgrep hard rules, staged clang-format, asset constraints
+#
+# The clean build + full test suite are deliberately NOT here: they need a
+# build, so they cannot be commit-time cheap, and running them on every commit
+# is what drove people to `git commit --no-verify` (#1298). They live in
+# `make landing-gate` (on handoff) and `make release-gate` (per PBP) — never in
+# `make edit-gate`, which is the seconds-scale loop that replaces them (#2573).
+
+set -euo pipefail
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+current_branch=$(git branch --show-current)
+worktree_path="$REPO_ROOT"
+protected_branches="^(develop|main|master|prod|production)$"
+sandbox_pattern="/.agent_sandboxes/"
+allowed_branches="^(feature|hotfix|agent|release)/"
+
+# ──────────────────────────────────────────────
+# 1. Branch guard
+# ──────────────────────────────────────────────
+is_protected=false
+if echo "$current_branch" | grep -qE "$protected_branches"; then
+    is_protected=true
+fi
+
+is_sandbox=false
+if [[ "$worktree_path" == *"$sandbox_pattern"* ]]; then
+    is_sandbox=true
+fi
+
+is_allowed_branch=false
+if echo "$current_branch" | grep -qE "$allowed_branches"; then
+    is_allowed_branch=true
+fi
+
+if [ "$is_protected" = true ] && [ "$is_sandbox" = false ] && [ "$is_allowed_branch" = false ]; then
+    if [ "${PSP_LATRO_FORCE_COMMIT:-}" = "1" ]; then
+        echo "⚠️  WARNING: PSP_LATRO_FORCE_COMMIT=1 set — bypassing branch guard on '$current_branch'"
+        echo "⚠️  This commit is not going through sandbox workflow. Use only for emergencies."
+    else
+        echo ""
+        echo "❌ COMMIT BLOCKED: branch '$current_branch' is protected."
+        echo ""
+        echo "Direct commits to '$current_branch' are not allowed."
+        echo ""
+        echo "Fix one of:"
+        echo "  1. Move work to a sandbox:  /sandbox-fix task: <id>"
+        echo "  2. Use a feature branch:    git checkout -b feature/<name>"
+        echo "  3. Emergency override:     PSP_LATRO_FORCE_COMMIT=1 git commit ..."
+        echo ""
+        echo "Worktree: $worktree_path"
+        exit 1
+    fi
+fi
+
+# ──────────────────────────────────────────────
+# 2. Fast lane
+# ──────────────────────────────────────────────
+if [ "${PSP_LATRO_FORCE_COMMIT:-}" = "1" ]; then
+    echo "⚠️  WARNING: PSP_LATRO_FORCE_COMMIT=1 set — skipping fast pre-commit checks"
+    exit 0
+fi
+
+bash scripts/pre-commit-checks.sh

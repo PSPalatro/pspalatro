@@ -1,0 +1,57 @@
+PSPalatro
+=========
+
+What this tree contains
+
+  The C source of a PlayStation Portable port of Balatro, its host and emulator
+  test suites, its documentation, its build and asset tools, and the assets it
+  generates for itself: hand-authored SVG sources, procedural UI panels, sprite
+  recipes and their PSP output.
+
+  Copyright (c) 2026 Shawes, the PSPalatro authors. All rights reserved. No
+  permission is granted to copy, modify, redistribute, sublicense or sell any part
+  of it. See README.md, section "License", for the terms and for the two things
+  they deliberately do not claim.
+
+The port's lineage, and what of it this tree is
+
+  The project began in September 2025 as a limited PSP implementation of Balatro,
+  founded by InternalRegister ("first commit", 2025-09-27), with the autumn 2025
+  work by Wheeler (@GreenNinja2525). The C tree published here is a rewrite
+  authored by Shawes from late 2025; it is not their code, and their work is
+  credited rather than relicensed. PROVENANCE.md, section "The port itself",
+  records the same lineage with the commits that show it.
+
+What this tree does not contain, and does not license
+
+  - Balatro's source code, in Lua or any other form;
+  - Balatro's artwork, audio, fonts or other game files;
+  - any screenshot or capture of the game's rendered output;
+  - the Balatro name or logos, which belong to LocalThunk and Playstack.
+
+  Earlier revisions carried a GNU GPLv3 LICENSE granting rights over the whole
+  tree. That grant is withdrawn and the file is deleted. It asserted an
+  authorship the provenance record cannot support, and it is not replaced by
+  another open-source licence.
+
+The copy you must supply yourself
+
+  Building the game needs 20 art files that are Balatro's. They are not here.
+  Supply your own legitimately obtained copy of the game, placed at
+  "Balatro V0.11/game.love" (gitignored), and run:
+
+      make assets-from-game
+
+  That step derives those files from your copy, on your machine, into a
+  gitignored directory. Nothing derived that way is committed, and nothing
+  auto-derives.
+
+Where the evidence is
+
+  PROVENANCE.md: one row per path group, marked derived / ours / generated,
+  with the commit or generator that shows it. One item is unresolved -- the
+  pixel-font atlases under assets/runtime/fonts/ -- and it is recorded as
+  unresolved rather than assigned an owner.
+
+  CONTRIBUTING.md, section "Copyrighted assets": the standing policy, and the
+  record of the 2025-10-05 takedown that produced it.

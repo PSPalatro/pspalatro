@@ -1,0 +1,138 @@
+<!doctype html><meta charset="utf-8"><title>Main menu — button-row variants</title><style>
+:root{--felt:#346343;--play:#10579e;--opt:#d97d00;--quit:#cf4242;--coll:#2d6e54;--neutral:#2a2e33;
+      --white:#fff;--grey:#888}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0e;color:#e8e8e8;font:12px/1.5 ui-monospace,Menlo,monospace;padding:24px 28px}
+h1{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9a9a9a;margin:0 0 4px}
+.lead{color:#a8a8a8;max-width:1000px;margin:0 0 24px}.lead b{color:#dcdcdc}
+.variant{margin:0 0 8px}
+.variant h2{font-size:12px;letter-spacing:.08em;color:#dcdcdc;margin:0 0 2px}
+.variant p{color:#9a9a9a;margin:0 0 10px;max-width:920px}
+.frame{width:1000px;height:556px}
+.shot{position:relative;width:480px;height:272px;background:var(--felt);
+      transform:scale(2);transform-origin:top left;font-size:6px;color:#fff}
+.shot > *{position:absolute}
+.logo{left:130px;top:20px;width:220px;height:143px;border:1px dashed #ffffff66;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.logo b{font-size:15px;letter-spacing:.28em;color:#ffffffcc}
+.logo small{font-size:5px;color:#ffffff88;letter-spacing:.1em}
+.ver{font-size:6px;color:#888}
+.stamp{font-size:5px;color:#888}
+.corner{text-align:right;line-height:8px;right:20px;top:4px}
+.row{left:18px;top:212px;width:444px;height:44px}
+.btn{position:absolute;top:4px;width:106px;height:36px;line-height:36px;text-align:center;font-size:7px;
+     letter-spacing:.05em;border-radius:4px;color:#fff;box-shadow:0 2px 0 #00000066}
+.btn.play{background:var(--play)}
+.btn.opt{background:var(--opt)}
+.btn.quit{background:var(--quit)}
+.btn.coll{background:var(--coll)}
+.btn.neutral{background:var(--neutral)}
+.btn.neutral.exit{color:#e08a8a}
+.btn.small{border-radius:3px}
+.tray{left:130px;top:212px;width:220px;height:44px;background:#4f6367;border-radius:4px;
+      box-shadow:0 2px 0 #00000066}
+.side{top:212px;width:118px;height:44px;background:#4f6367;border-radius:4px;
+      box-shadow:0 2px 0 #00000066}
+.pbtn{position:absolute;background:#1a2123;border-radius:3px;display:flex;align-items:center;
+      justify-content:center;color:#fff;font-size:4px}
+.slabel{position:absolute;font-size:4px;color:#9a9a9a;letter-spacing:.12em}
+.sval{position:absolute;font-size:8px;color:#fff}
+.icon{position:absolute;width:16px;height:16px;background:#1a2123;border:1px solid #ffffff33;border-radius:3px;
+      display:flex;align-items:center;justify-content:center;font-size:7px;color:#ddd}
+.btn.focus{outline:1px solid #fff;box-shadow:0 0 0 3px rgba(255,255,255,.55)}
+.profile{left:4px;top:248px;width:90px;height:20px;background:#00000033;border:1px solid #ffffff22;
+         line-height:20px;padding-left:4px;font-size:5px;color:#ddd}
+.lang{right:0;top:246px;width:76px;height:22px;line-height:22px;text-align:right;font-size:6px;color:#ddd}
+.note{max-width:960px;color:#9a9a9a;font-size:11.5px;margin:4px 0 40px}
+.note b{color:#dcdcdc}
+</style>
+<h1>Main menu — button-row variants (D agreed)</h1>
+<p class="lead">Each drawing is the full <b>480×272</b> menu at 2×. <b>D</b> is the agreed layout;
+A/B/C are kept as the design history. The logo rect is the code's actual <b>220×143</b> at
+(130,20) — <b>not</b> the spec's stale 160×104.</p>
+
+<div class="variant">
+  <h2>A — as shipped</h2>
+  <p>PLAY, OPTIONS, EXIT, COLLECTION. 106×36 buttons, 6 px gaps, in a 444×44 row at (18,212).
+     Version at (425,4) and build stamp at (350,13) are two unrelated corners.</p>
+  <div class="frame"><div class="shot">
+    <div class="logo"><b>BALATRO</b><small>logo 220×143 · spec says 160×104</small></div>
+    <div class="ver" style="left:425px;top:4px">v4137</div>
+    <div class="stamp" style="left:350px;top:13px">00:00:00</div>
+    <div class="row">
+      <div class="btn play" style="left:0px">PLAY</div>
+      <div class="btn opt" style="left:112px">OPTIONS</div>
+      <div class="btn quit" style="left:224px">EXIT</div>
+      <div class="btn coll" style="left:336px">COLLECTION</div>
+    </div>
+    <div class="profile">Profile: P1</div>
+    <div class="lang">English</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>B — EXIT last</h2>
+  <p>Same buttons, colours and size; only the order changes so the destructive action is rightmost.
+     Version and stamp become one right-aligned column (8 px apart). Nav follows the visual order.</p>
+  <div class="frame"><div class="shot">
+    <div class="logo"><b>BALATRO</b><small>logo 220×143 · unchanged</small></div>
+    <div class="corner"><div class="ver">v4137</div><div class="stamp">00:00:00</div></div>
+    <div class="row">
+      <div class="btn play" style="left:0px">PLAY</div>
+      <div class="btn opt" style="left:112px">OPTIONS</div>
+      <div class="btn coll" style="left:224px">COLLECTION</div>
+      <div class="btn quit" style="left:336px">EXIT</div>
+    </div>
+    <div class="profile">Profile: P1</div>
+    <div class="lang">English</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>C — uniform pill</h2>
+  <p>B's order plus one neutral surface (#2A2E33). PLAY keeps the blue accent; EXIT is neutral with
+     muted red text. COLLECTION shows the single focus treatment: 1 px white border + 3 px halo.</p>
+  <div class="frame"><div class="shot">
+    <div class="logo"><b>BALATRO</b><small>logo 220×143 · unchanged</small></div>
+    <div class="corner"><div class="ver">v4137</div><div class="stamp">00:00:00</div></div>
+    <div class="row">
+      <div class="btn play" style="left:0px">PLAY</div>
+      <div class="btn neutral" style="left:112px">OPTIONS</div>
+      <div class="btn neutral focus" style="left:224px">COLLECTION</div>
+      <div class="btn neutral exit" style="left:336px">EXIT</div>
+    </div>
+    <div class="profile">Profile: P1</div>
+    <div class="lang">English</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>D — chosen: title-width tray, square profile, compact language</h2>
+  <p>Row exactly <b>220 px</b> under the logo (x 130..350), grey <b>#4F6367</b>, 4 px corners, drop
+     shadow. PLAY/COLLECTION <b>62×36</b> at 0.65f; OPTIONS/EXIT <b>38×24</b> at 0.5f. Profile is a
+     <b>40×40</b> square at (72,214) with a <b>28×28</b> button; language is an <b>80×28</b> card at
+     (368,222) with the globe and the selected language. No social icons.</p>
+  <div class="frame"><div class="shot">
+    <div class="logo"><b>BALATRO</b><small>logo 220×143 · the tray matches this width</small></div>
+    <div class="ver" style="left:425px;top:4px">v4137</div>
+    <div class="stamp" style="left:350px;top:13px">00:00:00</div>
+    <div class="side" style="left:72px;top:214px;width:40px;height:40px"></div>
+    <div class="pbtn" style="left:78px;top:220px;width:28px;height:28px">P1</div>
+    <div class="tray"></div>
+    <div class="btn play" style="left:134px;top:216px;width:62px">PLAY</div>
+    <div class="btn opt small" style="left:200px;top:222px;width:38px;height:24px;line-height:24px;font-size:5px">OPTIONS</div>
+    <div class="btn quit small" style="left:242px;top:222px;width:38px;height:24px;line-height:24px;font-size:5px">EXIT</div>
+    <div class="btn coll" style="left:284px;top:216px;width:62px">COLLECTION</div>
+    <div class="side" style="left:368px;top:222px;width:80px;height:28px"></div>
+    <div class="icon" style="left:374px;top:228px;width:16px;height:16px">&#9678;</div>
+    <div class="sval" style="left:394px;top:230px;font-size:5px">English</div>
+  </div></div>
+  <p class="note">Chosen after in-game prototyping. Atari Small at 1.0× for the profile and 1.5× for
+     the language; the action labels keep the button font. Corners come from #2730; goldens follow
+     #2585.</p>
+</div>
+
+<p class="note"><b>Why these variants.</b> A is the measurable baseline. B fixes the only order problem
+(EXIT between OPTIONS and COLLECTION) and the corner, at zero pixel risk beyond the row. C also
+answers “four colours and two focus languages on one screen” — it is the only one that changes the
+look rather than the arrangement, so it needs a spec line and a golden re-record after #2585.</p>

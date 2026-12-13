@@ -1,0 +1,1 @@
+| 2613 | CHG-2613-export-public-tree.md | the export tool that produces the tree that would be published: git archive of a ref, #2609's rule table read out of the guard, goldens held at the door behind --drop-goldens (#2617), a manifest, and a refusal to pass anything it cannot classify | build agent | 2026-11-29 |

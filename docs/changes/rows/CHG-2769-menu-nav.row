@@ -1,0 +1,1 @@
+| 2769 | CHG-2769-menu-nav.md | The main menu's nav ring now includes Profile and Language, which were focusable but had no inbound link and so could never be opened | build agent | 2026-12-09 |

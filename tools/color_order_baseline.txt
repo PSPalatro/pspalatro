@@ -1,0 +1,22 @@
+# Known ABGR/RGB transpositions, accepted for now.
+#
+# Each line is a COLOR_* name that tools/check_color_order.py finds contradicting
+# its own prose. The check fails on anything NOT in this file, so a new
+# transposition is caught while these are dealt with one at a time — each is a
+# design call (does the name move, or the value?) and the caller is a different
+# screen, so they are not one change.
+#
+# Recorded by #1643, which fixed COLOR_STEPPER_BG. The audit that first listed the
+# family is docs/audit/COMPONENTS-643.md ("ABGR/RGB colour-constant family"), with
+# the widget-level inventory in docs/audit/WIDGETS-1635.md (C3).
+#
+# Remove a line when its constant is fixed; do not add one without a reason.
+
+COLOR_HAND_SEL_OUTLINE   # renders rgb(255,136,68) orange; comment says blue. Reference hand-selection is orange-red — the value looks right and the comment is stale.
+COLOR_FELT_BOSS          # renders rgb(32,46,58) blue; name says brown. Boss felt is a dark blue-grey in the reference; likely the name/comment.
+COLOR_DOT_UNCOMMON       # renders rgb(255,136,68) orange; comment says blue. Rarity dots are orange/green/blue by tier — verify against the reference before moving.
+COLOR_JOKER_RARITY_RARE  # renders rgb(204,136,68) orange; comment says blue. Reference rare is blue; needs the same check as COLOR_DOT_UNCOMMON.
+COLOR_CARD_OVERLAY_TINT  # renders rgb(255,0,0) red at 31% alpha; comment says blue.
+COLOR_SCORE_SLOT_BG      # renders rgb(92,58,26) brown; comment says blue.
+COLOR_SCORE_SLOT_OUT1    # renders rgb(140,90,42) brown; comment says blue.
+COLOR_SCORE_SLOT_OUT2    # renders rgb(172,122,58) brown; comment says blue.

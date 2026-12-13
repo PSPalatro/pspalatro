@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — blind panel, D1 containers</title>
+<style>
+  :root{--felt-1:#3f6350;--felt-2:#2b463a;--felt-3:#1b2c25;
+        --cream:#ffeeee;--dim:#a8b0b2;--red:#fe5f55;--gold:#eac058}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#14181a;color:#cfd6d8;font:12px/1.4 ui-monospace,Menlo,monospace;padding:18px 20px 40px}
+  h1{font-size:14px;font-weight:600;color:#c3d0d2;margin-bottom:4px}
+  h2{font-size:12px;font-weight:600;color:#c3d0d2;margin:26px 0 6px}
+  .sub{font-size:11px;color:#7f9092;margin-bottom:14px;max-width:980px}
+  .frame{width:960px;height:544px;position:relative;overflow:hidden;border-radius:6px;
+         box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+         background:radial-gradient(120% 90% at 50% 40%, var(--felt-1) 0%, var(--felt-2) 60%, var(--felt-3) 100%)}
+  .stage{position:absolute;left:0;top:0;width:480px;height:272px;transform:scale(2);transform-origin:top left}
+  /* one blind card, card-local coordinates (card is 97.33 x 190 at y 82) */
+  .card{position:absolute;border-radius:8px}
+  .block{position:absolute;left:4px;top:4px;border-radius:6px}
+  .banner{position:absolute;border-radius:3px;display:flex;align-items:center;justify-content:center;
+          font-size:7px;font-weight:700;color:#fff;letter-spacing:.02em}
+  .score{position:absolute;border-radius:4px;display:flex;align-items:center;justify-content:center}
+  .score .inner{width:100%;height:100%;border-radius:3px;display:flex;flex-direction:column;
+                align-items:center;justify-content:center;gap:1px;text-align:center}
+  .strip{position:absolute;border-radius:6px;display:flex;align-items:center;justify-content:center;
+         font-size:7px;color:rgba(255,255,255,.78)}
+  .statebtn{position:absolute;border-radius:3px;display:flex;align-items:center;justify-content:center;
+            font-size:7px;font-weight:700;letter-spacing:.04em}
+  .tagicon{position:absolute;border-radius:3px;display:flex;align-items:center;justify-content:center;
+           font-size:8px;font-weight:700;color:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+  .bosslines{position:absolute;display:flex;flex-direction:column;gap:2px;font-size:6px;line-height:1;
+             color:#fff;align-items:center;text-align:center}
+  .skip{position:absolute;border-radius:4px;display:flex;align-items:center;justify-content:center;
+        font-size:7px;font-weight:700;letter-spacing:.04em}
+  .blindicon{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;
+             font-size:17px;font-weight:700;color:#fff}
+  .reward{position:absolute;font-size:6px;text-align:center}
+  .scorerow{display:flex;align-items:center;justify-content:center;gap:3px}
+  .chipglyph{width:12px;height:12px;border-radius:50%;display:inline-block;
+             box-shadow:inset 0 0 0 2px rgba(0,0,0,.28)}
+  .lbl{font-size:5px;line-height:1;color:rgba(255,255,255,.6);letter-spacing:.04em}
+  .val{font-weight:700;line-height:1;color:var(--cream)}
+  .target{color:var(--red)}
+  /* zoomed card for the callout view */
+  .zoom{width:780px;height:760px;position:relative;overflow:hidden;border-radius:6px;
+        box-shadow:0 10px 34px #000a,0 0 0 5px #0a0d0e,0 0 0 6px #232b2b;
+        background:radial-gradient(120% 90% at 50% 40%, var(--felt-1) 0%, var(--felt-2) 60%, var(--felt-3) 100%)}
+  .zoom .stage{transform:scale(3.5);left:8px;top:8px}
+  .callout{position:absolute;font-size:10px;color:#c3d0d2;white-space:nowrap}
+  .callout b{color:#e9f1f2}
+  .callout i{color:#7f9092;font-style:normal}
+  .callout::before{content:"";position:absolute;height:1px;background:#5c6b6d;left:-46px;top:7px;width:44px}
+  table{border-collapse:collapse;font-size:10px;margin-top:8px}
+  th,td{padding:3px 10px 3px 0;text-align:left;vertical-align:top}
+  th{color:#7f9092;font-weight:400;border-bottom:1px solid #26302f}
+  td.sw{font-weight:700}
+  .note{font-size:10.5px;color:#9fb0b2;max-width:960px;margin-top:8px}
+  .note b{color:#c3d0d2}
+  code{color:#cfd6d8}
+</style>
+</head>
+<body>
+
+<h1>PROTOTYPE — blind panel, D1 containers</h1>
+<div class="sub">The blind-select content area at 2×, three cards in the row the panel owns. Same method as the
+sidebar: <b>one container per layer, a single radius per depth, no rims except the panel's own edge</b>, and the
+blind's colour carried by the containers rather than by a border drawn on top of them. Colours are computed with the
+game's own arithmetic (<code>blind_mix</code> / <code>blind_lighten</code> / <code>blind_darken</code> in
+<code>screen/blinds.c</code>), so the swatches below are what the build produces today.</div>
+
+<div class="frame"><div class="stage" id="row"></div></div>
+
+<h2>Decided palette — sidebar greys, the blind colour is the border</h2>
+<div class="sub">Every surface is the sidebar's own D1 grey — band <b>#272F32</b> for the panel, rail <b>#313A3D</b>
+for the block and the banner, tile <b>#1F2527</b> for the strip and the score's inner, field <b>#4A565A</b> for the
+banner's rim. The blind's colour appears in <b>one place only: the panel's 2 px border</b>, which is what tells the
+three apart. State dims by lightness, so an upcoming blind is the same object, quieter.</div>
+<div class="frame"><div class="stage" id="row2"></div></div>
+
+<h2>One card, with the container each fill owns</h2>
+<div class="sub">Depth reads by step, not by outline: panel → block → score → strip. The banner is the only piece
+that keeps a rim, because it is the blind's name and must stay legible on the block it sits on.</div>
+
+<div class="zoom">
+  <div class="stage" id="zoom"></div>
+  <div class="callout" style="left:420px;top:14px"><b>state button</b> <i>G.C.ORANGE #FDA200 · SELECT / UPCOMING</i></div>
+  <div class="callout" style="left:420px;top:40px"><b>panel</b> <i>sidebar band #272F32 · border = the blind colour, 2 px</i></div>
+  <div class="callout" style="left:420px;top:74px"><b>block</b> <i>sidebar rail #313A3D</i></div>
+  <div class="callout" style="left:420px;top:104px"><b>banner</b> <i>rail #313A3D + 1 px field #4A565A</i></div>
+  <div class="callout" style="left:420px;top:370px"><b>score</b> <i>rail #313A3D outer · tile #1F2527 inner</i></div>
+  <div class="callout" style="left:420px;top:532px"><b>strip</b> <i>tile #1F2527</i></div>
+  <div class="callout" style="left:420px;top:566px"><b>tag + Skip Blind</b> <i>tag 14x14 at 9,160 · skip #FE5F55 at 26,159</i></div>
+  <div class="callout" style="left:420px;top:650px"><b>panel border</b> <i>the blind colour — its only appearance</i></div>
+</div>
+
+<h2>The palette each blind produces</h2>
+<table id="table"><thead><tr>
+  <th>blind</th><th>base</th><th>panel</th><th>edge</th><th>block</th><th>strip</th><th>banner</th>
+</tr></thead><tbody></tbody></table>
+
+<div class="note">
+<b>What this settles.</b> Every fill is derived from one base colour, so a boss blind is a palette swap rather
+than a second set of literals — the same rule the sidebar's rail uses, and the reason the boss no longer needs a
+hand-picked navy. The three states (current / upcoming / settled) are the same palette at <b>1.0 / 0.75 / 0.58</b>,
+not three palettes, so "this is the one" reads as brightness rather than as a different card.
+<br><br>
+<b>Two things I would change from today's code</b>, and want your call on: the block and the strip share a radius
+with the panel (8 px at the outer edge, 6 inside) so the corners nest instead of beating against each other; and the
+score box keeps its 1 px edge, which is the only rim left inside a card. Everything else is a step in value.
+</div>
+
+<script>
+/* ── the game's arithmetic, in JS, so the swatches are the code's ───────────── */
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const rgb = h => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+const pack = (r, g, b) => (r << 16) | (g << 8) | b;
+const mix = (c1, c2, p1) => {
+  const a = rgb(c1), b = rgb(c2);
+  return pack(Math.trunc(a[0] * p1 + b[0] * (1 - p1)),
+              Math.trunc(a[1] * p1 + b[1] * (1 - p1)),
+              Math.trunc(a[2] * p1 + b[2] * (1 - p1)));
+};
+const lighten = (c, t) => mix(c, 0xFFFFFF, 1 - t);
+const darken  = (c, p) => pack(...rgb(c).map(v => Math.trunc(v * (1 - p))));
+const shade   = (c, s) => pack(...rgb(c).map(v => Math.trunc(v * s)));
+
+const BLINDS = [
+  { name: 'Small Blind', base: 0x005E99, state: 1.00, chips: '300', mult: '1', reward: '$3', st: 'SELECT', boss: false, tag: 'Economy', icon: 'S', icon_col: 0x005E99 },
+  { name: 'Big Blind',   base: 0x986100, state: 0.75, chips: '450', mult: '1.5', reward: '$4', st: 'UPCOMING', boss: false, tag: 'Charm', icon: 'B', icon_col: 0x986100 },
+  { name: 'The Wall',    base: 0x8A59A5, state: 0.58, chips: '2,400', mult: '2', reward: '$5', st: 'UPCOMING', boss: true, tag: '', icon: '\u2620', icon_col: 0x8A59A5 },
+];
+
+/* ── two palettes, so the correction can be judged rather than asserted ───────
+ * 'mix'   today's arithmetic: mix(blind, #4F6367, .45) — pulls 55% toward slate,
+ *         which is why all three blinds read as mud.
+ * 'hue'   proposed: one hue per blind, steps taken in VALUE so the blind stays
+ *         recognisable and the depth ladder stays monotonic.
+ */
+function palette(b, mode) {
+  const base = shade(b.base, b.state);
+  if (mode === 'hue') {
+    const p = darken(b.base, 0.50), blk = darken(b.base, 0.36), stp = darken(b.base, 0.58);
+    return {
+      base,
+      panel: shade(p, b.state), edge: shade(lighten(b.base, 0.30), b.state),
+      block: shade(blk, b.state), strip: shade(stp, b.state),
+      banner: shade(darken(b.base, 0.22), b.state),
+      bannerRim: shade(lighten(b.base, 0.30), b.state),
+    };
+  }
+  if (mode === 'grey') {
+    /* DECIDED: the card is built from the sidebar's D1 greys — rail #313A3D,
+     * band #272F32, tile #1F2527, field #4A565A — and the blind's colour appears
+     * in exactly one place: the panel's border. That is what tells the three
+     * apart, and it keeps every card reading as the same object. */
+    const G = { rail: 0x313A3D, band: 0x272F32, tile: 0x1F2527, field: 0x4A565A };
+    return {
+      base,
+      panel: shade(G.band, b.state), edge: shade(b.base, b.state),   // edge = the blind
+      block: shade(G.rail, b.state), strip: shade(G.tile, b.state),
+      banner: shade(G.rail, b.state), bannerRim: shade(G.field, b.state),
+      scoreOuter: shade(G.rail, b.state), scoreInner: shade(G.tile, b.state),
+    };
+  }
+  const pf = mix(b.base, 0x4F6367, 0.45);
+  return {
+    base,
+    panel: shade(pf, b.state), edge: shade(lighten(pf, 0.34), b.state),
+    block: shade(lighten(pf, 0.16), b.state), strip: shade(darken(pf, 0.14), b.state),
+    banner: shade(darken(b.base, 0.3), b.state),
+    bannerRim: shade(lighten(b.base, 0.15), b.state),
+  };
+}
+
+const CARD_W = 97.33, CARD_H = 190, GAP = 4, ROW_X = 112, ROW_Y = 82;
+
+/* ── the card's vertical rhythm ───────────────────────────────────────────────
+ * Today's constants are hand-placed and leave one big void: the icon ends at 81
+ * and the score starts at 103, while the top three rows are packed into 9..81.
+ * This distributes the same elements — same heights, same order — with ONE gap
+ * between each, so no pair is squashed and nothing floats.
+ *   state 14 · banner 15 · icon 36 · score 39 · strip 34 = 138
+ *   content 9..184 = 175  →  free 37  →  gap 9.25
+ */
+const LAYOUT = (() => {
+  const TOP = 9, BOT = 184;
+  const h = { state: 14, banner: 15, icon: 34, score: 46, strip: 34 };
+  const total = Object.values(h).reduce((a, b) => a + b, 0);
+  const gap = (BOT - TOP - total) / 4;
+  let y = TOP;
+  const out = {};
+  for (const k of ['state', 'banner', 'icon', 'score', 'strip']) { out[k] = y; y += h[k] + gap; }
+  out.gap = gap;
+  return out;
+})();
+const STATE_X = 9, STATE_Y = 9, STATE_H = 14,
+      CHIP_Y = 45, CHIP_SIZE = 36, REWARD_Y = 129,
+      TAG_X = 9, TAG_Y = 160, TAG_SIZE = 14,
+      SKIP_X = 26, SKIP_Y = 159, SKIP_H = 16,
+      EXTEND = 12, BLOCK_H = 142, BANNER_Y = 26, BANNER_H = 15,
+      SCORE_X = 8, SCORE_Y = 103, SCORE_H = 39, STRIP_Y = 150, STRIP_H = 34;
+
+function card(b, i, mode) {
+  const P = palette(b, mode || 'mix');
+  const base  = P.base;
+  const panel = P.panel, edge = P.edge, block = P.block, strip = P.strip;
+  const banner = P.banner, bannerRim = P.bannerRim;
+
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.style.cssText = `left:0;top:0;width:${CARD_W}px;height:${CARD_H + EXTEND}px;` +
+                     `background:${hex(panel)};box-shadow:inset 0 0 0 ${mode === 'grey' ? 2 : 1}px ${hex(edge)};`;
+
+  /* card block — the lit step off the panel */
+  const blk = document.createElement('div');
+  blk.className = 'block';
+  blk.style.cssText = `width:${CARD_W - 8}px;height:${BLOCK_H}px;background:${hex(block)};`;
+  el.appendChild(blk);
+
+  /* state button — the reference's TOP row, and the card's only control.
+     SELECT is G.C.ORANGE; the settled/upcoming fills are the inactive pair, so a
+     card's state never borrows an action colour. */
+  const stateBtn = document.createElement('div');
+  stateBtn.className = 'statebtn';
+  stateBtn.textContent = b.st;
+  const settled = b.st !== 'SELECT';
+  stateBtn.style.cssText = `left:${STATE_X}px;top:${LAYOUT.state}px;width:${CARD_W - 2 * STATE_X}px;height:${STATE_H}px;` +
+                           `background:${settled ? hex(shade(0x666666, b.state)) : hex(shade(0xFDA200, b.state))};` +
+                           `color:${settled ? hex(shade(0x888888, b.state)) : '#fff'};`;
+  el.appendChild(stateBtn);
+
+  /* the card's hero art: the blind ICON (BlindChips.png — small / big / boss),
+     at BLIND_CHIP_Y, 36x36, centred in the block. In the build this is a sprite
+     frame; here it is the same disc in the blind's own colour with the blind's
+     glyph, so the prototype shows which blind it is without the art. */
+  const chip = document.createElement('div');
+  chip.className = 'blindicon';
+  chip.textContent = b.icon;
+  chip.style.cssText = `left:${(CARD_W - CHIP_SIZE) / 2}px;top:${LAYOUT.icon}px;` +
+                       `width:${CHIP_SIZE}px;height:${CHIP_SIZE}px;` +
+                       `background:${hex(shade(b.icon_col, b.state))};` +
+                       `box-shadow:inset 0 0 0 3px ${hex(shade(darken(b.icon_col, 0.28), b.state))};`;
+  el.appendChild(chip);
+
+  /* name banner — the one piece that keeps a rim */
+  const ban = document.createElement('div');
+  ban.className = 'banner';
+  ban.textContent = b.name.toUpperCase();
+  ban.style.cssText = `left:9px;top:${LAYOUT.banner}px;width:${CARD_W - 18}px;height:${BANNER_H}px;` +
+                      `background:${hex(banner)};box-shadow:inset 0 0 0 1px ${hex(bannerRim)};`;
+  el.appendChild(ban);
+
+  /* score box — G.C.BLACK with a visible edge */
+  const sc = document.createElement('div');
+  sc.className = 'score';
+  const scOuter = P.scoreOuter !== undefined ? P.scoreOuter : shade(0x5F7377, b.state);
+  const scInner = P.scoreInner !== undefined ? P.scoreInner : shade(0x374244, b.state);
+  sc.style.cssText = `left:${SCORE_X}px;top:${LAYOUT.score}px;width:${CARD_W - 2 * SCORE_X}px;height:46px;` +
+                     `background:${hex(scOuter)};`;
+  const inner = document.createElement('div');
+  inner.className = 'inner';
+  inner.style.cssText = `background:${hex(scInner)};position:relative;`;
+  /* the box holds the label, the stake chip and the target value — the REWARD is
+     its own label at BLIND_REWARD_Y, below the box, never inside it. The chip sits
+     BESIDE the number (the update pass sets its off_x from the formatted width), so
+     the pair is one centred row. */
+  /* three rows, each with its own band inside the box: label 3..12, the
+     chip+number 15..31, the reward 34..43 — no flex packing, so nothing collides */
+  inner.innerHTML = `<span class="lbl" style="position:absolute;left:0;right:0;top:3px">SCORE AT LEAST</span>
+                     <span class="scorerow" style="position:absolute;left:0;right:0;top:15px;height:16px">
+                       <span class="chipglyph" style="background:${hex(shade(0x4BC292, b.state))}"></span>
+                       <span class="val" style="font-size:15px">${b.chips}</span>
+                     </span>`;
+  sc.appendChild(inner);
+  el.appendChild(sc);
+
+  /* "Reward: $N" under the score box (BLIND_REWARD_Y) */
+  const rew = document.createElement('div');
+  rew.className = 'reward';
+  rew.textContent = `Reward: ${b.reward}`;
+  rew.style.cssText = `left:${SCORE_X}px;top:${LAYOUT.score + 34}px;width:${CARD_W - 2 * SCORE_X}px;` +
+                      `color:${hex(shade(0xEAC058, b.state))};`;
+  el.appendChild(rew);
+
+  /* actions strip — the darker step the pill sits on */
+  const st = document.createElement('div');
+  st.className = 'strip';
+  st.style.cssText = `left:4px;top:${LAYOUT.strip}px;width:${CARD_W - 8}px;height:${STRIP_H}px;background:${hex(strip)};`;
+  el.appendChild(st);
+
+  if (!b.boss) {
+    /* the tag the skip awards — BLIND_TAG_X/Y, 14x14, shown once known */
+    const tag = document.createElement('div');
+    tag.className = 'tagicon';
+    tag.textContent = b.tag.slice(0, 1);
+    tag.style.cssText = `left:${TAG_X}px;top:${LAYOUT.strip + 10}px;width:${TAG_SIZE}px;height:${TAG_SIZE}px;` +
+                        `background:${hex(shade(0x8A59A5, b.state))};`;
+    el.appendChild(tag);
+
+    /* Skip Blind — BLIND_SKIP_X/Y, width card_w - SKIP_X - 9 */
+    const sk = document.createElement('div');
+    sk.className = 'skip';
+    sk.textContent = 'Skip Blind';
+    /* Skip Blind is an ACTION, so it takes the reference's action red — the same
+       #FE5F55 the menu's buttons use — not the inactive grey pair. It dims with the
+       card's state like everything else. */
+    sk.style.cssText = `left:${SKIP_X}px;top:${LAYOUT.strip + 9}px;width:${CARD_W - SKIP_X - 9}px;height:${SKIP_H}px;` +
+                       `background:${hex(shade(0xFE5F55, b.state))};color:#fff;`;
+    el.appendChild(sk);
+  } else {
+    /* the boss's extras: "Up the Ante" in G.C.FILTER, then two white lines */
+    const up = document.createElement('div');
+    up.className = 'bosslines';
+    up.innerHTML = `<span style="color:${hex(shade(0xFF9A00, b.state))}">Up the Ante</span>` +
+                   `<span>Boss blind is</span><span>bigger and meaner</span>`;
+    up.style.cssText = `left:9px;top:${LAYOUT.strip + 4}px;width:${CARD_W - 18}px;`;
+    el.appendChild(up);
+  }
+
+  return { el, base, panel, edge, block, strip, banner };
+}
+
+/* ── the row, in the panel's own rects ─────────────────────────────────────── */
+const row = document.getElementById('row');
+const tbody = document.querySelector('#table tbody');
+BLINDS.forEach((b, i) => {
+  const c = card(b, i);
+  const holder = document.createElement('div');
+  holder.style.cssText = `position:absolute;left:${ROW_X + i * (CARD_W + GAP)}px;top:${ROW_Y}px;`;
+  holder.appendChild(c.el);
+  row.appendChild(holder);
+
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${b.name}</td>` +
+    [c.base, c.panel, c.edge, c.block, c.strip, c.banner]
+      .map(v => `<td class="sw" style="color:${hex(v)}">${hex(v).toUpperCase()}</td>`).join('');
+  tbody.appendChild(tr);
+});
+
+/* ── the proposed row ─────────────────────────────────────────────────────── */
+const row2 = document.getElementById('row2');
+BLINDS.forEach((b, i) => {
+  const c = card(b, i, 'grey');
+  const holder = document.createElement('div');
+  holder.style.cssText = `position:absolute;left:${ROW_X + i * (CARD_W + GAP)}px;top:${ROW_Y}px;`;
+  holder.appendChild(c.el);
+  row2.appendChild(holder);
+});
+
+/* ── the zoomed card: the same builder, one card, at 8× ────────────────────── */
+const z = document.getElementById('zoom');
+const zc = card(BLINDS[0], 0);
+zc.el.style.left = '0px';
+z.appendChild(zc.el);
+</script>
+</body>
+</html>

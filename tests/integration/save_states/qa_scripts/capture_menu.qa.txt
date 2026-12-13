@@ -1,0 +1,16 @@
+# Boot → MENU → (verify tail: navigate to BLINDS). Save fires mid-IDLE via hotkey.
+IDLE 3600
+LEFT 5
+IDLE 10
+LEFT 5
+IDLE 10
+CROSS 2
+IDLE 90
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+CROSS 2
+IDLE 900

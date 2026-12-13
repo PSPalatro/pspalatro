@@ -1,0 +1,32 @@
+name: blinds_select_to_ingame
+# PSP-291 / #1477 - the first case that leaves a gameplay screen BY INPUT.
+#
+# The other cases stop at the menu (boot_menu, warp_menu, menu_state_restore)
+# or open an overlay without changing stage (warp_blinds_pause_selftest), and
+# every committed BLINDS/INGAME/SHOP picture was taken through the debug WARP
+# verb. Nothing proved a controller could get past the menu until this case.
+#
+# What it asserts: the BLINDS handler routes an injected CROSS as "start
+# blind" (src/input/input_game.c:363-385 -> automated_event_push(
+# AUTOMATED_EVENT_SELECT_BLIND)) and the automated event carries the stage
+# change into INGAME. Since #2248 warps route through game_go_to_stage() too,
+# a WARP can also emit [QA_STAGE] now — what keeps this end-to-end rather
+# than a warp echo is that it asserts the CROSS-driven hop specifically, and
+# the warp path is covered separately by warp_shop.case.
+#
+# 15-frame holds, not the 2-5 the older cases use: the QA build runs the guest
+# unthrottled (~424 fps, draw_us=0) and short presses fall between update ticks
+# and are dropped. 3-frame presses are not reliably delivered.
+#
+# WARP BLINDS is the starting point because MENU -> start run is still blocked
+# by B1 (tests/integration/save_states/README.md), and the menu route carries
+# the EXIT minefield warp_menu.case documents: the recipe that used to aim at
+# PLAY quits the guest on current main (#1477).
+start_state: boot
+input: WARP BLINDS
+input: IDLE 120
+input: CROSS 15
+input: IDLE 400
+expect_stage: stage=2 \(INGAME\).*prev_stage=1
+expect_done: 1
+max_seconds: 120

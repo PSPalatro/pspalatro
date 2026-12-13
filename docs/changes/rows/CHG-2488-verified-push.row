@@ -1,0 +1,1 @@
+| 2488 | CHG-2488-verified-push.md | a push is evidence, not an assumption: `verify-push.sh` reads the remote ref, pushes an explicit refspec, reads it back and reports `old -> new`; a refused or already-up-to-date push reports the old ref and exits 1, never success; `integrate.sh` refuses to close the PR on an unmoved ref | build agent | 2026-10-20 |

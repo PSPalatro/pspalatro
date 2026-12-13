@@ -1,0 +1,19 @@
+# BOOT -> MENU -> RUN_SETUP -> BLINDS. Save inside final IDLE tail.
+# Restore-verify tail: START opens PAUSE -> marker 'stage=1 ... sub_stage=12'.
+IDLE 3600
+LEFT 5
+IDLE 10
+LEFT 5
+IDLE 10
+CROSS 2
+IDLE 90
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+CROSS 2
+IDLE 2500
+START 2
+IDLE 400

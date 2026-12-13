@@ -1,0 +1,14 @@
+# R-6 provenance gate: animation constants must carry a declared source.
+rules:
+  - id: no-unprovenanced-anim-constant
+    languages: [c]
+    severity: ERROR
+    message: >-
+      Animation constant without provenance: annotate with // REF: <issue or audit row> <description> (R-6 / #2318).
+    pattern-regex: '#define\s+\w+\s+(?!.*//\s*REF\b).*\d'
+    paths:
+      include:
+        - src/idle_motion.c
+        - src/soul_float.c
+        - src/edition_sheen.c
+        - src/screen/*.c

@@ -1,0 +1,24 @@
+# Example QA script for the scripted-input driver (PSP-288, build with
+# `make PSP_LATRO_QA_INPUT=1`). Copy to the PPSSPP game dir:
+#   ~/.config/ppsspp/PSP/GAME/PSPalatro/qa_script.txt  (= ms0:/PSP/GAME/PSPalatro/)
+# (save-data dir and memstick root are tried as fallbacks.)
+#
+# Markers: every GAME_STAGE/SUBSTAGE change appends a "[QA_STAGE] ..." line and
+# loader/injection events "[QA_SCRIPT] ..." lines to
+# ms0:/PSP/GAME/PSPalatro/qa_markers.log — grep that file; PPSSPP headless does
+# not mirror guest stdout.
+#
+# Format — one command per line, '#' comments / blank lines ignored:
+#   <BUTTON> <frames>   hold BUTTON for <frames> emulated frames (60fps)
+#   IDLE <frames>       release everything for <frames> frames
+#   WARP <stage>        warp once: MENU BLINDS INGAME SHOP GAME_OVER YOU_WIN
+#
+# Buttons: UP DOWN LEFT RIGHT CROSS(X) CIRCLE(O) SQUARE TRIANGLE L R START SELECT
+
+WARP INGAME
+IDLE 60
+DOWN 1
+IDLE 10
+CROSS 2
+IDLE 30
+CROSS 2

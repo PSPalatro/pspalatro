@@ -1,0 +1,220 @@
+<!doctype html><meta charset="utf-8"><title>Run setup — three tabs, reference card</title>
+<style>
+:root{--felt:#346343;--black:#374244;--lblack:#4f6367;--blue:#009dff;--red:#fe5f55;--money:#f3b958;
+      --white:#fff;--grey:#888;--orange:#fda200;--green:#4bc292}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0b0e;color:#e8e8e8;font:12px/1.5 ui-monospace,Menlo,monospace;padding:24px 28px}
+h1{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#9a9a9a;margin:0 0 4px}
+.lead{color:#a8a8a8;max-width:1080px;margin:0 0 22px}.lead b{color:#dcdcdc}
+.variant{margin:0 0 10px}
+.variant h2{font-size:12px;letter-spacing:.08em;color:#dcdcdc;margin:0 0 2px}
+.variant p{color:#9a9a9a;margin:0 0 10px;max-width:1000px}
+.frame{width:1000px;height:556px}
+.shot{position:relative;width:480px;height:272px;background:var(--felt);
+      transform:scale(2);transform-origin:top left;font-size:6px;color:#fff;overflow:hidden}
+.shot > *{position:absolute}
+.tabs{left:100px;top:14px;width:280px;height:20px;display:flex;gap:4px}
+.tab{flex:1;border-radius:4px;background:#00000055;color:#bbb;display:flex;align-items:center;justify-content:center;
+     font-size:6px;letter-spacing:.06em}
+.tab.on{background:var(--blue);color:#fff;font-weight:700}
+.tab.off{color:#666}
+.panel{left:100px;top:40px;width:280px;height:210px;background:#00000040;border:1px solid #ffffff22;border-radius:6px}
+.arrow{width:16px;height:44px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.left{left:106px;top:58px}.right{left:346px;top:58px}
+.card{left:128px;top:52px;width:196px;height:118px;background:var(--black);border-radius:6px;padding:4px;
+      display:flex;gap:6px;border:1px solid #ffffff18}
+.deck{width:56px;height:78px;background:#1a2123;border:1px solid #ffffff22;border-radius:4px;
+      display:flex;align-items:center;justify-content:center;color:#8fa3a8;font-size:5px;text-align:center;line-height:7px}
+.info{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.name{height:14px;border-radius:3px;background:var(--lblack);display:flex;align-items:center;justify-content:center;
+      font-size:7px;font-weight:700}
+.desc{flex:1;background:#f2f2f2;color:#333;border-radius:3px;padding:3px 4px;font-size:5px;line-height:7px}
+.stakecol{width:18px;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center}
+.chip{width:12px;height:12px;border-radius:50%;border:1px solid #00000066}
+.chip.w{background:#fff}.chip.r{background:#e05050}.chip.g{background:#4bc292}.chip.k{background:#333}
+.chip.b{background:#3b6fd6}.chip.p{background:#9a6bbd}.chip.o{background:#e08a2c}.chip.y{background:#eac058}
+.chip.locked{background:#00000033;border-color:#ffffff22}
+.stakeRow{left:100px;top:176px;width:280px;height:26px;background:#00000033;border-radius:4px;
+          display:flex;align-items:center;gap:6px;padding:0 8px}
+.stakeName{font-size:7px;font-weight:700}
+.stakeDesc{font-size:5px;color:#9fb0b2}
+.toggle{left:100px;top:206px;display:flex;align-items:center;gap:4px;font-size:5px;color:#cfd6d6}
+.box{width:8px;height:8px;border-radius:2px;border:1px solid #ffffff55;background:#00000055}
+.box.on{background:var(--blue);border-color:#fff}
+.play{left:244px;top:206px;width:96px;height:20px;border-radius:4px;background:#10579e;display:flex;
+      align-items:center;justify-content:center;font-size:8px;font-weight:700;letter-spacing:.08em}
+.play .pip{width:10px;height:10px;border-radius:50%;background:#4bc292;margin-right:5px;display:flex;
+           align-items:center;justify-content:center;font-size:6px;color:#113}
+.back{left:100px;top:228px;font-size:5px;color:#9fb0b2}
+.focus{outline:2px solid #fff;outline-offset:1px;box-shadow:0 0 0 3px rgba(255,255,255,.28)}
+.saving{color:#fff;font-size:5px;line-height:8px}
+.saving b{color:var(--money)}
+.kv{display:flex;justify-content:space-between;font-size:5px;color:#333}
+.kv b{color:#b33}
+.chal{left:128px;top:52px;width:196px;height:118px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.chrow{background:#00000040;border:1px solid #ffffff14;border-radius:3px;padding:2px 4px;font-size:5px}
+.chrow.sel{border-color:#fff}
+.note{max-width:1040px;color:#9a9a9a;font-size:11.5px;margin:2px 0 38px}
+.note b{color:#dcdcdc}
+</style>
+<h1>Run setup — tabs, the reference card, a visible focus</h1>
+<p class="lead">Each drawing is the full <b>480×272</b> screen at 2×. <b>B</b> is the reference's
+structure from <code>G.UIDEF.run_setup</code> (UI_definitions.lua:5025) — a tab row of
+<b>New Run / Continue / Challenges</b> and, inside New Run, the deck carousel card with the
+stake column beside the sprite. <b>C</b> keeps that structure and sizes it for the PSP's type
+(6×11 and Atari Small), with a focus ring on every control. <b>A</b> is what ships today, for
+comparison.</p>
+
+<div class="variant">
+  <h2>A — as shipped</h2>
+  <p>No tabs: "New Run", "Continue" and "Challenges" are three labels in a row at the top, only
+     the first of which is a real screen. The deck is a card with two arrows; the eight stake chips
+     are a vertical strip in their own panel on the left ("chips running down the left side");
+     PLAY is bottom-centre. Nothing on the screen shows focus.</p>
+  <div class="frame"><div class="shot">
+    <div class="note" style="position:absolute;left:80px;top:26px;color:#9fb0b2;font-size:6px">New Run</div>
+    <div class="note" style="position:absolute;left:190px;top:26px;color:#9fb0b2;font-size:6px">Continue</div>
+    <div class="note" style="position:absolute;left:300px;top:26px;color:#9fb0b2;font-size:6px">Challenges</div>
+    <div class="card" style="left:140px;top:56px;width:170px;height:76px">
+      <div class="deck">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck</div>
+        <div class="desc">+1 discard</div>
+      </div>
+    </div>
+    <div class="stakecol" style="left:100px;top:56px;height:76px">
+      <div class="chip w"></div><div class="chip locked"></div><div class="chip locked"></div>
+      <div class="chip locked"></div><div class="chip locked"></div>
+    </div>
+    <div class="stakeRow" style="top:142px;width:240px;left:120px">
+      <span class="stakeName">White Chip</span><span class="stakeDesc">No stake modifiers</span>
+    </div>
+    <div class="play" style="left:196px;top:178px">PLAY</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>B — the reference: three tabs, one card</h2>
+  <p>A tab row where the chosen tab is filled and the others are dim. The card is the deck
+     carousel: arrows outside, sprite + name + <b>description</b> inside, and the <b>stake column
+     inside the card, right of the sprite</b> (won chips filled, locked ones dark) — not a strip of
+     its own. Below it the <b>stake row</b> (chip, name, its description), the seeded toggle, and
+     PLAY. Continue swaps the description box for the saved run's numbers; Challenges replaces the
+     card with the list.</p>
+  <div class="frame"><div class="shot">
+    <div class="tabs">
+      <div class="tab on">NEW RUN</div>
+      <div class="tab">CONTINUE</div>
+      <div class="tab">CHALLENGES</div>
+    </div>
+    <div class="arrow left">‹</div>
+    <div class="arrow right">›</div>
+    <div class="card">
+      <div class="deck">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck</div>
+        <div class="desc">+1 discard<br><span style="color:#888">Start with 4 discards instead of 3.</span></div>
+      </div>
+      <div class="stakecol">
+        <div class="chip w"></div><div class="chip r locked"></div><div class="chip g locked"></div>
+        <div class="chip k locked"></div><div class="chip b locked"></div><div class="chip p locked"></div>
+        <div class="chip o locked"></div><div class="chip y locked"></div>
+      </div>
+    </div>
+    <div class="stakeRow">
+      <div class="chip w"></div>
+      <div><div class="stakeName">White Stake</div><div class="stakeDesc">No stake modifiers</div></div>
+    </div>
+    <div class="toggle"><span class="box"></span> SEEDED RUN</div>
+    <div class="play"><span class="pip">✕</span>PLAY</div>
+    <div class="back">B · back to the menu</div>
+  </div></div>
+</div>
+
+<div class="variant">
+  <h2>C — B, sized for the PSP (recommended)</h2>
+  <p>Same structure, but the numbers are the port's: 280 px panel, 6 px gaps, the deck card 196×118,
+     a 56×78 sprite, the description in 6×11 at 0.75, the stake row 26 px, PLAY 96×20 with the
+     button pip. Every control that can take focus draws a <b>white ring plus a 3 px halo</b> —
+     the same cue the shop and the blind row use, so "where am I" has one answer everywhere.
+     Contents of the other tabs are shown beneath.</p>
+  <div class="frame"><div class="shot">
+    <div class="tabs">
+      <div class="tab on">NEW RUN</div>
+      <div class="tab">CONTINUE</div>
+      <div class="tab">CHALLENGES</div>
+    </div>
+    <div class="arrow left focus">‹</div>
+    <div class="arrow right">›</div>
+    <div class="card">
+      <div class="deck">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck</div>
+        <div class="desc">+1 discard<br><span style="color:#888">Start with 4 discards</span></div>
+      </div>
+      <div class="stakecol">
+        <div class="chip w"></div><div class="chip r locked"></div><div class="chip g locked"></div>
+        <div class="chip k locked"></div><div class="chip b locked"></div><div class="chip p locked"></div>
+        <div class="chip o locked"></div><div class="chip y locked"></div>
+      </div>
+    </div>
+    <div class="stakeRow">
+      <div class="chip w"></div>
+      <div><div class="stakeName">White Stake</div><div class="stakeDesc">No stake modifiers</div></div>
+    </div>
+    <div class="toggle"><span class="box"></span> SEEDED RUN</div>
+    <div class="play focus"><span class="pip">✕</span>PLAY</div>
+  </div></div>
+  <p class="note"><b>Continue tab:</b> same card, description swapped for the saved run —
+     <span class="saving">Round <b>3</b> · Ante <b>2</b> · <b>$14</b> · Best hand <b>1,280</b></span>
+     — the stake row, then PLAY reads CONTINUE. <b>Challenges tab:</b> a scrollable list of
+     challenge rows (name + one line); locked entries are absent, the chosen one takes the ring,
+     PLAY starts it. Focus order is left-to-right within a row, tabs first, PLAY last.</p>
+  <div class="frame"><div class="shot">
+    <div class="tabs">
+      <div class="tab">NEW RUN</div>
+      <div class="tab on">CONTINUE</div>
+      <div class="tab">CHALLENGES</div>
+    </div>
+    <div class="card" style="left:128px;top:52px">
+      <div class="deck">deck<br>sprite</div>
+      <div class="info">
+        <div class="name">Red Deck · Round 3</div>
+        <div class="desc saving">Ante <b>2</b><br>Money <b>$14</b><br>Best hand <b>1,280</b><br>Seed <b>7K2QX9</b></div>
+      </div>
+      <div class="stakecol">
+        <div class="chip w"></div><div class="chip locked"></div><div class="chip locked"></div>
+        <div class="chip locked"></div>
+      </div>
+    </div>
+    <div class="stakeRow">
+      <div class="chip w"></div>
+      <div><div class="stakeName">White Stake</div><div class="stakeDesc">No stake modifiers</div></div>
+    </div>
+    <div class="play" style="left:244px"><span class="pip">✕</span>CONTINUE</div>
+  </div></div>
+  <div class="frame"><div class="shot">
+    <div class="tabs">
+      <div class="tab">NEW RUN</div>
+      <div class="tab">CONTINUE</div>
+      <div class="tab on">CHALLENGES</div>
+    </div>
+    <div class="chal">
+      <div class="chrow sel">The Omelette · 5 hands, no discards</div>
+      <div class="chrow">15 Minute City · money is time</div>
+      <div class="chrow">Blast Off · one ante, one shot</div>
+      <div class="chrow">Cruelty · small blind = boss</div>
+      <div class="chrow">Jokerless · no jokers at all</div>
+    </div>
+    <div class="play" style="left:244px;top:206px"><span class="pip">✕</span>PLAY</div>
+  </div></div>
+</div>
+
+<p class="note"><b>Why the port's current screen cannot do this.</b> It has no tab model: the three
+words are labels, so Continue and Challenges have nowhere to go. It also puts the stake chips in
+their own left-hand panel, which is the "chips down the left" you see, where the reference keeps
+them inside the deck card. And nothing draws a focus state at all — the ring in C is the shop's and
+the blind row's existing cue, reused rather than invented.</p>
+<p class="note"><b>Ask:</b> does C's structure read right? If so I will build it as: a tab row
+(three focusable tabs), the deck card with the stake column inside, the stake row, the seeded
+toggle and PLAY, with Continue/Challenges as real tabs — and the same focus ring on each control.</p>

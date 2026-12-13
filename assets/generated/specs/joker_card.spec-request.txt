@@ -1,0 +1,32 @@
+CONCEPT REQUEST: joker_card
+
+USER DESCRIPTION:
+Balatro-style Joker card frame, 52x76, dark purple body, gold border, white star in center
+
+Create a structure spec JSON that a procedural renderer can draw as flat PSP
+pixel art. This is a CREATION spec — there is no reference image to measure;
+invent the canvas, the shape, and the colors from the description. Output ONLY
+a JSON object with this contract:
+
+{
+  "canvas": {"w": <px>, "h": <px>},
+  "grid": {"cols": <n>, "rows": <n>, "spacing_x_px": <px>, "spacing_y_px": <px>,
+            "first_chip_origin": {"x": 0, "y": 0}},
+  "chip": {
+    "shape": "rounded_rect_frame" | "rounded_rect_solid" | "circle",
+    "layers": [{"role": "frame"|"fill"|"border"|"rim"|"band"|"inner"|"center",
+                 "color": "#RRGGBB", "thickness_px": <n>, "corner_radius_px": <n>}],
+    "center_icon": {"shape": "dot"|"star"|"star4", "color": "#RRGGBB"}
+  },
+  "distinct_opaque_colors": [["#RRGGBB", <pct>], ...],
+  "background": "#RRGGBB",
+  "confidence": <0.0-1.0>
+}
+
+PSP constraints (HARD):
+- canvas w/h <= 512 (prefer small: 16-64 for an icon)
+- FLAT OPAQUE colors only — no alpha fringes, no gradients, no anti-aliasing
+- 3-6 colors max, concrete hexes (#RRGGBB)
+- "grid" is optional: omit it for a single full-canvas shape (e.g. one card)
+- corners are stepped (corner_radius_px, default 3) — no smooth curves
+- transparent background: use "#000000" with the shape cutouts carrying alpha 0

@@ -1,0 +1,1 @@
+| 2667 | CHG-2667-optimization-flags-poweroff.md | Turn off vectorisation and fast-math; the console powers off at run start on -Ofast | build agent | 2026-12-06 |

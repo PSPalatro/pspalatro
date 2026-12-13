@@ -1,0 +1,14 @@
+name: warp_shop
+# #2248: a warp routes through game_go_to_stage(), so it emits the same
+# [QA_STAGE] marker an honest input route produces — stage, sub_stage, layer
+# AND prev_stage, which the old direct assignment never maintained. The
+# deferred switch needs frames to elapse: IDLE 120 covers the 0.3s slide-out
+# plus the slide-in, the same allowance every warp case already carries.
+# Compare with blinds_select_to_ingame.case (honest CROSS blinds->ingame):
+# both markers carry full prev_stage/layer fields from the real transition.
+start_state: boot
+input: WARP SHOP
+input: IDLE 120
+expect_stage: stage=3 .*prev_stage=0
+expect_done: 1
+max_seconds: 120

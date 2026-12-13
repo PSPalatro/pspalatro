@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE — in-game layout editor (per phase)</title>
+<style>
+  :root{
+    --felt:#3A5B47; --sidebar:#2C3536; --frame:#3A4E51; --band:#1A2123; --field:#2B3635;
+    --play:#2E8B57; --discard:#8B2020; --gold:#DAA520; --gold-ink:#281E08;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:#14181a; color:#cfd6d6; font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+       display:flex; flex-direction:column; align-items:center; padding:14px 12px 360px}
+  h1{font-size:13px; font-weight:600; color:#9fb3b3}
+  .sub{font-size:11px; color:#6f7f7f; margin-bottom:10px}
+  .psp{width:960px; height:544px; position:relative; overflow:hidden; border-radius:6px;
+       box-shadow:0 12px 40px #000a, 0 0 0 6px #0a0d0e, 0 0 0 7px #232b2b; background:var(--felt)}
+  #screen{position:absolute; inset:0; transform:scale(2); transform-origin:top left; width:480px; height:272px;
+          overflow:hidden; background:var(--felt) url("../../../assets/originals/felt_paint.png") center/cover}
+  #mock,#edit{position:absolute; inset:0}
+  #edit{pointer-events:none}
+  .px{position:absolute}
+  .card{position:absolute; background:#efe6d8; border-radius:3px; box-shadow:0 1px 2px #0006}
+  .card.back{background:#8a6a4a}
+  .railbtn{position:absolute; display:flex; align-items:center; justify-content:center;
+           font-weight:700; letter-spacing:.06em; border-radius:4px}
+  .preview{position:absolute; text-align:center; font-weight:700; color:#FFEEEE; text-shadow:0 1px 2px #000}
+  .annot{position:absolute; font-size:5px; color:#ffffffcc}
+  /* editor boxes */
+  .box{position:absolute; border:1px dashed #ffffff88; pointer-events:auto; cursor:move}
+  .box.ghost{border-color:#ffffff44}
+  .box.off{opacity:.35}
+  .box.sel{border:1px solid #ffd54a; box-shadow:0 0 0 1px #ffd54a55}
+  .box .tag{position:absolute; left:0; top:-9px; font-size:5px; line-height:8px; padding:0 2px;
+            background:#ffffffcc; color:#111; border-radius:2px; white-space:nowrap}
+  .box.sel .tag{background:#ffd54a}
+  .box .handle{position:absolute; right:-2px; bottom:-2px; width:8px; height:8px; background:#ffd54a;
+               border:1px solid #6b5200; cursor:nwse-resize}
+  /* controls */
+  #panel{position:fixed; left:50%; bottom:10px; transform:translateX(-50%); width:960px; max-height:348px; overflow:auto;
+         background:#f2f2f0; color:#15181a; border-radius:10px; padding:9px 13px 11px;
+         box-shadow:0 10px 30px #0009; display:grid; grid-template-columns:repeat(5,1fr); gap:7px 14px}
+  #panel h2{font-size:9px; text-transform:uppercase; letter-spacing:.09em; color:#666; margin:2px 0 3px;
+            border-bottom:1px solid #dcdcd8; padding-bottom:1px}
+  .ctl{display:flex; align-items:center; gap:5px; font-size:11px; color:#333}
+  .ctl label{flex:0 0 74px; color:#555}
+  .ctl input[type=number]{width:48px; font:inherit; font-size:11px; padding:1px 3px}
+  .ctl input[type=range]{flex:1}
+  .ctl output{width:26px; text-align:right; font-variant-numeric:tabular-nums; color:#111}
+  .ctl input[type=color]{width:28px; height:18px; border:1px solid #bbb; background:#fff; padding:0}
+  #spec{grid-column:1 / -1; width:100%; height:64px; font:10px/1.3 ui-monospace,monospace;
+        border:1px solid #d5d5d2; border-radius:6px; padding:4px 6px; color:#333; resize:vertical}
+  button{border:1px solid #bbb; background:#fff; border-radius:6px; padding:3px 8px; font:inherit; font-size:11px; cursor:pointer}
+  button:hover{background:#eaeae6}
+  button.on{background:#111; color:#fff; border-color:#111}
+  .tabs{grid-column:1 / -1; display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+        border-bottom:1px solid #d5d5d2; padding-bottom:6px}
+  .tabs b{font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:#666; margin-right:4px}
+  .actions{display:flex; flex-wrap:wrap; gap:5px; margin-top:4px}
+  .hint{font-size:10px; color:#777; margin-top:3px}
+</style>
+</head>
+<body>
+<h1>PROTOTYPE — in-game layout editor, per phase</h1>
+<div class="sub">480 × 272 at 2× · pick a phase, then drag a dashed box to move and its yellow corner to resize · arrows nudge (shift = 10) · every phase exports together</div>
+
+<div class="psp">
+  <div id="screen">
+    <div id="mock"></div>
+    <div id="edit"></div>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="tabs">
+    <b>phase</b>
+    <button data-phase="choosing">choosing — hand 184, rail on</button>
+    <button data-phase="scoring">scoring — scored 150, hand 217, no rail</button>
+    <span style="flex:1"></span>
+    <button id="copyall" title="copy this phase's boxes and counts to the other two">copy phase → all</button>
+    <label class="ctl" style="flex:0 0 auto"><input type="checkbox" id="ghosts" checked> regions</label>
+    <label class="ctl" style="flex:0 0 auto"><input type="checkbox" id="labels" checked> labels</label>
+    <label class="ctl" style="flex:0 0 auto">snap <select id="snap"><option>1</option><option>2</option><option>4</option><option>8</option></select></label>
+  </div>
+
+  <div>
+    <h2>selected: <span id="selname">nothing</span></h2>
+    <div class="ctl"><label>x</label><input type="number" id="selx"><label style="flex:0 0 16px">y</label><input type="number" id="sely"></div>
+    <div class="ctl"><label>w</label><input type="number" id="selw"><label style="flex:0 0 16px">h</label><input type="number" id="selh"></div>
+    <div class="ctl" id="visrow"><label>visible</label><input type="checkbox" id="selvis"></div>
+    <div class="hint" id="selnote">Click a box on the mock.</div>
+  </div>
+
+  <div>
+    <h2>this phase</h2>
+    <div class="ctl"><label>hand count</label><input type="range" id="handCount" data-p="handCount" min="0" max="10" step="1"><output></output></div>
+    <div class="ctl"><label>played count</label><input type="range" id="playedCount" data-p="playedCount" min="0" max="5" step="1"><output></output></div>
+    <div class="ctl"><label>rail shown</label><input type="checkbox" id="railVisible" data-p="railVisible"></div>
+    <div class="ctl"><label>preview shown</label><input type="checkbox" id="previewVisible" data-p="previewVisible"></div>
+    <div class="ctl"><label>header line</label>
+      <select id="header" data-p="header">
+        <option value="none">none</option>
+        <option value="warning">boss warning</option>
+        <option value="name">hand name</option>
+      </select>
+    </div>
+  </div>
+
+  <div>
+    <h2>cards</h2>
+    <div class="ctl"><label>card w/h</label><input type="number" id="cardW" data-g="cardW"><input type="number" id="cardH" data-g="cardH"></div>
+    <div class="ctl"><label>fan spread</label><input type="range" id="spread" data-g="spread" min="14" max="46" step="1"><output></output></div>
+    <div class="ctl"><label>jokers / cons</label><input type="number" id="jokerCount" data-g="jokerCount" style="width:38px"><input type="number" id="consCount" data-g="consCount" style="width:38px"></div>
+  </div>
+
+  <div>
+    <h2>shadow</h2>
+    <div class="ctl"><label>pad</label><input type="range" id="pad" data-g="pad" min="0" max="14" step="1"><output></output></div>
+    <div class="ctl"><label>offset y</label><input type="range" id="offY" data-g="offY" min="0" max="14" step="1"><output></output></div>
+    <div class="ctl"><label>alpha</label><input type="range" id="opacity" data-g="opacity" min="0.05" max="0.6" step="0.01"><output></output></div>
+    <div class="ctl"><label>radius</label><input type="range" id="radius" data-g="radius" min="0" max="12" step="1"><output></output></div>
+    <div class="ctl"><label>follows hand</label><input type="checkbox" id="followHand" data-g="followHand"></div>
+  </div>
+
+  <div>
+    <h2>rail</h2>
+    <div class="ctl"><label>verb / sort</label><input type="number" id="verbW" data-g="verbW" style="width:42px"><input type="number" id="sortW" data-g="sortW" style="width:42px"></div>
+    <div class="ctl"><label>gap / text</label><input type="number" id="gap" data-g="gap" style="width:32px"><input type="number" id="textVerb" data-g="textVerb" step="0.05" style="width:36px"><input type="number" id="textSort" data-g="textSort" step="0.05" style="width:36px"><input type="number" id="textDisc" data-g="textDisc" step="0.05" style="width:36px"></div>
+    <div class="ctl"><label>colours</label><input type="color" id="cPlay" data-c="play"><input type="color" id="cDiscard" data-c="discard"><input type="color" id="cGold" data-c="gold"><input type="color" id="cInk" data-c="ink"></div>
+    <div class="ctl"><label>tray / side</label><input type="color" id="cTray" data-c="tray"><input type="color" id="cSide" data-c="side"></div>
+    <div class="actions">
+      <button id="reset">settled array</button>
+      <button id="copy">copy spec</button>
+    </div>
+  </div>
+
+  <textarea id="spec" readonly spellcheck="false"></textarea>
+</div>
+
+<script>
+/* ── defaults ───────────────────────────────────────────────────────────── */
+const box = (x, y, w, h, label, ghost) => ({x, y, w, h, label, ghost: !!ghost});
+const BASE_BOXES = () => ({
+  sidebar:  box(4,   0,   100, 272, 'sidebar 32', true),
+  owned:    box(108, 4,   368, 70,  'owned row 60', true),
+  jokers:   box(108, 4,   260, 70,  'jokers 65'),
+  cons:     box(372, 4,   104, 70,  'cons 66'),
+  header:   box(112, 82,  300, 52,  'header band', true),
+  table:    box(112, 82,  300, 190, 'play area 53', true),
+  deck:     box(420, 82,  56,  184, 'deck 61', true),
+  deckcard: box(431, 220, 34,  46,  'deck card'),
+  played:   box(112, 134, 300, 46,  'scored row'),
+  hand:     box(112, 184, 300, 46,  'hand fan'),
+  shadow:   box(151, 180, 222, 56,  'hand shadow'),
+  preview:  box(112, 120, 300, 14,  'hand-type preview'),
+  rail:     box(185, 248, 154, 18,  'rail'),
+});
+
+const DEF_PHASES = () => ({
+  // the hand no longer moves between phases: one home, no drop
+  choosing: {boxes: BASE_BOXES(), handCount: 8, playedCount: 0, railVisible: true,  previewVisible: false, header: 'none'},
+  scoring:  (() => { const b = BASE_BOXES();
+                     Object.assign(b.hand,   {y: 217});
+                     Object.assign(b.played, {y: 150});
+                     return {boxes: b, handCount: 3, playedCount: 5, railVisible: false,
+                             previewVisible: false, header: 'name'}; })(),
+});
+
+const DEF = {
+  phase: 'choosing',
+  phases: DEF_PHASES(),
+  g: { cardW: 34, cardH: 46, spread: 24, jokerCount: 3, consCount: 1,
+       pad: 4, offY: 0, opacity: 0.34, radius: 7, followHand: true,
+       verbW: 39, sortW: 29, gap: 6, textVerb: 0.7, textSort: 0.5, textDisc: 0.6 },
+  c: { play: '#2E8B57', discard: '#8B2020', gold: '#DAA520', ink: '#281E08', tray: '#1A2123', side: '#2C3536' },
+};
+
+let S, selected = null, drag = null;
+const $ = id => document.getElementById(id);
+const screenEl = $('screen');
+const deep = o => JSON.parse(JSON.stringify(o));
+const P = () => S.phases[S.phase];
+const B = () => P().boxes;
+const snap = () => Number($('snap').value) || 1;
+const q = v => Math.round(v / snap()) * snap();
+
+/* ── geometry ───────────────────────────────────────────────────────────── */
+function fanCards(b, count, spread){
+  if (count <= 0) return {cards: [], start: b.x + b.w / 2, total: 0};
+  const total = (count - 1) * spread + S.g.cardW;
+  const start = b.x + (b.w - total) / 2;
+  const out = [];
+  for (let i = 0; i < count; i++){
+    const t = count > 1 ? i / (count - 1) : 0.5;
+    out.push({x: start + i * spread, y: b.y + (-4 * 2.2 * (t * t - t)), i});
+  }
+  return {cards: out, start, total};
+}
+function rowCards(b, count){
+  const cw = S.g.cardW;
+  if (count <= 0) return {cards: [], start: b.x + b.w / 2, total: 0};
+  const fitPitch = count > 1 ? (b.w - cw) / (count - 1) : 0;
+  const pitch = count > 1 ? Math.min(cw + 8, fitPitch) : 0;
+  const total = (count - 1) * pitch + cw;
+  const start = b.x + (b.w - total) / 2;
+  const out = [];
+  for (let i = 0; i < count; i++) out.push({x: start + i * pitch, y: b.y, i});
+  return {cards: out, start, total};
+}
+const railWidth = () => S.g.verbW * 2 + S.g.sortW * 2 + S.g.gap * 3;
+
+/* ── painting ───────────────────────────────────────────────────────────── */
+function paint(){
+  const mock = $('mock');
+  mock.innerHTML = '';
+  const add = (cls, css, text) => {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.style.cssText = css;
+    if (text !== undefined) d.textContent = text;
+    mock.appendChild(d);
+    return d;
+  };
+  const rect = b => `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;
+
+  // sidebar + proportional bands
+  const sb = B().sidebar;
+  add('px', `${rect(sb)};background:${S.c.side};border:1px solid #3A4E51;border-radius:6px`);
+  const fx = f => Math.round(f * sb.w), fy = f => Math.round(f * sb.h);
+  const band = (x, y, w, h) => add('px',
+    `left:${sb.x + fx(x)}px;top:${sb.y + fy(y)}px;width:${fx(w)}px;height:${fy(h)}px;background:${S.c.tray};border-radius:4px`);
+  band(.04, .029, .92, .272); band(.04, .323, .92, .096); band(.04, .426, .92, .184); band(.04, .625, .92, .345);
+  const elem = (x, y, w, h) => add('px',
+    `left:${sb.x + fx(x)}px;top:${sb.y + fy(y)}px;width:${fx(w)}px;height:${fy(h)}px;background:#2B3635;border:1px solid #3A4E51;border-radius:4px`);
+  elem(.32, .059, .60, .0735);
+  elem(.08, .647, .40, .140); elem(.08, .801, .40, .140);
+  elem(.52, .647, .40, .140); elem(.52, .801, .40, .140);
+
+  // trays
+  for (const [id, count] of [['jokers', S.g.jokerCount], ['cons', S.g.consCount]]){
+    const t = B()[id];
+    add('px', `${rect(t)};background:${S.c.tray};border-radius:4px;box-shadow:0 2px 0 #0007`);
+    const n = Math.max(0, Math.min(count, 9));
+    const total = n * S.g.cardW + Math.max(0, n - 1) * 8;
+    const start = t.x + (t.w - total) / 2;
+    for (let i = 0; i < n; i++)
+      add('card', `left:${start + i * (S.g.cardW + 8)}px;top:${t.y + (t.h - S.g.cardH) / 2}px;width:${S.g.cardW}px;height:${S.g.cardH}px`);
+  }
+
+  // deck card
+  add('card back', rect(B().deckcard));
+
+  // hand shadow
+  const sh = B().shadow;
+  add('px', `${rect(sh)};background:rgba(0,0,0,${S.g.opacity});border-radius:${S.g.radius}px`);
+
+  // played row then hand
+  for (const c of rowCards(B().played, P().playedCount).cards)
+    add('card', `left:${c.x}px;top:${c.y}px;width:${S.g.cardW}px;height:${S.g.cardH}px;z-index:10`);
+  for (const c of fanCards(B().hand, P().handCount, S.g.spread).cards)
+    add('card', `left:${c.x}px;top:${c.y}px;width:${S.g.cardW}px;height:${S.g.cardH}px;z-index:${10 + c.i}`);
+
+  // header band: one contextual line (warning while choosing, hand name while
+  // scoring — they never coexist), then the hand-type preview nearest the cards
+  const hb = B().header;
+  const line = (y, size, text) => add('preview',
+    `left:${hb.x}px;top:${y}px;width:${hb.w}px;height:${Math.round(size * 10) + 4}px;` +
+    `font-size:${Math.max(5, Math.round(size * 10))}px;line-height:${Math.round(size * 10) + 4}px`, text);
+  if (P().header === 'warning'){
+    line(96, 0.7, 'Hand will not score');
+    line(110, 0.6, 'The boss rejects this hand');
+  } else if (P().header === 'name'){
+    line(96, 1.2, 'Flush');
+  }
+  if (P().previewVisible){
+    const p = B().preview;
+    add('preview', `${rect(p)};font-size:6px;line-height:${p.h}px`, 'Flush (Lv.2)');
+  }
+
+  // annotations: the hand count label lives in the table's bottom-left corner
+  if ($('labels').checked){
+    const t = B().table;
+    add('annot', `left:${t.x + 2}px;top:${t.y + t.h - 10}px`, `${P().handCount}/${P().handCount}`);
+  }
+
+  // rail
+  if (P().railVisible){
+    const r = B().rail;
+    const w = [S.g.verbW, S.g.sortW, S.g.sortW, S.g.verbW];
+    const names = ['PLAY', 'RANK', 'SUIT', 'DISCARD'];
+    const fills = [S.c.play, S.c.gold, S.c.gold, S.c.discard];
+    const ink = ['#fff', S.c.ink, S.c.ink, '#fff'];
+    const sizes = [S.g.textVerb, S.g.textSort, S.g.textSort, S.g.textDisc];
+    let x = 0;
+    for (let i = 0; i < 4; i++){
+      add('railbtn', `left:${r.x + x}px;top:${r.y}px;width:${w[i]}px;height:${r.h}px;background:${fills[i]};color:${ink[i]};font-size:${Math.max(5, Math.round(sizes[i] * 10))}px`, names[i]);
+      x += w[i] + S.g.gap;
+    }
+  }
+}
+
+/* ── editor ─────────────────────────────────────────────────────────────── */
+function paintEditor(){
+  const edit = $('edit');
+  edit.innerHTML = '';
+  const showGhosts = $('ghosts').checked;
+  for (const id of Object.keys(B())){
+    const b = B()[id];
+    if (b.ghost && !showGhosts) continue;
+    const hidden = (id === 'rail' && !P().railVisible) || (id === 'preview' && !P().previewVisible);
+    const d = document.createElement('div');
+    d.className = 'box' + (b.ghost ? ' ghost' : '') + (selected === id ? ' sel' : '') + (hidden ? ' off' : '');
+    d.style.cssText = `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`;
+    d.dataset.id = id;
+    const followed = id === 'shadow' && S.g.followHand;
+    d.innerHTML = `<div class="tag">${b.label}${followed ? ' (follows hand)' : ''}</div>`
+                + (followed ? '' : '<div class="handle"></div>');
+    d.addEventListener('pointerdown', e => {
+      const handle = e.target.classList.contains('handle');
+      const target = followed ? 'hand' : id;
+      select(target);
+      drag = {mode: handle ? 'resize' : 'move', id: target, start: toScreen(e), orig: {...B()[target]}};
+      e.preventDefault(); e.stopPropagation();
+    });
+    edit.appendChild(d);
+  }
+}
+function select(id){ selected = id; paintEditor(); fillSelected(); }
+function fillSelected(){
+  const b = selected ? B()[selected] : null;
+  $('selname').textContent = b ? b.label : 'nothing';
+  for (const [k, id] of [['x','selx'],['y','sely'],['w','selw'],['h','selh']]){
+    $(id).value = b ? Math.round(b[k]) : '';
+    $(id).disabled = !b;
+  }
+  $('visrow').style.display = (selected === 'rail' || selected === 'preview') ? 'flex' : 'none';
+  if (selected === 'rail') $('selvis').checked = !!P().railVisible;
+  if (selected === 'preview') $('selvis').checked = !!P().previewVisible;
+  $('selnote').textContent = !b ? 'Click a box on the mock.'
+    : (selected === 'shadow' && S.g.followHand)
+      ? `Derived: fan bounds + ${S.g.pad} px, offset down ${S.g.offY} px. Untick "follows hand" to place it yourself.`
+      : 'Drag to move, yellow corner to resize.';
+}
+function toScreen(e){
+  const r = screenEl.getBoundingClientRect();
+  return {x: (e.clientX - r.left) / (r.width / 480), y: (e.clientY - r.top) / (r.height / 272)};
+}
+
+/* ── derivation ─────────────────────────────────────────────────────────── */
+function derive(){
+  if (!S.g.followHand) return;
+  const b = B().hand;
+  const f = fanCards(b, P().handCount, S.g.spread);
+  B().shadow = {
+    x: f.start - S.g.pad,
+    y: b.y - S.g.pad + S.g.offY,
+    w: f.total + S.g.pad * 2,
+    h: S.g.cardH + 2.2 + S.g.pad * 2,
+    label: 'hand shadow',
+    ghost: false,
+  };
+  if (!drag || drag.id !== 'rail'){
+    B().rail.w = railWidth();
+    B().rail.x = B().table.x + (B().table.w - B().rail.w) / 2; // centred in 53
+  }
+}
+
+/* ── spec ───────────────────────────────────────────────────────────────── */
+function derivedFor(phase){
+  const p = S.phases[phase];
+  const b = p.boxes;
+  const fan = fanCards(b.hand, p.handCount, S.g.spread);
+  // the shadow is a rule, not a stored box: recompute it for every phase so the
+  // export cannot go stale in whichever phase was not being edited
+  const shadow = S.g.followHand
+    ? {y: b.hand.y - S.g.pad + S.g.offY,
+       h: S.g.cardH + 2.2 + S.g.pad * 2,
+       x: fan.start - S.g.pad,
+       w: fan.total + S.g.pad * 2}
+    : b.shadow;
+  return {
+    headerBand: [b.header.y, b.header.y + b.header.h],
+    centreBand: [b.played.y, b.played.y + S.g.cardH],
+    handFanWidth: Math.round(fan.total),
+    handSpan: [b.hand.y, Math.round(b.hand.y + S.g.cardH + 2.2)],
+    shadowRect: [Math.round(shadow.x), Math.round(shadow.y), Math.round(shadow.w), Math.round(shadow.h)],
+    shadowSpan: [Math.round(shadow.y), Math.round(shadow.y + shadow.h)],
+    abutment: Math.round(shadow.y - (b.played.y + S.g.cardH)),
+    belowHand: Math.round((b.table.y + b.table.h) - (b.hand.y + S.g.cardH + 2.2)),
+    shadowToRail: p.railVisible ? Math.round(b.rail.y - (shadow.y + shadow.h)) : null,
+    tableBottom: b.table.y + b.table.h,
+    railRow: [b.rail.y, b.rail.y + b.rail.h],
+    deckBottom: b.deck.y + b.deck.h,
+  };
+}
+function spec(){
+  const phases = {};
+  for (const id of Object.keys(S.phases)){
+    const p = S.phases[id];
+    const boxes = {};
+    for (const k of Object.keys(p.boxes)){
+      const b = p.boxes[k];
+      boxes[k] = {x: b.x, y: b.y, w: b.w, h: b.h};
+    }
+    phases[id] = {
+      boxes,
+      handCount: p.handCount,
+      playedCount: p.playedCount,
+      railVisible: !!p.railVisible,
+      previewVisible: !!p.previewVisible,
+      header: p.header,
+      derived: derivedFor(id),
+    };
+  }
+  const out = {
+    screen: {w: 480, h: 272},
+    geometry: {
+      cardW: S.g.cardW, cardH: S.g.cardH, spread: S.g.spread,
+      jokerCount: S.g.jokerCount, consCount: S.g.consCount,
+      shadow: {pad: S.g.pad, offsetY: S.g.offY, opacity: S.g.opacity, radius: S.g.radius, followsHand: !!S.g.followHand},
+      rail: {verbW: S.g.verbW, sortW: S.g.sortW, gap: S.g.gap, width: railWidth(),
+             text: {verb: S.g.textVerb, sort: S.g.textSort}},
+    },
+    colours: S.c,
+    activePhase: S.phase,
+    phases,
+  };
+  $('spec').value = JSON.stringify(out, null, 1);
+  return $('spec').value;
+}
+
+/* ── controls ───────────────────────────────────────────────────────────── */
+function bindPhaseTabs(){
+  document.querySelectorAll('[data-phase]').forEach(btn => {
+    btn.onclick = () => { S.phase = btn.dataset.phase; selected = null; syncPhaseTabs(); render(); };
+  });
+  syncPhaseTabs();
+}
+function syncPhaseTabs(){
+  document.querySelectorAll('[data-phase]').forEach(btn =>
+    btn.classList.toggle('on', btn.dataset.phase === S.phase));
+}
+function bindInputs(){
+  document.querySelectorAll('[data-g]').forEach(inp => {
+    const key = inp.dataset.g, out = inp.parentElement.querySelector('output');
+    if (inp.type === 'checkbox') inp.checked = !!S.g[key]; else inp.value = S.g[key];
+    const sync = () => { if (out) out.textContent = inp.value; };
+    sync();
+    inp.oninput = () => {
+      if (inp.type === 'checkbox') S.g[key] = inp.checked;
+      else S.g[key] = Number(inp.value);
+      if (key === 'verbW' || key === 'sortW' || key === 'gap') B().rail.w = railWidth();
+      sync(); render();
+    };
+  });
+  document.querySelectorAll('[data-p]').forEach(inp => {
+    const key = inp.dataset.p, out = inp.parentElement.querySelector('output');
+    const set = () => {
+      if (inp.type === 'checkbox') inp.checked = !!P()[key];
+      else inp.value = P()[key];
+    };
+    const sync = () => { if (out) out.textContent = inp.value; };
+    set(); sync();
+    inp.oninput = () => {
+      if (inp.type === 'checkbox') P()[key] = inp.checked;
+      else if (inp.tagName === 'SELECT') P()[key] = inp.value;
+      else P()[key] = Number(inp.value);
+      sync(); render();
+    };
+  });
+  document.querySelectorAll('[data-c]').forEach(inp => {
+    const key = inp.dataset.c;
+    inp.value = S.c[key];
+    inp.oninput = () => { S.c[key] = inp.value; paint(); spec(); };
+  });
+  for (const [k, id] of [['x','selx'],['y','sely'],['w','selw'],['h','selh']]){
+    $(id).oninput = () => {
+      if (!selected) return;
+      const v = Number($(id).value) || 0;
+      B()[selected][k] = v;
+      if (selected === 'rail' && k === 'w'){
+        const scale = Math.max(60, v) / railWidth();
+        S.g.verbW = Math.max(12, Math.round(S.g.verbW * scale));
+        S.g.sortW = Math.max(10, Math.round(S.g.sortW * scale));
+        S.g.gap = Math.max(1, Math.round(S.g.gap * scale));
+        B().rail.w = railWidth();
+        render(); return;
+      }
+      render();
+    };
+  }
+  $('selvis').onchange = () => {
+    if (selected === 'rail') P().railVisible = $('selvis').checked;
+    if (selected === 'preview') P().previewVisible = $('selvis').checked;
+    render();
+  };
+  $('ghosts').onchange = render;
+  $('labels').onchange = render;
+  $('snap').onchange = () => {};
+  $('reset').onclick = () => {
+    S = deep(DEF); selected = null; bindPhaseTabs(); bindPhaseTabsInputs(); bindInputs(); render();
+  };
+  $('copyall').onclick = () => {
+    const src = deep(P());
+    for (const id of Object.keys(S.phases)) if (id !== S.phase) S.phases[id] = deep(src);
+    render();
+  };
+  $('copy').onclick = async () => {
+    const txt = spec();
+    try { await navigator.clipboard.writeText(txt); $('copy').textContent = 'copied'; setTimeout(() => $('copy').textContent = 'copy spec', 1200); }
+    catch { $('spec').select(); }
+  };
+}
+// phase-bound inputs must re-read their values when the phase changes or state resets
+function bindPhaseTabsInputs(){ syncPhaseTabs(); }
+function refreshPhaseInputs(){
+  document.querySelectorAll('[data-p]').forEach(inp => {
+    const key = inp.dataset.p;
+    if (inp.type === 'checkbox') inp.checked = !!P()[key];
+    else inp.value = P()[key];
+    const out = inp.parentElement.querySelector('output');
+    if (out) out.textContent = inp.value;
+  });
+}
+
+/* ── drag & keys ────────────────────────────────────────────────────────── */
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = toScreen(e), b = B()[drag.id];
+  if (!b) return;
+  const dx = q(p.x - drag.start.x), dy = q(p.y - drag.start.y);
+  if (drag.mode === 'move'){ b.x = q(drag.orig.x + dx); b.y = q(drag.orig.y + dy); }
+  else {
+    b.w = Math.max(8, q(drag.orig.w + dx));
+    b.h = Math.max(6, q(drag.orig.h + dy));
+    if (drag.id === 'rail'){
+      const scale = b.w / railWidth();
+      S.g.verbW = Math.max(12, Math.round(S.g.verbW * scale));
+      S.g.sortW = Math.max(10, Math.round(S.g.sortW * scale));
+      S.g.gap = Math.max(1, Math.round(S.g.gap * scale));
+      b.w = railWidth();
+    }
+  }
+  render();
+});
+window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('keydown', e => {
+  if (!selected || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const step = e.shiftKey ? 10 : snap();
+  const map = {ArrowLeft: ['x', -step], ArrowRight: ['x', step], ArrowUp: ['y', -step], ArrowDown: ['y', step]};
+  const m = map[e.key];
+  if (!m) return;
+  B()[selected][m[0]] += m[1];
+  e.preventDefault();
+  render();
+});
+
+/* ── render ─────────────────────────────────────────────────────────────── */
+function render(){
+  derive();
+  paint();
+  paintEditor();
+  fillSelected();
+  refreshPhaseInputs();
+  spec();
+}
+S = deep(DEF);
+bindPhaseTabs();
+bindInputs();
+render();
+</script>
+</body>
+</html>

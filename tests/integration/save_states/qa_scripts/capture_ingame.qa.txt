@@ -1,0 +1,22 @@
+# BOOT -> ... -> BLINDS -> select small blind -> INGAME mid-hand (4 hands).
+# Save inside IDLE tail after deal event finishes. Verify: START -> PAUSE
+# -> marker 'stage=2 ... sub_stage=12'. BLOCKED by B1 (see README.md).
+IDLE 3600
+LEFT 5
+IDLE 10
+LEFT 5
+IDLE 10
+CROSS 2
+IDLE 90
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+DOWN 5
+IDLE 10
+CROSS 2
+IDLE 500
+CROSS 2
+IDLE 2500
+START 2
+IDLE 400
