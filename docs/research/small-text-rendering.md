@@ -51,7 +51,7 @@ What the tree has today (verified, not assumed):
 | PPSSPP probe | software renderer, 4 s headless run | prototype framebuffer with `LINEAR` vs a copy with only the filter changed to `NEAREST` (`build/research/psp_probe/`) |
 | LÖVE 11.4 source | `love2d/love` tag `11.4`, files cached in `build/research/love/` | what Balatro's font path actually executes |
 | Balatro unpacked | `<local>/.balatro-ref/game_unpacked` | `game.lua`, `main.lua`, `conf.lua`, `globals.lua`, `engine/text.lua`, `engine/ui.lua` |
-| FreeType / msdfgen docs | `freetype.h` from the Homebrew install; FreeType `docs/CHANGES`; `msdfgen` README; Valve 2007 SDF paper | hinting, stem darkening, LCD, gamma, SDF scope |
+| FreeType / msdfgen docs | `freetype.h` from the Homebrew install; FreeType's CHANGES file; `msdfgen` README; Valve 2007 SDF paper | hinting, stem darkening, LCD, gamma, SDF scope |
 | stb_truetype header comments | `stb_truetype.h:232-234`, `:3495-3500` | "anti-aliased, not hinted"; rasteriser v1 vs v2 |
 
 Host experiments reproduced the prototype's rasteriser call sequence exactly

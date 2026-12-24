@@ -150,10 +150,13 @@ int g_continue_endless_count = 0;
 void game_continue_endless(void) { g_continue_endless_count++; }
 
 void game_discard_selected_cards(void) {}
-int game_get_selected_poker_hand(struct Card *cards[], int card_count,
-                                 int scoring_cards[], int *scoring_cards_count)
-{ (void)cards; (void)card_count; (void)scoring_cards; (void)scoring_cards_count; return 0; }
-void game_input_update_menu(bool no_input) { (void)no_input; }
+int game_get_selected_poker_hand(struct Card *cards[], int card_count, int scoring_cards[], int *scoring_cards_count) {
+    (void)cards;
+    (void)card_count;
+    (void)scoring_cards;
+    (void)scoring_cards_count;
+    return 0;
+}
 void game_sell_consumable(void) {}
 void game_sell_joker(void) {}
 bool game_use_consumable(void) { return false; }
