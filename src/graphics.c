@@ -1904,6 +1904,12 @@ void graphics_begin_draw() {
     g_fan_next = 0; // #2817: one frame's fans, freshly granted
     graphics_reset_scissor();
     GU_START();
+    // Re-assert the full draw-buffer setup each frame. sceGuStart re-emits only
+    // FRAMEBUFPTR/FRAMEBUFWIDTH; GE_CMD_FRAMEBUFPIXFORMAT is emitted only by
+    // sceGuDrawBuffer at init. On PSP hardware the format was observed left at
+    // 16-bit (a doubled, half-height frame) while gu_draw_buffer.psm still read
+    // 8888; reissuing the 8888 format command restores a normal frame.
+    sceGuDrawBuffer(GU_PSM_8888, g_draw_buffer, BUFFER_WIDTH);
 
     GU_ALLOC_QUAD_ARRAY();
 }
