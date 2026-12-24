@@ -64,9 +64,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Bracketed so the pgrep command line cannot match itself; see golden-sweep.sh for the rationale.
-BUSY_PATTERN='[p]psspp --headless|[p]psspp_headless_smoke|[g]olden-test|[g]olden-update\.sh'
-busy=$(pgrep -fl "$BUSY_PATTERN" 2>/dev/null || true)
+# Bracketed so the grep command line cannot match itself; see golden-sweep.sh for the rationale.
+# Ignore this process and read-only invocations (--print-only/--check-only), which never
+# capture: check-phase runs the print-only controls concurrently.
+BUSY_PATTERN='([p]psspp --headless|[p]psspp_headless_smoke|[g]olden-test|[g]olden-update\.sh)'
+busy=$(ps -eo pid=,args= 2>/dev/null | grep -E "$BUSY_PATTERN" | awk -v me="$$" \
+    '$1 != me && $0 !~ /--print-only/ && $0 !~ /--check-only/' || true)
 if [ -n "$busy" ]; then
     echo "BUSY: a capture is in flight — this update did NOT run."
     printf '%s\n' "$busy" | head -3 | cut -c1-110
