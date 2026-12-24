@@ -229,11 +229,11 @@ moves frames that are not otherwise in question.
    `<screen>_frame_120.raw` with a small per-pixel tolerance (default: max
    8/255 per channel on ≤ 0.5% of pixels).
 
-One screen per boot: the EBOOT renders exactly one screen, so `make golden-test`
-loops the set (build with screen *n*, compare, next). That costs a rebuild and a
-~35s boot per screen (roughly 14 minutes for all 25 in `GOLDEN_ALL_SCREENS`) but keeps the proven
-single-dump path untouched, and each screen proves its own determinism
-independently. `GOLDEN_SCREENS=shop:3 make golden-test` runs one.
+`make golden-test` loops the set with one screen per boot (build with screen
+*n*, compare, next), which costs ~35s per screen. For a scope, `make golden-sweep`
+uses the one-boot batch path by default (`render_batch.txt` + BSS/application-data
+snapshot; see "Sweeping every screen" below); `--no-batch` keeps the historical
+one-boot-per-screen lane. `GOLDEN_SCREENS=shop:3 make golden-test` runs one.
 
 ## Running
 
@@ -461,9 +461,16 @@ with `make golden-test GOLDEN_RUNTIME=/path/to/game/dir`. Budget ~90s per screen
 
 ### Sweeping every screen (#1530)
 
-Before sweeping, run `make golden-status`: with the baseline frozen (#2585) a full
-sweep is known-red and takes ~13 minutes with a deployed runtime; it is not a
-branch verdict until the deliberate refresh.
+Before sweeping, run `make golden-status`: the public tree publishes no golden
+frames, so a sweep exits 3 `NOT RECORDED HERE` until a licensed copy of the
+frames is placed locally. With a local record, a serial `make golden-sweep` uses
+**one-boot batch capture** (#2596) by default: one PPSSPP boot renders every
+screen in scope, restoring the application data/BSS snapshot between screens,
+and each frame is then compared through the normal provenance/compare path. This
+cuts the 3-screen `blinds:1 ingame:2 shop:3` scope from ~165s to ~33s; pass
+`--no-batch` to force the historical one-boot-per-screen lane. A failing screen
+still retries through that per-screen lane. `--jobs N` keeps the parallel
+per-screen lane.
 
 `make golden-test` loops `GOLDEN_SCREENS` under `set -e`: the **first** mismatch aborts the
 batch, so the screens after it are never compared, and a capture hiccup on screen 2 hides

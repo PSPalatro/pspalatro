@@ -243,6 +243,19 @@ static void assetpoc_dump_seq(int screen, int frame) {
     assetpoc_dump_to(path);
     fprintf(stderr, "assetpoc: dumped seq screen %02d frame %03d\n", screen, frame);
 }
+
+// #2596: one-boot multi-screen batch capture. The frame written for each slot
+// is named after the slot; the last screen also writes frame_base.raw so the
+// existing single-screen harness wake-up keeps working.
+extern char _fdata[], __bss_start[], _end[];
+#define RENDER_BATCH_APP_DATA_LEN ((unsigned long)((unsigned char *)&sce_newlib_heap_kb_size - (unsigned char *)_fdata))
+#define RENDER_BATCH_BSS_LEN ((unsigned long)(_end - __bss_start))
+static void assetpoc_dump_batch(int screen) {
+    char path[96];
+    snprintf(path, sizeof(path), "ms0:/PSP/GAME/PSPalatroBGTest/frame_batch_%02d.raw", screen);
+    assetpoc_dump_to(path);
+    fprintf(stderr, "assetpoc: dumped batch screen %02d\n", screen);
+}
 #endif // FRAMEBUFFER_DUMP
 
 #ifdef PLAYTHROUGH_TEST
@@ -702,644 +715,688 @@ int main(int argc, char **argv) {
 #ifndef RENDER_TEST_SCREEN
 #define RENDER_TEST_SCREEN 0
 #endif
+        // #2596: a list of screen slots in render_batch.txt renders them in one
+        // process. Reserved BSS/initialised game state is snapshotted once after
+        // boot and restored between screens, so each screen starts from the same
+        // state a fresh boot would have; see CHG-2596-batch-goldens.
+        int render_batch_screens[32];
+        int render_batch_count = 0;
 #ifdef FRAMEBUFFER_DUMP
-        // #1844: seed the util RNG BEFORE any preset runs.
-        //
-        // This used to sit AFTER the RENDER_TEST_SCREEN preset chain, which
-        // meant every preset that pumps a deal — slot 2 (ingame), slot 9
-        // (booster), slot 11 (mid-scoring) — dealt from an UNSEEDED RNG. The
-        // seeds those slots expose looked fine because they pin the faces they
-        // display, but the deal's ARRAY ORDER was still whatever the boot
-        // produced, and the hand lays out purely by index (game.c:161-168), so
-        // the same faces rendered at different x on different boots.
-        //
-        // Measured on slot 2: two runs of the identical binary differed by
-        // 1342 px, all in y=144..191, all of it the same card faces at
-        // different x. Seeding first makes the deal itself reproducible, which
-        // is what a golden needs.
-        game_util_rng_seed(123456789u);
-#endif
-        g_game_state.stage_state.stage = GAME_STAGE_MENU;
-        g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_DEFAULT;
-        g_game_state.ui_anim.menu_ticks = 0;
-        g_game_state.ui_anim.menu_last_input_time = g_real_time_sec;
-        // #2262: one build serves all screens. The harness writes the slot to
-        // render_screen.txt beside the EBOOT (both game-dir ids, both memstick
-        // layouts — mirroring install_runtime); a direct build with no file
-        // behaves exactly as before via the RENDER_TEST_SCREEN default above.
-        int render_screen = RENDER_TEST_SCREEN;
         {
+            FILE *bf = fopen("ms0:/PSP/GAME/PSPalatroBGTest/render_batch.txt", "r");
+            if (!bf)
+                bf = fopen("ms0:/PSP/GAME/PSPalatro/render_batch.txt", "r");
+            if (bf) {
+                int v = -1;
+                while (render_batch_count < 32 && fscanf(bf, "%d", &v) == 1 && v >= 0) {
+                    render_batch_screens[render_batch_count++] = v;
+                    v = -1;
+                }
+                fclose(bf);
+            }
+        }
+#endif
+        if (render_batch_count == 0) {
+            int single = RENDER_TEST_SCREEN;
+            // #2262: one build serves all screens. The harness writes the slot to
+            // render_screen.txt beside the EBOOT (both game-dir ids, both memstick
+            // layouts — mirroring install_runtime); a direct build with no file
+            // behaves exactly as before via the RENDER_TEST_SCREEN default above.
             FILE *rsf = fopen("ms0:/PSP/GAME/PSPalatroBGTest/render_screen.txt", "r");
             if (!rsf)
                 rsf = fopen("ms0:/PSP/GAME/PSPalatro/render_screen.txt", "r");
             if (rsf) {
                 int v = -1;
                 if (fscanf(rsf, "%d", &v) == 1 && v >= 0)
-                    render_screen = v;
+                    single = v;
                 fclose(rsf);
             }
+            render_batch_screens[0] = single;
+            render_batch_count = 1;
         }
-        if (render_screen == 4) {
-            // Title: the boot splash is a menu substage, not a stage of its own.
-            // It runs 210 ticks before its fade-out starts (input_menu.c), so the
-            // frame-120 dump lands mid-splash with the deal animation settled
-            // (that finishes by tick 55).
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_SPLASH;
-            g_game_state.ui_anim.splash_ticks = 0;
-            g_game_state.ui_anim.splash_fade = 0;
-        } else if (render_screen == 10) {
-            // credits: a menu substage like title (4) and run_setup (5) — no stage number lands
-            // on it, so the substage is set directly and game_draw_credits() builds its own root
-            // (#1332: gives the engine-positioned subpage a golden witness).
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_CREDITS;
-        } else if (render_screen == 5) {
-            // Run setup (deck/stake select) is a menu substage too, so there is no
-            // stage number that reaches it. Go through the same transition the PLAY
-            // button uses (ui_menu_enter_run_setup) rather than setting the substage
-            // alone: the screen reads run/setup state, and a selector that skipped
-            // the reset would dump a frame the player never sees.
-            ui_menu_enter_run_setup();
-        } else if (render_screen == 6) {
-            // Settings is a menu substage too (main menu -> Settings). Enter it the
-            // way the menu button does (options_on_settings() in ui_menu.c) — set
-            // the substage and drop focus — so the dump shows the screen a player
-            // reaches rather than the menu with a stale focus ring (#1490).
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_SETTINGS;
-            g_game_state.ui_anim.highlighted_item = 0;
-            g_focused_node = NULL;
-        } else if (render_screen == 7) {
-            // #1604: the cashout panel. It is a SUBSTAGE of GAME_STAGE_INGAME
-            // (GAME_SUBSTAGE_INGAME_WON), so no stage number lands on it and the
-            // warp has to go through the same call the cashout coroutine makes
-            // (events_actions.c, CASHOUT_RISE) — the transition the player sees,
-            // not a bare substage assignment.
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON);
-            // The panel's own display fields, filled with a representative payout.
-            // A fresh boot has every one of them zero, which is a state no player
-            // reaches — the panel only exists after a won round — and a zeroed
-            // panel would pin a frame that says nothing about the rows' layout.
-            // ingame:2 sets up a hand of cards the same way for the same reason.
-            g_game_state.cashout.cash_out_blind = 3;
-            g_game_state.cashout.cash_out_hands = 2;
-            g_game_state.cashout.cash_out_interest = 5;
-            g_game_state.cashout.cash_out_value = 10;
-            // Fully risen. ui_cashout.c reads this as the panel's Y offset
-            // (y - 160), and CASHOUT_RISE animates 100 -> 160 over 24 frames, so
-            // 160 is the settled value; 100 would pin the panel mid-slide, which
-            // is a frame the dump at frame 120 should not be showing.
-            g_game_state.misc.cash_out_panel_y = 160.0f;
-        } else if (render_screen == 8) {
-            // #1650: run info. It is a LAYER over whichever stage opened it
-            // (game_input_run_info_trigger, and the blind screen's SELECT handler,
-            // both call game_go_to_stage(stage, GAME_SUBSTAGE_RUN_INFO)), so the warp
-            // is two steps. Here the shop enters through the deferred stage change
-            // every stage selector uses — screen 3's call — so game_start_shop()
-            // runs and the scene behind the panel is the shop a player sees. The
-            // layer opens in the frame loop below, once that shop is current:
-            // setting the sub_stage here instead would apply it at the switch and
-            // land the panel over an uninitialized shop.
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
-        } else if (render_screen == 9) {
-            // #1782: booster open. A layer over the shop like run info (8): enter
-            // the shop the normal way, force a deterministic standard pack into
-            // slot 0, buy it the way the shop does, and pump the open event to the
-            // NO_HAND panel. Arcana/spectral route to BOOSTER_HAND (needs a hand
-            // to select from), so standard it is. The reveal ticks run in the
-            // frame loop below: 3 items x 15 frames settle well before frame 120.
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
-            // Stage changes defer through the slide transition (#1676): settle the
-            // slide-out here so the shop (and its stock) exists before the buy.
-            // The slide-in plays out in the frame loop below, settled by frame 120
-            // like every other warp.
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.economy.wealth = 100;
-            g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_STANDARD;
-            g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
-            g_game_state.shop.boosters[0].available = true;
-            // #2886: the pack this warp plants is the LIVE count; capacity belongs
-            // to the run's settings and must not be patched to make the buy land.
-            if (g_game_state.shop.booster_count < 1)
-                g_game_state.shop.booster_count = 1;
-            g_game_state.ui_anim.highlighted_item = 0;
-            if (game_buy_booster()) {
-                int _warp_frames = 0;
-                while (_warp_frames++ < 400 &&
-                       (g_game_state.stage_state.stage != GAME_STAGE_SHOP ||
-                        g_game_state.stage_state.sub_stage != GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND))
-                    automated_event_run();
-                // Drain the rest of the open event (emplace glide, dissolve) so
-                // the frame loop starts settled, not mid-ceremony.
-                _warp_frames = 0;
-                while (_warp_frames++ < 600 && g_automated_event_stack_pos >= 0 && g_automated_event != 0 &&
-                       g_automated_event->event_id != AUTOMATED_EVENT_NONE) {
-                    automated_event_run();
-                    if (g_automated_event_stack_pos < 0)
-                        break;
-                    g_automated_event = &(g_automated_event_stack[g_automated_event_stack_pos]);
+#ifdef FRAMEBUFFER_DUMP
+        unsigned char *render_batch_snapshot = NULL;
+        unsigned long render_batch_snapshot_len = 0;
+        if (render_batch_count > 1) {
+            // The five decoded music tracks occupy most of the heap; free them so
+            // the snapshot buffer fits. Audio has no pixel effect in capture.
+            audio_set_enabled(false);
+            audio_destroy_music_contexts();
+            g_settings.audio = false;
+            render_batch_snapshot_len = RENDER_BATCH_APP_DATA_LEN + RENDER_BATCH_BSS_LEN;
+            render_batch_snapshot = (unsigned char *)malloc(render_batch_snapshot_len);
+            if (render_batch_snapshot) {
+                memcpy(render_batch_snapshot, _fdata, RENDER_BATCH_APP_DATA_LEN);
+                memcpy(render_batch_snapshot + RENDER_BATCH_APP_DATA_LEN, __bss_start, RENDER_BATCH_BSS_LEN);
+            } else {
+                fprintf(stderr, "render batch: snapshot malloc failed (%lu bytes), single screen only\n",
+                        render_batch_snapshot_len);
+                render_batch_count = 1;
+            }
+        }
+#endif
+        for (int render_batch_i = 0; render_batch_i < render_batch_count; render_batch_i++) {
+#ifdef FRAMEBUFFER_DUMP
+            if (render_batch_i > 0) {
+                ui_pool_init();
+                memcpy(_fdata, render_batch_snapshot, RENDER_BATCH_APP_DATA_LEN);
+                memcpy(__bss_start, render_batch_snapshot + RENDER_BATCH_APP_DATA_LEN, RENDER_BATCH_BSS_LEN);
+            }
+#endif
+            int render_screen = render_batch_screens[render_batch_i];
+#ifdef FRAMEBUFFER_DUMP
+            // #1844: seed the util RNG BEFORE any preset runs.
+            game_util_rng_seed(123456789u);
+#endif
+            g_game_state.stage_state.stage = GAME_STAGE_MENU;
+            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_DEFAULT;
+            g_game_state.ui_anim.menu_ticks = 0;
+            g_game_state.ui_anim.menu_last_input_time = g_real_time_sec;
+            if (render_screen == 4) {
+                // Title: the boot splash is a menu substage, not a stage of its own.
+                // It runs 210 ticks before its fade-out starts (input_menu.c), so the
+                // frame-120 dump lands mid-splash with the deal animation settled
+                // (that finishes by tick 55).
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_SPLASH;
+                g_game_state.ui_anim.splash_ticks = 0;
+                g_game_state.ui_anim.splash_fade = 0;
+            } else if (render_screen == 10) {
+                // credits: a menu substage like title (4) and run_setup (5) — no stage number lands
+                // on it, so the substage is set directly and game_draw_credits() builds its own root
+                // (#1332: gives the engine-positioned subpage a golden witness).
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_CREDITS;
+            } else if (render_screen == 5) {
+                // Run setup (deck/stake select) is a menu substage too, so there is no
+                // stage number that reaches it. Go through the same transition the PLAY
+                // button uses (ui_menu_enter_run_setup) rather than setting the substage
+                // alone: the screen reads run/setup state, and a selector that skipped
+                // the reset would dump a frame the player never sees.
+                ui_menu_enter_run_setup();
+            } else if (render_screen == 6) {
+                // Settings is a menu substage too (main menu -> Settings). Enter it the
+                // way the menu button does (options_on_settings() in ui_menu.c) — set
+                // the substage and drop focus — so the dump shows the screen a player
+                // reaches rather than the menu with a stale focus ring (#1490).
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_SETTINGS;
+                g_game_state.ui_anim.highlighted_item = 0;
+                g_focused_node = NULL;
+            } else if (render_screen == 7) {
+                // #1604: the cashout panel. It is a SUBSTAGE of GAME_STAGE_INGAME
+                // (GAME_SUBSTAGE_INGAME_WON), so no stage number lands on it and the
+                // warp has to go through the same call the cashout coroutine makes
+                // (events_actions.c, CASHOUT_RISE) — the transition the player sees,
+                // not a bare substage assignment.
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON);
+                // The panel's own display fields, filled with a representative payout.
+                // A fresh boot has every one of them zero, which is a state no player
+                // reaches — the panel only exists after a won round — and a zeroed
+                // panel would pin a frame that says nothing about the rows' layout.
+                // ingame:2 sets up a hand of cards the same way for the same reason.
+                g_game_state.cashout.cash_out_blind = 3;
+                g_game_state.cashout.cash_out_hands = 2;
+                g_game_state.cashout.cash_out_interest = 5;
+                g_game_state.cashout.cash_out_value = 10;
+                // Fully risen. ui_cashout.c reads this as the panel's Y offset
+                // (y - 160), and CASHOUT_RISE animates 100 -> 160 over 24 frames, so
+                // 160 is the settled value; 100 would pin the panel mid-slide, which
+                // is a frame the dump at frame 120 should not be showing.
+                g_game_state.misc.cash_out_panel_y = 160.0f;
+            } else if (render_screen == 8) {
+                // #1650: run info. It is a LAYER over whichever stage opened it
+                // (game_input_run_info_trigger, and the blind screen's SELECT handler,
+                // both call game_go_to_stage(stage, GAME_SUBSTAGE_RUN_INFO)), so the warp
+                // is two steps. Here the shop enters through the deferred stage change
+                // every stage selector uses — screen 3's call — so game_start_shop()
+                // runs and the scene behind the panel is the shop a player sees. The
+                // layer opens in the frame loop below, once that shop is current:
+                // setting the sub_stage here instead would apply it at the switch and
+                // land the panel over an uninitialized shop.
+                game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+            } else if (render_screen == 9) {
+                // #1782: booster open. A layer over the shop like run info (8): enter
+                // the shop the normal way, force a deterministic standard pack into
+                // slot 0, buy it the way the shop does, and pump the open event to the
+                // NO_HAND panel. Arcana/spectral route to BOOSTER_HAND (needs a hand
+                // to select from), so standard it is. The reveal ticks run in the
+                // frame loop below: 3 items x 15 frames settle well before frame 120.
+                game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+                // Stage changes defer through the slide transition (#1676): settle the
+                // slide-out here so the shop (and its stock) exists before the buy.
+                // The slide-in plays out in the frame loop below, settled by frame 120
+                // like every other warp.
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.economy.wealth = 100;
+                g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_STANDARD;
+                g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+                g_game_state.shop.boosters[0].available = true;
+                // #2886: the pack this warp plants is the LIVE count; capacity belongs
+                // to the run's settings and must not be patched to make the buy land.
+                if (g_game_state.shop.booster_count < 1)
+                    g_game_state.shop.booster_count = 1;
+                g_game_state.ui_anim.highlighted_item = 0;
+                if (game_buy_booster()) {
+                    int _warp_frames = 0;
+                    while (_warp_frames++ < 400 &&
+                           (g_game_state.stage_state.stage != GAME_STAGE_SHOP ||
+                            g_game_state.stage_state.sub_stage != GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND))
+                        automated_event_run();
+                    // Drain the rest of the open event (emplace glide, dissolve) so
+                    // the frame loop starts settled, not mid-ceremony.
+                    _warp_frames = 0;
+                    while (_warp_frames++ < 600 && g_automated_event_stack_pos >= 0 && g_automated_event != 0 &&
+                           g_automated_event->event_id != AUTOMATED_EVENT_NONE) {
+                        automated_event_run();
+                        if (g_automated_event_stack_pos < 0)
+                            break;
+                        g_automated_event = &(g_automated_event_stack[g_automated_event_stack_pos]);
+                    }
                 }
-            }
-            // Focus the middle item: its tooltip centres, so every slot must peek
-            // out on at least one side — a 1-slot frame after this is a real
-            // generation gap, not tooltip coverage (cf. #1756).
-            g_game_state.ui_anim.highlighted_item = 1;
-            // Pin the faces: rank/suit/edition otherwise re-roll every boot and no
-            // two captures agree. 3/6/10 across suits and both deck halves.
-            {
-                static const int _fr[3] = {2, 5, 9};
-                static const int _fs[3] = {0, 1, 2};
-                for (int _fi = 0; _fi < 3 && _fi < g_game_state.shop.booster_total_items; _fi++) {
-                    g_game_state.shop.booster_items[_fi].info.card.rank = _fr[_fi];
-                    g_game_state.shop.booster_items[_fi].info.card.suit = _fs[_fi];
-                    g_game_state.shop.booster_items[_fi].info.card.edition = CARD_EDITION_BASE;
-                    g_game_state.shop.booster_items[_fi].info.card.enhancement = 0;
+                // Focus the middle item: its tooltip centres, so every slot must peek
+                // out on at least one side — a 1-slot frame after this is a real
+                // generation gap, not tooltip coverage (cf. #1756).
+                g_game_state.ui_anim.highlighted_item = 1;
+                // Pin the faces: rank/suit/edition otherwise re-roll every boot and no
+                // two captures agree. 3/6/10 across suits and both deck halves.
+                {
+                    static const int _fr[3] = {2, 5, 9};
+                    static const int _fs[3] = {0, 1, 2};
+                    for (int _fi = 0; _fi < 3 && _fi < g_game_state.shop.booster_total_items; _fi++) {
+                        g_game_state.shop.booster_items[_fi].info.card.rank = _fr[_fi];
+                        g_game_state.shop.booster_items[_fi].info.card.suit = _fs[_fi];
+                        g_game_state.shop.booster_items[_fi].info.card.edition = CARD_EDITION_BASE;
+                        g_game_state.shop.booster_items[_fi].info.card.enhancement = 0;
+                    }
                 }
-            }
-        } else if (render_screen == 13) {
-            // #2022: the pause overlay. Reachable in EVERY run — START on a gameplay
-            // screen opens it — and it was one of four in-run substages with no render
-            // slot, so a regression here shipped as a fully green gate.
-            //
-            // The warp mirrors the real trigger (game_input_update_pause_trigger,
-            // game_input.c:75): keep the CURRENT stage and swap in PAUSE_OVERLAY, so
-            // the overlay draws over live gameplay rather than over an empty scene.
-            // Ingame is the stage that matters most — it is the one a player pauses in
-            // mid-round — and it is also the only one where a deal exists, so the same
-            // seeded deal every other ingame slot records is what shows behind the
-            // panel. Without the pump the hand is not DEALT at frame 0 (DRAW_TIMSPAN
-            // is 6 frames per card, #1844), so the pause would cover an empty play area
-            // and witness nothing of the state it interrupts.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            {
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-                _deal = 0;
-                while (_deal++ < 600 && g_automated_event != 0 && g_automated_event->event_id != AUTOMATED_EVENT_NONE)
-                    automated_event_run();
-            }
-            // The pause trigger also pins highlighted_item to 0; without it the panel
-            // opens with whatever the warp left focused and the resume/quit highlight
-            // is not the one a player sees.
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_PAUSE_OVERLAY);
-            g_game_state.ui_anim.highlighted_item = 0;
-        } else if (render_screen == 14) {
-            // #2022: the booster HAND — the panel where a player picks from the cards
-            // an arcana or spectral pack dealt. Distinct from slot 9 (BOOSTER_NO_HAND,
-            // a standard pack): #1831's slot 12 covers the shop after a purchase, so
-            // this is the only slot that witnesses a pack opened *with a hand*.
-            //
-            // The warp buys an ARCANA pack, because that is the only route into
-            // BOOSTER_HAND: events_actions_blind_booster.c:412 sends arcana and
-            // spectral there and every other pack type to BOOSTER_NO_HAND. Arcana
-            // over spectral so the drawn cards are the plain deck the hand is dealt
-            // from.
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.economy.wealth = 100;
-            g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_ARCANA;
-            g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
-            g_game_state.shop.boosters[0].available = true;
-            // #2886: the pack this warp plants is the LIVE count; capacity belongs
-            // to the run's settings and must not be patched to make the buy land.
-            if (g_game_state.shop.booster_count < 1)
-                g_game_state.shop.booster_count = 1;
-            g_game_state.ui_anim.highlighted_item = 0;
-            if (game_buy_booster()) {
-                int _warp_frames = 0;
-                // Wait for the substage the buy routes to, then drain the rest of the
-                // open event so the frame loop starts settled rather than mid-ceremony
-                // — the same two-phase pump slot 9 uses, for the same reason.
-                while (_warp_frames++ < 400 && (g_game_state.stage_state.stage != GAME_STAGE_SHOP ||
-                                                g_game_state.stage_state.sub_stage != GAME_SUBSTAGE_SHOP_BOOSTER_HAND))
-                    automated_event_run();
-                _warp_frames = 0;
-                while (_warp_frames++ < 600 && g_automated_event_stack_pos >= 0 && g_automated_event != 0 &&
-                       g_automated_event->event_id != AUTOMATED_EVENT_NONE) {
-                    automated_event_run();
-                    if (g_automated_event_stack_pos < 0)
-                        break;
-                    g_automated_event = &(g_automated_event_stack[g_automated_event_stack_pos]);
+            } else if (render_screen == 13) {
+                // #2022: the pause overlay. Reachable in EVERY run — START on a gameplay
+                // screen opens it — and it was one of four in-run substages with no render
+                // slot, so a regression here shipped as a fully green gate.
+                //
+                // The warp mirrors the real trigger (game_input_update_pause_trigger,
+                // game_input.c:75): keep the CURRENT stage and swap in PAUSE_OVERLAY, so
+                // the overlay draws over live gameplay rather than over an empty scene.
+                // Ingame is the stage that matters most — it is the one a player pauses in
+                // mid-round — and it is also the only one where a deal exists, so the same
+                // seeded deal every other ingame slot records is what shows behind the
+                // panel. Without the pump the hand is not DEALT at frame 0 (DRAW_TIMSPAN
+                // is 6 frames per card, #1844), so the pause would cover an empty play area
+                // and witness nothing of the state it interrupts.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                {
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                    _deal = 0;
+                    while (_deal++ < 600 && g_automated_event != 0 &&
+                           g_automated_event->event_id != AUTOMATED_EVENT_NONE)
+                        automated_event_run();
                 }
-            }
-            // Focus the middle card, as slot 9 does for items: a hand wider than the
-            // panel would otherwise clip the focused card's tooltip entirely.
-            g_game_state.ui_anim.highlighted_item = 1;
-        } else if (render_screen == 15) {
-            // #2022: the run-end panel after a WIN. Its trigger
-            // (events_actions.c:779, the win action) does three things in order —
-            // invalidate the endgame screen, go to the substage, then animate the
-            // panel in from y=300. The animation is the part a warp has to finish or
-            // omit: at frame 120 the ease-out has long settled on its own, so leaving
-            // it to run is correct, but a warp that set the panel y without the
-            // animation would draw it at 300 and capture an off-screen panel.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            {
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-            }
-            ui_screen_invalidate(UI_SCREEN_ENDGAME);
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON_END);
-            // The trigger's entrance, reproduced rather than skipped (#842): the panel
-            // slides up over 0.33s and the dump at frame 120 lands settled.
-            g_game_state.misc.endgame_panel_y = 300.0f;
-            if (g_settings.reduced_motion)
-                g_game_state.misc.endgame_panel_y = 0.0f;
-            else
-                anim_to(&g_game_state.misc.endgame_panel_y, 0.0f, 0.33f, EASE_OUT_CUBIC);
-        } else if (render_screen == 16) {
-            // #2022: the run-end panel after a LOSS — the mirror of slot 15, and a
-            // distinct surface: it is the one panel a player sees on a failed run, and
-            // nothing else in the sweep renders it.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            {
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-            }
-            ui_screen_invalidate(UI_SCREEN_ENDGAME);
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);
-            g_game_state.misc.endgame_panel_y = 300.0f;
-            if (g_settings.reduced_motion)
-                g_game_state.misc.endgame_panel_y = 0.0f;
-            else
-                anim_to(&g_game_state.misc.endgame_panel_y, 0.0f, 0.33f, EASE_OUT_CUBIC);
-        } else if (render_screen == 12) {
-            // #1831: the shop a joker-pack purchase returns to. Slot 9 dumps the
-            // pack open; nothing reached the state the bug actually broke — the
-            // shop AFTER a pack is taken. game_input_update() dispatches on
-            // input_focused_zone alone, and returning from a pack used to leave
-            // BOOSTER_ITEMS focused, so the pack handler ran against a closed pack
-            // and no shop action was reachable.
-            //
-            // Land in the shop with a Buffoon (joker) pack in stock and plenty of
-            // wealth, BEFORE buying: buying it and taking a joker is the only way
-            // to reach the broken state by hand, and a warp that arrived after the
-            // fact would have already run the return path under test.
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.economy.wealth = 100;
-            // Buffoon: the pack type in the report, and the one that routes through
-            // the _NO_HAND sub-stage. Standard and Celestial share that route, so
-            // this slot covers three of the five pack types.
-            g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_BUFFOON;
-            g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_JUMBO;
-            g_game_state.shop.boosters[0].available = true;
-            // #2886: the pack this warp plants is the LIVE count; capacity belongs
-            // to the run's settings and must not be patched to make the buy land.
-            if (g_game_state.shop.booster_count < 1)
-                g_game_state.shop.booster_count = 1;
-            // Pin the faces so the joker offered is the same on every boot.
-            g_game_state.ui_anim.highlighted_item = 0;
-        } else if (render_screen == 2) {
-            // #1844: the settled in-game screen. Every other stage screen with a
-            // non-trivial state has an explicit preset; ingame had none, so it fell
-            // through to game_go_to_stage(2, 0) (main.c below), which seeds no
-            // deal, no hand and no selection. The frame then recorded whatever
-            // natural progression had produced by frame 120 — and that is not a
-            // stable thing to record against, because any change to deal or input
-            // timing moves it. The golden drifted 5157px against a perfectly
-            // deterministic build (two captures compared 0px apart).
-            //
-            // This preset pins the state the way #1769's slot 11 pins mid-scoring:
-            // warp in, pump the deal to completion, then set a known hand and a
-            // known selection. The canonical state for this screen is the idle one
-            // — PICK_HAND with nothing selected, which is what a player sees on
-            // entering a round. Nothing is scored, so no count animation is running
-            // and the frame is stable frame-to-frame.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            // Stage changes defer through the slide transition (#1676): settle the
-            // slide so the hand exists before anything reads it.
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            {
-                // The hand is DEALT by an event, not present at warp time
-                // (DRAW_TIMESPAN is 6 frames per card), so hand.card_count is 0 at
-                // frame 0. Pump it to completion, then let the deal animation
-                // settle so the cards are at rest and the spread is measurable.
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-                _deal = 0;
-                while (_deal++ < 600 && g_automated_event != 0 && g_automated_event->event_id != AUTOMATED_EVENT_NONE)
-                    automated_event_run();
-            }
-            // Pin the faces. Rank/suit otherwise re-roll every boot, which is why
-            // no two captures of an unseeded hand can be compared.
-            //
-            // Pin ALL of card_count, not the first five: the deal is 8 cards, so a
-            // five-card loop left cards 5-7 random and the frame would re-drift on
-            // any rebuild that changed the deal.
-            //
-            // Ranks are chosen so cards 0 and 1 are the SAME rank in different
-            // suits — the two the preset selects — which makes the selection a real
-            // Pair. That matters because the sidebar hand line is the #1844
-            // surface: with a pair selected it must show "Pair Lv… base+mult", so
-            // the frame witnesses the hand-name path rather than the empty one.
-            // The rest are distinct ranks so no second hand is made.
-            {
-                static const int _r[8] = {2, 2, 9, 7, 12, 4, 10, 3};
-                static const int _s[8] = {0, 1, 2, 3, 0, 1, 2, 3};
+                // The pause trigger also pins highlighted_item to 0; without it the panel
+                // opens with whatever the warp left focused and the resume/quit highlight
+                // is not the one a player sees.
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_PAUSE_OVERLAY);
+                g_game_state.ui_anim.highlighted_item = 0;
+            } else if (render_screen == 14) {
+                // #2022: the booster HAND — the panel where a player picks from the cards
+                // an arcana or spectral pack dealt. Distinct from slot 9 (BOOSTER_NO_HAND,
+                // a standard pack): #1831's slot 12 covers the shop after a purchase, so
+                // this is the only slot that witnesses a pack opened *with a hand*.
+                //
+                // The warp buys an ARCANA pack, because that is the only route into
+                // BOOSTER_HAND: events_actions_blind_booster.c:412 sends arcana and
+                // spectral there and every other pack type to BOOSTER_NO_HAND. Arcana
+                // over spectral so the drawn cards are the plain deck the hand is dealt
+                // from.
+                game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.economy.wealth = 100;
+                g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_ARCANA;
+                g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+                g_game_state.shop.boosters[0].available = true;
+                // #2886: the pack this warp plants is the LIVE count; capacity belongs
+                // to the run's settings and must not be patched to make the buy land.
+                if (g_game_state.shop.booster_count < 1)
+                    g_game_state.shop.booster_count = 1;
+                g_game_state.ui_anim.highlighted_item = 0;
+                if (game_buy_booster()) {
+                    int _warp_frames = 0;
+                    // Wait for the substage the buy routes to, then drain the rest of the
+                    // open event so the frame loop starts settled rather than mid-ceremony
+                    // — the same two-phase pump slot 9 uses, for the same reason.
+                    while (_warp_frames++ < 400 &&
+                           (g_game_state.stage_state.stage != GAME_STAGE_SHOP ||
+                            g_game_state.stage_state.sub_stage != GAME_SUBSTAGE_SHOP_BOOSTER_HAND))
+                        automated_event_run();
+                    _warp_frames = 0;
+                    while (_warp_frames++ < 600 && g_automated_event_stack_pos >= 0 && g_automated_event != 0 &&
+                           g_automated_event->event_id != AUTOMATED_EVENT_NONE) {
+                        automated_event_run();
+                        if (g_automated_event_stack_pos < 0)
+                            break;
+                        g_automated_event = &(g_automated_event_stack[g_automated_event_stack_pos]);
+                    }
+                }
+                // Focus the middle card, as slot 9 does for items: a hand wider than the
+                // panel would otherwise clip the focused card's tooltip entirely.
+                g_game_state.ui_anim.highlighted_item = 1;
+            } else if (render_screen == 15) {
+                // #2022: the run-end panel after a WIN. Its trigger
+                // (events_actions.c:779, the win action) does three things in order —
+                // invalidate the endgame screen, go to the substage, then animate the
+                // panel in from y=300. The animation is the part a warp has to finish or
+                // omit: at frame 120 the ease-out has long settled on its own, so leaving
+                // it to run is correct, but a warp that set the panel y without the
+                // animation would draw it at 300 and capture an off-screen panel.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                {
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                }
+                ui_screen_invalidate(UI_SCREEN_ENDGAME);
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON_END);
+                // The trigger's entrance, reproduced rather than skipped (#842): the panel
+                // slides up over 0.33s and the dump at frame 120 lands settled.
+                g_game_state.misc.endgame_panel_y = 300.0f;
+                if (g_settings.reduced_motion)
+                    g_game_state.misc.endgame_panel_y = 0.0f;
+                else
+                    anim_to(&g_game_state.misc.endgame_panel_y, 0.0f, 0.33f, EASE_OUT_CUBIC);
+            } else if (render_screen == 16) {
+                // #2022: the run-end panel after a LOSS — the mirror of slot 15, and a
+                // distinct surface: it is the one panel a player sees on a failed run, and
+                // nothing else in the sweep renders it.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                {
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                }
+                ui_screen_invalidate(UI_SCREEN_ENDGAME);
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);
+                g_game_state.misc.endgame_panel_y = 300.0f;
+                if (g_settings.reduced_motion)
+                    g_game_state.misc.endgame_panel_y = 0.0f;
+                else
+                    anim_to(&g_game_state.misc.endgame_panel_y, 0.0f, 0.33f, EASE_OUT_CUBIC);
+            } else if (render_screen == 12) {
+                // #1831: the shop a joker-pack purchase returns to. Slot 9 dumps the
+                // pack open; nothing reached the state the bug actually broke — the
+                // shop AFTER a pack is taken. game_input_update() dispatches on
+                // input_focused_zone alone, and returning from a pack used to leave
+                // BOOSTER_ITEMS focused, so the pack handler ran against a closed pack
+                // and no shop action was reachable.
+                //
+                // Land in the shop with a Buffoon (joker) pack in stock and plenty of
+                // wealth, BEFORE buying: buying it and taking a joker is the only way
+                // to reach the broken state by hand, and a warp that arrived after the
+                // fact would have already run the return path under test.
+                game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.economy.wealth = 100;
+                // Buffoon: the pack type in the report, and the one that routes through
+                // the _NO_HAND sub-stage. Standard and Celestial share that route, so
+                // this slot covers three of the five pack types.
+                g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_BUFFOON;
+                g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_JUMBO;
+                g_game_state.shop.boosters[0].available = true;
+                // #2886: the pack this warp plants is the LIVE count; capacity belongs
+                // to the run's settings and must not be patched to make the buy land.
+                if (g_game_state.shop.booster_count < 1)
+                    g_game_state.shop.booster_count = 1;
+                // Pin the faces so the joker offered is the same on every boot.
+                g_game_state.ui_anim.highlighted_item = 0;
+            } else if (render_screen == 2) {
+                // #1844: the settled in-game screen. Every other stage screen with a
+                // non-trivial state has an explicit preset; ingame had none, so it fell
+                // through to game_go_to_stage(2, 0) (main.c below), which seeds no
+                // deal, no hand and no selection. The frame then recorded whatever
+                // natural progression had produced by frame 120 — and that is not a
+                // stable thing to record against, because any change to deal or input
+                // timing moves it. The golden drifted 5157px against a perfectly
+                // deterministic build (two captures compared 0px apart).
+                //
+                // This preset pins the state the way #1769's slot 11 pins mid-scoring:
+                // warp in, pump the deal to completion, then set a known hand and a
+                // known selection. The canonical state for this screen is the idle one
+                // — PICK_HAND with nothing selected, which is what a player sees on
+                // entering a round. Nothing is scored, so no count animation is running
+                // and the frame is stable frame-to-frame.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                // Stage changes defer through the slide transition (#1676): settle the
+                // slide so the hand exists before anything reads it.
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                {
+                    // The hand is DEALT by an event, not present at warp time
+                    // (DRAW_TIMESPAN is 6 frames per card), so hand.card_count is 0 at
+                    // frame 0. Pump it to completion, then let the deal animation
+                    // settle so the cards are at rest and the spread is measurable.
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                    _deal = 0;
+                    while (_deal++ < 600 && g_automated_event != 0 &&
+                           g_automated_event->event_id != AUTOMATED_EVENT_NONE)
+                        automated_event_run();
+                }
+                // Pin the faces. Rank/suit otherwise re-roll every boot, which is why
+                // no two captures of an unseeded hand can be compared.
+                //
+                // Pin ALL of card_count, not the first five: the deal is 8 cards, so a
+                // five-card loop left cards 5-7 random and the frame would re-drift on
+                // any rebuild that changed the deal.
+                //
+                // Ranks are chosen so cards 0 and 1 are the SAME rank in different
+                // suits — the two the preset selects — which makes the selection a real
+                // Pair. That matters because the sidebar hand line is the #1844
+                // surface: with a pair selected it must show "Pair Lv… base+mult", so
+                // the frame witnesses the hand-name path rather than the empty one.
+                // The rest are distinct ranks so no second hand is made.
+                {
+                    static const int _r[8] = {2, 2, 9, 7, 12, 4, 10, 3};
+                    static const int _s[8] = {0, 1, 2, 3, 0, 1, 2, 3};
+                    for (int _i = 0; _i < g_game_state.hand.card_count; _i++) {
+                        struct Card *_c = g_game_state.hand.cards[_i];
+                        if (!_c)
+                            continue;
+                        _c->rank = _r[_i % 8];
+                        _c->suit = _s[_i % 8];
+                        _c->enhancement = 0;
+                        _c->edition = CARD_EDITION_BASE;
+                        _c->selected = false;
+                    }
+                }
+                // Select cards 0 and 1 — the pair. Two facts in one frame: the sidebar
+                // shows a live hand name and a live score, AND the selected cards are
+                // drawn lifted, so the selection/hover treatment is witnessed too.
+                for (int _i = 0; _i < 2 && _i < g_game_state.hand.card_count; _i++)
+                    if (g_game_state.hand.cards[_i])
+                        g_game_state.hand.cards[_i]->selected = true;
+                g_game_state.scoring.selected_cards_count = MIN(2, g_game_state.hand.card_count);
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
+                g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
+                g_game_state.ui_anim.highlighted_item = 0;
+                // Derive the poker hand and the scoreboard from the selection through
+                // the real call the input path makes (input_game.c:257), rather than
+                // writing the values in. That is the point: a poked-in score would
+                // witness a number the game never produced.
+                {
+                    struct Card *_sel[5];
+                    int _sc[5];
+                    int _sc_count = 0;
+                    int _n = 0;
+                    for (int _i = 0; _i < g_game_state.hand.card_count && _n < 5; _i++)
+                        if (g_game_state.hand.cards[_i] && g_game_state.hand.cards[_i]->selected)
+                            _sel[_n++] = g_game_state.hand.cards[_i];
+                    g_game_state.scoring.current_poker_hand = game_get_selected_poker_hand(_sel, _n, _sc, &_sc_count);
+                    if (g_game_state.scoring.current_poker_hand == GAME_POKER_HAND_NONE) {
+                        g_game_state.scoring.current_base_chips = 0;
+                        g_game_state.scoring.current_base_mult = 0;
+                        g_game_state.scoring.current_xmult = 1.0f;
+                    }
+                }
+                // #2473: the layout is the real fan (src/hand_layout.c), and this
+                // preset dumps a settled frame. Apply the arrange targets, then
+                // park the movement springs on them (no runtime to step a spring
+                // toy through). Selection lift is a draw-time spring, not a
+                // position here.
+                game_set_card_hand_final_positions();
                 for (int _i = 0; _i < g_game_state.hand.card_count; _i++) {
-                    struct Card *_c = g_game_state.hand.cards[_i];
-                    if (!_c)
-                        continue;
-                    _c->rank = _r[_i % 8];
-                    _c->suit = _s[_i % 8];
-                    _c->enhancement = 0;
-                    _c->edition = CARD_EDITION_BASE;
-                    _c->selected = false;
+                    struct DrawObject *_d = &g_game_state.hand.cards[_i]->draw;
+                    _d->initial_x = _d->x = _d->final_x;
+                    _d->initial_y = _d->y = _d->final_y;
                 }
-            }
-            // Select cards 0 and 1 — the pair. Two facts in one frame: the sidebar
-            // shows a live hand name and a live score, AND the selected cards are
-            // drawn lifted, so the selection/hover treatment is witnessed too.
-            for (int _i = 0; _i < 2 && _i < g_game_state.hand.card_count; _i++)
-                if (g_game_state.hand.cards[_i])
-                    g_game_state.hand.cards[_i]->selected = true;
-            g_game_state.scoring.selected_cards_count = MIN(2, g_game_state.hand.card_count);
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
-            g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
-            g_game_state.ui_anim.highlighted_item = 0;
-            // Derive the poker hand and the scoreboard from the selection through
-            // the real call the input path makes (input_game.c:257), rather than
-            // writing the values in. That is the point: a poked-in score would
-            // witness a number the game never produced.
-            {
-                struct Card *_sel[5];
-                int _sc[5];
-                int _sc_count = 0;
-                int _n = 0;
-                for (int _i = 0; _i < g_game_state.hand.card_count && _n < 5; _i++)
-                    if (g_game_state.hand.cards[_i] && g_game_state.hand.cards[_i]->selected)
-                        _sel[_n++] = g_game_state.hand.cards[_i];
-                g_game_state.scoring.current_poker_hand = game_get_selected_poker_hand(_sel, _n, _sc, &_sc_count);
-                if (g_game_state.scoring.current_poker_hand == GAME_POKER_HAND_NONE) {
-                    g_game_state.scoring.current_base_chips = 0;
-                    g_game_state.scoring.current_base_mult = 0;
-                    g_game_state.scoring.current_xmult = 1.0f;
+            } else if (render_screen == 11) {
+                // #1769: mid-scoring. Every other render-test slot dumps a settled
+                // screen; the scoring coroutine is the one surface whose whole point
+                // is motion between states, so a frame-120 settled dump cannot see it.
+                // This slot reaches scoring the way a player does — warp to ingame,
+                // select cards, then start the score event — and the dump tick is
+                // pinned by RENDER_TEST_DUMP_FRAME to a mid-count frame.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                // Stage changes defer through the slide transition (#1676): settle the
+                // slide so the hand exists before anything selects from it.
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                // The hand is DEALT by an event, not present at warp time — DRAW_TIMESPAN
+                // is 6 frames per card, so at frame 0 hand.card_count is still 0.
+                // Selecting here selected nothing and the score event never started
+                // (a capture of that came back with an empty play area). Pump the deal
+                // to completion first, the way the booster slot (9) pumps its own
+                // event, so the hand exists before anything touches it.
+                {
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                    // Let any remaining deal animation settle too, so the cards are at
+                    // rest and the scored row is measured from a stable spread.
+                    _deal = 0;
+                    while (_deal++ < 600 && g_automated_event != 0 &&
+                           g_automated_event->event_id != AUTOMATED_EVENT_NONE)
+                        automated_event_run();
                 }
-            }
-            // #2473: the layout is the real fan (src/hand_layout.c), and this
-            // preset dumps a settled frame. Apply the arrange targets, then
-            // park the movement springs on them (no runtime to step a spring
-            // toy through). Selection lift is a draw-time spring, not a
-            // position here.
-            game_set_card_hand_final_positions();
-            for (int _i = 0; _i < g_game_state.hand.card_count; _i++) {
-                struct DrawObject *_d = &g_game_state.hand.cards[_i]->draw;
-                _d->initial_x = _d->x = _d->final_x;
-                _d->initial_y = _d->y = _d->final_y;
-            }
-        } else if (render_screen == 11) {
-            // #1769: mid-scoring. Every other render-test slot dumps a settled
-            // screen; the scoring coroutine is the one surface whose whole point
-            // is motion between states, so a frame-120 settled dump cannot see it.
-            // This slot reaches scoring the way a player does — warp to ingame,
-            // select cards, then start the score event — and the dump tick is
-            // pinned by RENDER_TEST_DUMP_FRAME to a mid-count frame.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            // Stage changes defer through the slide transition (#1676): settle the
-            // slide so the hand exists before anything selects from it.
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            // The hand is DEALT by an event, not present at warp time — DRAW_TIMESPAN
-            // is 6 frames per card, so at frame 0 hand.card_count is still 0.
-            // Selecting here selected nothing and the score event never started
-            // (a capture of that came back with an empty play area). Pump the deal
-            // to completion first, the way the booster slot (9) pumps its own
-            // event, so the hand exists before anything touches it.
-            {
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-                // Let any remaining deal animation settle too, so the cards are at
-                // rest and the scored row is measured from a stable spread.
-                _deal = 0;
-                while (_deal++ < 600 && g_automated_event != 0 && g_automated_event->event_id != AUTOMATED_EVENT_NONE)
-                    automated_event_run();
-            }
-            // Select a deterministic 5-card hand so the scored row is wide enough
-            // to read the even spread at a glance. Guarded now that the hand is
-            // actually dealt — an unguarded loop here silently selected nothing.
-            for (int _si = 0; _si < 5 && _si < g_game_state.hand.card_count; _si++) {
-                g_game_state.hand.cards[_si]->selected = true;
-                g_game_state.hand.cards[_si]->rank = _si % 13;
-                g_game_state.hand.cards[_si]->suit = _si % 4;
-                g_game_state.hand.cards[_si]->enhancement = 0;
-                g_game_state.hand.cards[_si]->edition = CARD_EDITION_BASE;
-            }
-            g_game_state.scoring.selected_cards_count = MIN(5, g_game_state.hand.card_count);
-            g_game_state.scoring.current_hands = 3;
-            g_game_state.ui_anim.highlighted_item = 0;
-            // The same call the SQUARE press makes (input_game.c:296) once its
-            // preconditions hold — the play path, not a state poke.
-            if (g_game_state.scoring.selected_cards_count > 0 && game_util_can_play_hand()) {
-                game_util_press_play_boss_effects();
-                automated_event_set(AUTOMATED_EVENT_SCORE, 0);
-                g_game_state.scoring.current_hands--;
-            }
-        } else if (render_screen == 17) {
-            // #2022/#2045: DECK_INFO — the deck-info overlay, opened from ingame with
-            // L on the hand/action zones. It is a SUBSTAGE of GAME_STAGE_INGAME
-            // (GAME_SUBSTAGE_DECK_INFO == 10), so no stage number lands on it, and
-            // it is the one substage that owns a screen_layer of its own
-            // (LAYER_DECK_INFO, game_state.c:693) — reached only by going through
-            // game_go_to_stage, which is also what draws the offscreen deck
-            // (game_state.c:713-718 calls game_draw_offscreen_deck_info() on entry).
-            // A bare sub_stage assignment would skip that draw and dump an empty
-            // panel.
-            //
-            // Route: the same two calls the L press makes (input_game.c:177) — a
-            // settled ingame with a dealt hand, then the overlay. The deal is pumped
-            // rather than assumed, because the overlay's own close-zone and the
-            // layer's backdrop both read hand state.
-            game_go_to_stage(GAME_STAGE_INGAME, 0);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            {
-                int _deal = 0;
-                while (_deal++ < 600 && g_game_state.hand.card_count == 0)
-                    automated_event_run();
-            }
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_DECK_INFO);
-            // #2042's trap in its other form: the panel is laid out from the dealt
-            // deck, so pin the cursor off-card. -1/-1 is the builder's own "nothing
-            // highlighted" state (game_state.c:716) — a card highlighted here would
-            // draw the detail pane, which is a DIFFERENT screen and would hash
-            // consistently as one.
-            g_game_state.deck_info.current_card_x = -1;
-            g_game_state.deck_info.current_card_y = -1;
-            g_game_state.ui_anim.highlighted_item = 0;
-        } else if (render_screen == 18) {
-            // #2022/#2045: MENU_TRANSITION_TO_BLINDS — the shuffle-and-deal ceremony
-            // between run setup and the first blind. A menu substage, so no stage
-            // number reaches it. Reached the way the player does: the START press in
-            // run setup (ui_run_setup.c:779-784) resets the run, then sets the
-            // substage and zeroes splash_ticks.
-            //
-            // THE FRAME IS PART OF THE ARM, and this is #2042's endgame_panel_y trap
-            // in a different guise. game_input_update_menu() advances splash_ticks
-            // every frame and calls game_start_run() the moment it passes 55
-            // (input_menu.c:869-880), so by the default frame 120 this substage is
-            // GONE and the frame would show the run already started — a real screen,
-            // the wrong one, hashing consistently.
-            //
-            // #2058 chose the tick, and the choice is the whole point. The fade is
-            // alpha = t/30 (menu.c:304), the deal starts at tick 15, and the hand-off
-            // is at 55 — so the two animations are mutually exclusive by construction:
-            //   tick   overlay   cards dealt   settled in hand band
-            //   20     0.67      6              0
-            //   24     0.80      8              1
-            //   30     1.00      8              8  <- deal finishes as the fade does
-            // No tick shows a settled fan, and the substage's only frame at tick 54 is
-            // 9 distinct colours — black by arithmetic, not by misconfiguration.
-            //
-            // So the arm pins tick 20, not 54. A 9-colour frame is an insensitive
-            // golden: it moves only if the fade ramp itself changes. Tick 20 carries
-            // the menu, the fade wash, the six cards in flight and the card texture at
-            // once, so a shift in deal timing, a failed texture load, or a z-order
-            // change all move the frame. That is what a golden is for.
-            //
-            // The fade is deliberately NOT slowed to make this legible (#2058's own
-            // rule). This aims the camera earlier; it does not touch the animation.
-            game_restart_game();
-            g_game_state.setup.selected_back = 0;
-            g_game_state.setup.selected_stake = 0;
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS;
-            g_game_state.ui_anim.splash_ticks = 0;
-            g_game_state.ui_anim.dealing_complete = false;
-            // Freeze the ceremony at tick 20 (see the #2058 rationale above). Held
-            // every frame by the per-frame pin below, so the dump is deterministic
-            // instead of landing wherever the counter happened to be.
-            {
-                int _t = 0;
-                while (_t++ < 20) {
-                    g_game_state.ui_anim.splash_ticks++;
-                    if (g_game_state.ui_anim.splash_ticks >= 20)
-                        break;
+                // Select a deterministic 5-card hand so the scored row is wide enough
+                // to read the even spread at a glance. Guarded now that the hand is
+                // actually dealt — an unguarded loop here silently selected nothing.
+                for (int _si = 0; _si < 5 && _si < g_game_state.hand.card_count; _si++) {
+                    g_game_state.hand.cards[_si]->selected = true;
+                    g_game_state.hand.cards[_si]->rank = _si % 13;
+                    g_game_state.hand.cards[_si]->suit = _si % 4;
+                    g_game_state.hand.cards[_si]->enhancement = 0;
+                    g_game_state.hand.cards[_si]->edition = CARD_EDITION_BASE;
                 }
+                g_game_state.scoring.selected_cards_count = MIN(5, g_game_state.hand.card_count);
+                g_game_state.scoring.current_hands = 3;
+                g_game_state.ui_anim.highlighted_item = 0;
+                // The same call the SQUARE press makes (input_game.c:296) once its
+                // preconditions hold — the play path, not a state poke.
+                if (g_game_state.scoring.selected_cards_count > 0 && game_util_can_play_hand()) {
+                    game_util_press_play_boss_effects();
+                    automated_event_set(AUTOMATED_EVENT_SCORE, 0);
+                    g_game_state.scoring.current_hands--;
+                }
+            } else if (render_screen == 17) {
+                // #2022/#2045: DECK_INFO — the deck-info overlay, opened from ingame with
+                // L on the hand/action zones. It is a SUBSTAGE of GAME_STAGE_INGAME
+                // (GAME_SUBSTAGE_DECK_INFO == 10), so no stage number lands on it, and
+                // it is the one substage that owns a screen_layer of its own
+                // (LAYER_DECK_INFO, game_state.c:693) — reached only by going through
+                // game_go_to_stage, which is also what draws the offscreen deck
+                // (game_state.c:713-718 calls game_draw_offscreen_deck_info() on entry).
+                // A bare sub_stage assignment would skip that draw and dump an empty
+                // panel.
+                //
+                // Route: the same two calls the L press makes (input_game.c:177) — a
+                // settled ingame with a dealt hand, then the overlay. The deal is pumped
+                // rather than assumed, because the overlay's own close-zone and the
+                // layer's backdrop both read hand state.
+                game_go_to_stage(GAME_STAGE_INGAME, 0);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                {
+                    int _deal = 0;
+                    while (_deal++ < 600 && g_game_state.hand.card_count == 0)
+                        automated_event_run();
+                }
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_DECK_INFO);
+                // #2042's trap in its other form: the panel is laid out from the dealt
+                // deck, so pin the cursor off-card. -1/-1 is the builder's own "nothing
+                // highlighted" state (game_state.c:716) — a card highlighted here would
+                // draw the detail pane, which is a DIFFERENT screen and would hash
+                // consistently as one.
+                g_game_state.deck_info.current_card_x = -1;
+                g_game_state.deck_info.current_card_y = -1;
+                g_game_state.ui_anim.highlighted_item = 0;
+            } else if (render_screen == 18) {
+                // #2022/#2045: MENU_TRANSITION_TO_BLINDS — the shuffle-and-deal ceremony
+                // between run setup and the first blind. A menu substage, so no stage
+                // number reaches it. Reached the way the player does: the START press in
+                // run setup (ui_run_setup.c:779-784) resets the run, then sets the
+                // substage and zeroes splash_ticks.
+                //
+                // THE FRAME IS PART OF THE ARM, and this is #2042's endgame_panel_y trap
+                // in a different guise. game_input_update_menu() advances splash_ticks
+                // every frame and calls game_start_run() the moment it passes 55
+                // (input_menu.c:869-880), so by the default frame 120 this substage is
+                // GONE and the frame would show the run already started — a real screen,
+                // the wrong one, hashing consistently.
+                //
+                // #2058 chose the tick, and the choice is the whole point. The fade is
+                // alpha = t/30 (menu.c:304), the deal starts at tick 15, and the hand-off
+                // is at 55 — so the two animations are mutually exclusive by construction:
+                //   tick   overlay   cards dealt   settled in hand band
+                //   20     0.67      6              0
+                //   24     0.80      8              1
+                //   30     1.00      8              8  <- deal finishes as the fade does
+                // No tick shows a settled fan, and the substage's only frame at tick 54 is
+                // 9 distinct colours — black by arithmetic, not by misconfiguration.
+                //
+                // So the arm pins tick 20, not 54. A 9-colour frame is an insensitive
+                // golden: it moves only if the fade ramp itself changes. Tick 20 carries
+                // the menu, the fade wash, the six cards in flight and the card texture at
+                // once, so a shift in deal timing, a failed texture load, or a z-order
+                // change all move the frame. That is what a golden is for.
+                //
+                // The fade is deliberately NOT slowed to make this legible (#2058's own
+                // rule). This aims the camera earlier; it does not touch the animation.
+                game_restart_game();
+                g_game_state.setup.selected_back = 0;
+                g_game_state.setup.selected_stake = 0;
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS;
+                g_game_state.ui_anim.splash_ticks = 0;
+                g_game_state.ui_anim.dealing_complete = false;
+                // Freeze the ceremony at tick 20 (see the #2058 rationale above). Held
+                // every frame by the per-frame pin below, so the dump is deterministic
+                // instead of landing wherever the counter happened to be.
+                {
+                    int _t = 0;
+                    while (_t++ < 20) {
+                        g_game_state.ui_anim.splash_ticks++;
+                        if (g_game_state.ui_anim.splash_ticks >= 20)
+                            break;
+                    }
+                }
+            } else if (render_screen == 19) {
+                // #2038: MENU_STATS — the run-statistics panel. A menu substage, so no
+                // stage number reaches it. The player's route is the STATS button on
+                // the options panel (ui_menu.c:62-71, options_on_stats), whose body is
+                // reproduced here because that handler is static: invalidate the
+                // options screen so the router stops treating it as current, hide the
+                // overlay, switch sub_stage, and drop focus. Skipping the invalidate
+                // leaves the options panel alive underneath and the frame shows two
+                // screens at once.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                ui_screen_invalidate(UI_SCREEN_OPTIONS);
+                ui_hide_overlay();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_STATS;
+                g_game_state.ui_anim.highlighted_item = 0;
+                g_focused_node = NULL;
+            } else if (render_screen == 20) {
+                // #2038: MENU_COLLECTION — the collection category view. The player's
+                // route is menu_on_collection (ui_menu.c:158-168): switch sub_stage and
+                // show the collection overlay. ui_update_collection() is called for an
+                // immediate build so frame 1 already has content (guarded out under
+                // HOST_TEST in the original) — without it the overlay builds on the
+                // next update and the dump catches it empty.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
+                g_game_state.ui_anim.highlighted_item = 0;
+                ui_show_overlay(OVERLAY_COLLECTION);
+                ui_update_collection();
+            } else if (render_screen == 21) {
+                // #2038: MENU_COLLECTION_LIST — one joker/voucher/tarot group. Reached
+                // from the category view by entering a category; the same sequence
+                // mem_measure.c:150-157 walks, which is the canonical way in.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
+                ui_show_overlay(OVERLAY_COLLECTION);
+                ui_update_collection();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION_LIST;
+                g_game_state.collection.page = 0;
+                g_game_state.ui_anim.highlighted_item = 0;
+                ui_update_collection();
+            } else if (render_screen == 22) {
+                // #2038: MENU_COLLECTION_DETAIL — a single entry. The CROSS press sets
+                // collection.selected_item from the grid highlight and switches sub_stage
+                // (input_menu.c:318-321); selected_item 0 is that first cell, so the
+                // detail pane has an entry to draw. Left at 0 by memset the pane is
+                // blank — a different-looking screen that still hashes consistently.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
+                ui_show_overlay(OVERLAY_COLLECTION);
+                ui_update_collection();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION_DETAIL;
+                g_game_state.collection.page = 0;
+                g_game_state.collection.selected_item = 0;
+                g_game_state.ui_anim.highlighted_item = 0;
+                ui_update_collection();
+            } else if (render_screen == 23) {
+                // #2038: MENU_CHALLENGES — the challenge list. The player reaches it
+                // from run setup's Challenges tab (input_menu.c:216-222), which
+                // invalidates the run-setup screen and switches sub_stage. The tab
+                // selection is pinned because the run-setup screen reads it.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.setup.active_tab = 2;
+                ui_screen_invalidate(UI_SCREEN_RUN_SETUP);
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_CHALLENGES;
+                g_game_state.ui_anim.highlighted_item = 0;
+            } else if (render_screen == 24) {
+                // #2038: MENU_PROFILE — menu_on_profile (ui_menu.c:170-175).
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_PROFILE;
+                g_game_state.ui_anim.highlighted_item = 0;
+                ui_show_overlay(OVERLAY_PROFILE);
+            } else if (render_screen == 25) {
+                // #2038: MENU_OPTIONS — menu_on_options (ui_menu.c:33-38). No container
+                // push, per that handler's own comment: the options modal is a screen
+                // with its own root, so pushing the shared container added nothing.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_OPTIONS;
+                g_game_state.ui_anim.highlighted_item = 0;
+                g_focused_node = NULL;
+            } else if (render_screen == 26) {
+                // #2038: MENU_LANGUAGE — menu_on_language (ui_menu.c:177-182).
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_LANGUAGE;
+                g_game_state.ui_anim.highlighted_item = 0;
+                ui_show_overlay(OVERLAY_LANGUAGE);
+            } else if (render_screen == 27) {
+                // #2038: MENU_HIGH_SCORES — the high-score table. The player's route is
+                // the menu item at input_menu.c:747-750, which switches sub_stage and
+                // nothing else.
+                game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
+                g_game_state.ui_anim.transition_alpha = 1.0f;
+                game_transition_advance();
+                g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_HIGH_SCORES;
+            } else if (render_screen > 0) {
+                game_go_to_stage(render_screen, 0);
             }
-        } else if (render_screen == 19) {
-            // #2038: MENU_STATS — the run-statistics panel. A menu substage, so no
-            // stage number reaches it. The player's route is the STATS button on
-            // the options panel (ui_menu.c:62-71, options_on_stats), whose body is
-            // reproduced here because that handler is static: invalidate the
-            // options screen so the router stops treating it as current, hide the
-            // overlay, switch sub_stage, and drop focus. Skipping the invalidate
-            // leaves the options panel alive underneath and the frame shows two
-            // screens at once.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            ui_screen_invalidate(UI_SCREEN_OPTIONS);
-            ui_hide_overlay();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_STATS;
-            g_game_state.ui_anim.highlighted_item = 0;
-            g_focused_node = NULL;
-        } else if (render_screen == 20) {
-            // #2038: MENU_COLLECTION — the collection category view. The player's
-            // route is menu_on_collection (ui_menu.c:158-168): switch sub_stage and
-            // show the collection overlay. ui_update_collection() is called for an
-            // immediate build so frame 1 already has content (guarded out under
-            // HOST_TEST in the original) — without it the overlay builds on the
-            // next update and the dump catches it empty.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
-            g_game_state.ui_anim.highlighted_item = 0;
-            ui_show_overlay(OVERLAY_COLLECTION);
-            ui_update_collection();
-        } else if (render_screen == 21) {
-            // #2038: MENU_COLLECTION_LIST — one joker/voucher/tarot group. Reached
-            // from the category view by entering a category; the same sequence
-            // mem_measure.c:150-157 walks, which is the canonical way in.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
-            ui_show_overlay(OVERLAY_COLLECTION);
-            ui_update_collection();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION_LIST;
-            g_game_state.collection.page = 0;
-            g_game_state.ui_anim.highlighted_item = 0;
-            ui_update_collection();
-        } else if (render_screen == 22) {
-            // #2038: MENU_COLLECTION_DETAIL — a single entry. The CROSS press sets
-            // collection.selected_item from the grid highlight and switches sub_stage
-            // (input_menu.c:318-321); selected_item 0 is that first cell, so the
-            // detail pane has an entry to draw. Left at 0 by memset the pane is
-            // blank — a different-looking screen that still hashes consistently.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION;
-            ui_show_overlay(OVERLAY_COLLECTION);
-            ui_update_collection();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_COLLECTION_DETAIL;
-            g_game_state.collection.page = 0;
-            g_game_state.collection.selected_item = 0;
-            g_game_state.ui_anim.highlighted_item = 0;
-            ui_update_collection();
-        } else if (render_screen == 23) {
-            // #2038: MENU_CHALLENGES — the challenge list. The player reaches it
-            // from run setup's Challenges tab (input_menu.c:216-222), which
-            // invalidates the run-setup screen and switches sub_stage. The tab
-            // selection is pinned because the run-setup screen reads it.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.setup.active_tab = 2;
-            ui_screen_invalidate(UI_SCREEN_RUN_SETUP);
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_CHALLENGES;
-            g_game_state.ui_anim.highlighted_item = 0;
-        } else if (render_screen == 24) {
-            // #2038: MENU_PROFILE — menu_on_profile (ui_menu.c:170-175).
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_PROFILE;
-            g_game_state.ui_anim.highlighted_item = 0;
-            ui_show_overlay(OVERLAY_PROFILE);
-        } else if (render_screen == 25) {
-            // #2038: MENU_OPTIONS — menu_on_options (ui_menu.c:33-38). No container
-            // push, per that handler's own comment: the options modal is a screen
-            // with its own root, so pushing the shared container added nothing.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_OPTIONS;
-            g_game_state.ui_anim.highlighted_item = 0;
-            g_focused_node = NULL;
-        } else if (render_screen == 26) {
-            // #2038: MENU_LANGUAGE — menu_on_language (ui_menu.c:177-182).
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_LANGUAGE;
-            g_game_state.ui_anim.highlighted_item = 0;
-            ui_show_overlay(OVERLAY_LANGUAGE);
-        } else if (render_screen == 27) {
-            // #2038: MENU_HIGH_SCORES — the high-score table. The player's route is
-            // the menu item at input_menu.c:747-750, which switches sub_stage and
-            // nothing else.
-            game_go_to_stage(GAME_STAGE_MENU, GAME_SUBSTAGE_MENU_DEFAULT);
-            g_game_state.ui_anim.transition_alpha = 1.0f;
-            game_transition_advance();
-            g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_HIGH_SCORES;
-        } else if (render_screen > 0) {
-            game_go_to_stage(render_screen, 0);
-        }
 #ifdef FRAMEBUFFER_DUMP
         // #1844: the util RNG seed moved to ABOVE this preset chain, so a
         // preset that pumps a deal (slots 2, 9, 11) gets the same draw on every
@@ -1504,13 +1561,20 @@ int main(int argc, char **argv) {
             if (frame == RENDER_TEST_DUMP_FRAME) {
                 graphics_begin_draw();
                 graphics_end_draw();
-                assetpoc_dump_sweep(-1); // -1 → frame_base.raw (legacy name)
+                if (render_batch_count > 1) {
+                    assetpoc_dump_batch(render_screen);
+                    if (render_batch_i == render_batch_count - 1)
+                        assetpoc_dump_sweep(-1); // final frame also lands as frame_base.raw
+                } else {
+                    assetpoc_dump_sweep(-1); // -1 → frame_base.raw (legacy name)
+                }
             }
 #endif // RENDER_TEST_DUMP_FRAMES
 #endif // FRAMEBUFFER_DUMP
         }
 #endif // INGAME_DUMP
 #endif // RENDER_TEST check
+        } // end render batch loop
 #elif defined(MEM_MEASURE)
         // Deterministic worst-case memory walk (AC1/AC4, #671) — boots to
         // menu, drives shop + booster + full collection + ingame, writes
