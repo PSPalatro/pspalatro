@@ -133,27 +133,58 @@ def count_lines(sha: str, top: str, exts: tuple[str, ...]) -> int:
     return count_paths(sha, names)
 
 
-def gh_json(args: list[str]) -> int:
-    out = subprocess.run(["gh", *args], cwd=root(), capture_output=True, text=True)
+def run_gh(args: list[str], extra: str = "") -> str:
+    try:
+        out = subprocess.run(["gh", *args], cwd=root(), capture_output=True, text=True)
+    except FileNotFoundError:
+        raise SystemExit("gh is not on PATH; the queue counts need `gh` and a network")
     if out.returncode != 0:
-        raise SystemExit(f"gh {' '.join(args)} failed: {out.stderr.strip()}\n"
-                         "The queue counts need `gh` and a network; --check does not.")
-    return int(out.stdout.strip() or 0)
+        msg = f"gh {' '.join(args)} failed: {out.stderr.strip()}"
+        if extra:
+            msg += "\n" + extra
+        raise SystemExit(msg)
+    return out.stdout
+
+
+def gh_json(args: list[str]) -> int:
+    raw = run_gh(args, "The queue counts need `gh` and a network; --check does not.")
+    try:
+        return int(raw.strip() or 0)
+    except ValueError:
+        raise SystemExit(f"gh {' '.join(args)} returned unexpected output: {raw.strip()[:120]!r}")
 
 
 def gh_list(args: list[str]) -> list[dict]:
     import json
-    out = subprocess.run(["gh", *args], cwd=root(), capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(f"gh {' '.join(args)} failed: {out.stderr.strip()}")
-    return json.loads(out.stdout or "[]")
+    raw = run_gh(args)
+    try:
+        data = json.loads(raw or "[]")
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"gh {' '.join(args)} returned invalid JSON: {exc}")
+    if not isinstance(data, list):
+        raise SystemExit(f"gh {' '.join(args)} returned {type(data).__name__}, expected a list")
+    return data
 
 
-def identity_block() -> str:
-    ref = mainline_ref()
-    sha = git("rev-parse", ref)
-    short = git("rev-parse", "--short", ref)
-    date = git("log", "-1", "--format=%ad", "--date=short", ref)
+def display_ref(ref: str) -> str:
+    return ref.replace("refs/remotes/", "").replace("refs/heads/", "")
+
+
+def identity_block(sha: str | None = None, ref_label: str | None = None) -> str:
+    """The identity/queue block, for the mainline tip or an explicit stamped sha.
+
+    `--check-online` passes the stamped sha and label so a page within the
+    freshness bound (or generated in a differently named public clone) is
+    judged against its own stamp, not against a newer mainline tip.
+    """
+    if sha is None:
+        ref = mainline_ref()
+        sha = git("rev-parse", ref)
+        label = display_ref(ref)
+    else:
+        label = ref_label or sha[:7]
+    short = git("rev-parse", "--short", sha)
+    date = git("log", "-1", "--format=%ad", "--date=short", sha)
     build = git("rev-list", "--count", sha)
     merges = git("rev-list", "--merges", "--count", sha)
     first = git("log", "--reverse", "--format=%ad", "--date=short", sha).splitlines()[0]
@@ -177,7 +208,7 @@ def identity_block() -> str:
     rows[2] = rows[2].format(open=open_n, closed=closed, prs=prs)
     return "\n".join([
         BEGIN,
-        f"**Verified:** {date}, `{ref.replace('refs/remotes/', '').replace('refs/heads/', '')}` "
+        f"**Verified:** {date}, `{label}` "
         f"at `{short}` (build `v{build}`). Generated — `make status` rewrites this block; "
         "the commands are in the appendix.",
         "",
@@ -213,20 +244,25 @@ def issues_block() -> str:
     return "\n".join(lines)
 
 
-def replace_block(text: str, begin: str, end: str, block: str, path: str) -> str:
+def split_block(text: str, begin: str, end: str) -> tuple[str, str, str] | None:
     if begin not in text or end not in text:
-        raise SystemExit(f"{path}: generated block markers {begin!r} / {end!r} not found")
+        return None
     head, _, tail = text.partition(begin)
-    _, _, after = tail.partition(end)
+    body, _, after = tail.partition(end)
+    return head, begin + body + end, after
+
+
+def replace_block(text: str, begin: str, end: str, block: str, path: str) -> str:
+    parts = split_block(text, begin, end)
+    if parts is None:
+        raise SystemExit(f"{path}: generated block markers {begin!r} / {end!r} not found")
+    head, _, after = parts
     return f"{head}{block}{after}"
 
 
 def block_text(text: str, begin: str, end: str) -> str:
-    if begin not in text or end not in text:
-        return ""
-    _, _, tail = text.partition(begin)
-    body, _, _ = tail.partition(end)
-    return begin + body + end
+    parts = split_block(text, begin, end)
+    return parts[1] if parts else ""
 
 
 def main() -> int:
@@ -249,13 +285,18 @@ def main() -> int:
             if begin not in text or end not in text:
                 problems.append(f"{TARGET} is missing the generated block {begin}")
         stamp = next((STAMP.match(l) for l in text.split("\n") if STAMP.match(l)), None)
+        stamp_sha = None
+        stamp_ref = None
+        stamp_known = False
         if not stamp:
             problems.append(f"{TARGET} carries no '**Verified:** <date>, `<ref>` at `<sha>` "
                             f"(build `<vN>`)' stamp")
         else:
             sha, build = stamp.group("sha"), int(stamp.group("build")[1:])
+            stamp_sha, stamp_ref = sha, stamp.group("ref")
             known = subprocess.run(("git", "cat-file", "-e", f"{sha}^{{commit}}"),
                                    cwd=root(), capture_output=True).returncode == 0
+            stamp_known = known
             if not known:
                 problems.append(f"{TARGET} stamps sha {sha}, which is not a commit in this "
                                 f"repository")
@@ -276,17 +317,20 @@ def main() -> int:
                                         f"{tip} (bound {FRESHNESS_COMMITS}, derived from "
                                         f"the observed ~2 regenerations/week) — regenerate "
                                         f"with 'python3 scripts/doc-status.py' (or: make status)")
-        if not problems and "--check-online" in args:
+        if "--check-online" in args:
             try:
-                expected_identity = identity_block()
+                if stamp_sha is not None and stamp_known:
+                    expected_identity = identity_block(sha=stamp_sha, ref_label=stamp_ref)
+                else:
+                    expected_identity = identity_block()
                 expected_issues = issues_block()
             except SystemExit as exc:
                 print(f"[COULD NOT AUDIT] status page online check: {exc}", file=sys.stderr)
                 return 2
-            if block_text(text, BEGIN, END) != expected_identity:
+            if BEGIN in text and block_text(text, BEGIN, END) != expected_identity:
                 problems.append(f"{TARGET}'s generated identity/queue block differs from the "
-                                f"current GitHub-grounded regeneration — run `make status`")
-            if block_text(text, BEGIN_ISSUES, END_ISSUES) != expected_issues:
+                                f"GitHub-grounded regeneration for its stamp — run `make status`")
+            if BEGIN_ISSUES in text and block_text(text, BEGIN_ISSUES, END_ISSUES) != expected_issues:
                 problems.append(f"{TARGET}'s generated issue queue differs from the current "
                                 f"GitHub open issues — run `make status`")
         if problems:
