@@ -138,6 +138,25 @@ void game_skip_booster(void) {
  * src/{game_api,game_util_api,input_api,ui,events_api}.h — Linux binutils
  * (unlike Apple ld) requires them at link time. ── */
 struct UINode *g_focused_node = NULL;
+struct UINode *g_overlay_root = NULL;
+struct UINode *ui_focus_step_by_nav(struct UINode *root, int delta) {
+    (void)root;
+    (void)delta;
+    return NULL;
+}
+int ui_focused_focus_order(struct UINode *root) {
+    (void)root;
+    return 0;
+}
+bool game_deck_unlocked(int deck) {
+    (void)deck;
+    return true;
+}
+bool game_collection_item_known(int cat, int idx) {
+    (void)cat;
+    (void)idx;
+    return true;
+}
 
 int event_add_interpolate_value(float *value, float start_y, float end_y, int duration)
 { (void)value; (void)start_y; (void)end_y; (void)duration; return 0; }
