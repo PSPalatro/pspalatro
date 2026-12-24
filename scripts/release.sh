@@ -20,7 +20,7 @@
 # EXIT: 0 released · 1 a rule failed · 2 usage/environment
 set -euo pipefail
 
-REPO="scotthawes/PSP-latro"
+REPO="PSPalatro/pspalatro"
 REMOTE="origin"
 DRY=0
 VERSION=""; NOTES=""
