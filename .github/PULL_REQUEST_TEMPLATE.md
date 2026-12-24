@@ -1,8 +1,11 @@
-<!-- Please describe the change in this PR and reference any relevant issues. -->
+<!-- Please describe the change in this PR and reference any relevant issues.
+     Write `Closes #<n>` for the issue this PR fixes, so merging closes it. -->
 
 ## Description
 
 What does this change do? Why is this needed?
+
+Closes #
 
 ## Checklist
 - [ ] Build succeeds locally and in CI (`make` or `make -C tests/unit`)

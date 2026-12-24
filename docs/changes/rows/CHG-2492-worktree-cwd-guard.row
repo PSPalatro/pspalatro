@@ -1,0 +1,1 @@
+| 2492 | CHG-2492-worktree-cwd-guard.md | Guard worktree cleanup against removing the current working directory using real paths | build agent | 2026-12-24 |

@@ -141,6 +141,29 @@ case "$MAIN_C_ONLY_OUT" in
 esac
 git -C "$D" checkout -- src/main.c
 
+# 9. a merge commit whose main.c change comes from the merged parent passes
+#    without the deliberate marker (an empty merge base is not a local edit).
+printf '#!/usr/bin/env bash\nexit 0\n' > "$D/bin/semgrep"
+chmod +x "$D/bin/semgrep"
+git -C "$D" reset -q --hard HEAD
+git -C "$D" checkout -qb feature
+printf 'feature\n' > "$D/FEATURE"
+git -C "$D" add FEATURE
+git -C "$D" -c core.hooksPath=/dev/null commit -qm "feature commit"
+git -C "$D" checkout -q main
+printf 'int main(void) { return 5; }\n' > "$D/src/main.c"
+git -C "$D" add src/main.c
+git -C "$D" -c core.hooksPath=/dev/null commit -qm "upstream main.c change"
+git -C "$D" checkout -q feature
+git -C "$D" merge --no-commit --no-ff main >/dev/null 2>&1 || true
+if [ ! -f "$D/.git/MERGE_HEAD" ]; then
+    problem "merge fixture did not leave MERGE_HEAD behind"
+else
+    gate "$D"; expect_exit "merge commit carrying parent main.c" 0
+    expect_text "merge case" "no marker needed"
+fi
+git -C "$D" merge --abort >/dev/null 2>&1 || true
+
 if [ "$fail" -ne 0 ]; then
     echo "  fix: step 1 of scripts/semgrep-check.sh must fail a main.c change the commit does not"
     echo "       carry, and pass a staged change only with PSP_LATRO_ALLOW_MAIN_C=1 (not a"
@@ -148,4 +171,4 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-printf 'check-main-c-protection: OK — 9 cases (clean, leftover, staged, marked, committed, marked+dirty, wrong-marker, main-c-only clean/dirty)\n'
+printf 'check-main-c-protection: OK — 10 cases (clean, leftover, staged, marked, committed, marked+dirty, wrong-marker, main-c-only clean/dirty, merge-parent)\n'

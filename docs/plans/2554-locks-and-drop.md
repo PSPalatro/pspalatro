@@ -2,7 +2,7 @@
 
 **Current** — the plan being implemented for #2554; once merged it is the record of the decision.
 **Issue:** [#2554](https://github.com/scotthawes/PSP-latro/issues/2554)
-**Parent:** [#2546](https://github.com/scotthawes/PSP-latro/issues/2546) · **Contract:** `docs/design/specs/panel.md` §3, §5, §6.4
+**Parent:** [#2546](https://github.com/scotthawes/PSP-latro/issues/2546) · **Contract:** `docs/design/specs/panel.md` §3, §5, §6
 
 ## Goal
 
@@ -114,7 +114,7 @@ float panel_drop_offset(int frame);   // table band at 0, dock band at 18, 0 aft
 
 ### Slice 5 — acceptance and goldens
 
-`panel.md` §6.4's checks in the suite: input inert during scoring and during a 20-frame entry; a
+`panel.md` §6's checks in the suite: input inert during scoring and during a 20-frame entry; a
 press during entry actioned after; the drop 18 frames ease-out. Goldens that move by construction:
 `ingame` (the drop's endpoint is a staying frame — the capture is at frame 120, after it) and any
 sequence golden that crosses a play. Re-record in a goldens-only commit.

@@ -154,6 +154,12 @@ typedef enum { PANEL_LOCK_SCORING = 0, PANEL_LOCK_ENTRY, PANEL_LOCK_KIND_COUNT }
 
 #define PANEL_ENTRY_LOCK_FRAMES 20 // panel.md §5 fixes 20 for both overlays
 
+// The shared slide-up entry for regions 58 and 59 (#2551/#2552): panel.md §5
+// fixes 20 frames and an ease-out curve. `height` is the overlay's own height,
+// so frame 0 starts fully below its settled rect and frame 20 arrives at 0.
+// A negative frame is the settled marker; reduced motion parks at frame 20.
+float panel_overlay_entry_offset(int frame, float height);
+
 void panel_lock_arm(PanelLockKind kind);
 void panel_lock_release(PanelLockKind kind);
 // One call per frame. Only the ENTRY clock counts down; the scoring lock is

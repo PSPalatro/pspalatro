@@ -43,6 +43,9 @@ The files at `scripts/` root are **user-facing** — they are run directly by de
   whole set, and deletes nothing without `--apply`. Dry-run is the default.
 - `scripts/repack_love.sh` — Repack Lua sources into `.love` archive
 - `scripts/sandbox-run.sh` — Execute command inside sandbox worktree
+- `scripts/remove_worktree.sh` — Guarded worktree cleanup that refuses the current directory (#2492)
+- `scripts/dispatch_guard.py` — Refuse dispatch into a worktree with a live session (#2491)
+- `scripts/prompt_agent.sh` — Guarded manual `herdr agent prompt` wrapper (#2491)
 - `scripts/skill-audit.py` — Validate SKILL.md files
 - `scripts/unpack_all_love.sh` — Extract Lua sources from `.love` archive
 - `scripts/verify-fix-sha.sh` — Verify a fix cited in an issue is reachable from `main` before closing it

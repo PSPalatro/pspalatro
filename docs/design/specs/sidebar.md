@@ -389,14 +389,15 @@ therefore takes the whole gain.
 
 **The panel's rect is derived:** content area − owned row − deck column − gutters. It is not a chosen number, so a change to either neighbour resizes it rather than overlapping it.
 
-**Numbers are assigned in one place.** The registry is the rect table the wireframe generator emits
-(#2532, not yet merged): every numbered element has a row there, a number is never reused, and the
-drawings read from it instead of assigning their own. §6 and this section are its prose counterpart,
-not a second assignment.
+**Numbers are assigned once in the approved drawings.** Every numbered element has a stable
+number, a number is never reused, and the drawings read from the approved wireframes rather
+than assigning their own. §6 and this section are the prose counterpart, not a second
+assignment. No generated rect table is in the tree: the draft generator (#2532 / PR #2544)
+was closed because it did not reproduce the approved drawings.
 
 > **Not yet drawn:** the shop's own numbers, **32–52**, lost their only drawing when
-> `shop-panel.html` was deleted, and `shop-overlay.html` carries no numbers. Until #2532 renumbers it,
-> the shop's numbering exists in the deleted file's history and in this prose, not in a current
+> `shop-panel.html` was deleted, and `shop-overlay.html` carries no numbers. The shop's
+> numbering exists in the deleted file's history and in this prose, not in a current
 > drawing. 53–68 are drawn in `panel-by-phase.html`.
 
 **32 owns the frame; 47 owns the contents.** 32 carries the red border — **three sides only, no bottom rule** — and the lighter frame colour. 47 is a separate container, spans 32's full width, meets its top edge, and is **as tall as its contents**, leaving frame visible beneath it.
@@ -429,8 +430,11 @@ not a second assignment.
   element are drawn at runtime — a rounded fill with a 1 px frame, each element a 9-slice surface
   in its node colour (§6.3 constants in `src/colors.h`). The baked 100×272 texture remains behind
   `SIDEBAR_BAKED=1` as the A/B and rollback, not as the shipped path.
-- **Layout is still absolute** (`Appendix A`): the elements are tree nodes at those rects. Sizing
-  them by their containers is the remaining half of #2737.
+- **Layout is container-sized (#2737, #3019):** every row in `s_sidebar_elements[]` stores an
+  inset inside its §6.1 band, and the accessors resolve it against `sidebar_band_rect()` to the
+  absolute rect in `Appendix A`. No row stores an absolute screen coordinate, so a band and its
+  occupants move together. The remaining #2737 work is the hardware look and deleting the
+  `SIDEBAR_BAKED=1` fallback.
 - Baked texture, when the fallback is on, is shared across ALL phases (blind select, in-game, shop,
   cashout)
 - Zone 1 is empty in the baked texture — phase-specific text renders at runtime

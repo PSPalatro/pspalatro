@@ -40,25 +40,20 @@ tags: [cashout]
 
 ### Coordinates
 
-> **Superseded for design (21 Oct).** Cash-out draws **over the panel** (`sidebar.md` §7): 32 is
-> visible, the overlay fills its rect `112,82 300×190`, and the payout breakdown below moves into it.
-> The modal rect in this table — `140,20 320×230`, sliding up from the bottom — is what `v3852` draws.
+Cash-out draws **over the panel** (`sidebar.md` §7, #2552): 32 is visible, overlay 59
+fills its rect `112,82 300×190`, and the sidebar, owned row and deck stay visible around it.
 
 | Element | X | Y | W | H | Notes |
 |---------|---|---|---|---|-------|
-| Sidebar | 4 | 0 | 118 | 272 | `see sidebar.md section 3 (in-game variant)` |
-| Content area | 122 | 0 | 358 | 272 | Right of sidebar |
-| Cash out panel | 140 | 20 | 320 | 230 | Centered, bottom-aligned |
-| Panel title "CASH OUT" | center | 30 | auto | 24 | Yellow, 1.3f |
-| Blind reward line | center | 60 | auto | 18 | `"Blind: $N"` |
-| Hands bonus line | center | 80 | auto | 18 | `"Hands: $N"` |
-| Discards bonus | center | 98 | auto | 16 | `"Discards: $N"` (Green Deck) |
-| Interest line | center | 116 | auto | 18 | `"Interest: $N"` |
-| Joker earnings | center | 134 | auto | 16 | `"Jokers: $N"` |
-| Per-joker breakdown | center+12 | 150 | auto | 14 | Indented, orange |
-| Spacer | — | — | — | auto | Expand to fill |
-| **Total label** | center | — | auto | 24 | `"TOTAL: $6"`, yellow, 1.2f |
-| Continue prompt | center | — | auto | 18 | `"Press X to continue"` |
+| Sidebar | 4 | 0 | 100 | 272 | `sidebar.md` §7 in-game variant |
+| Owned row | 108 | 4 | 368 | 70 | trays 65/66 remain visible |
+| Deck column | 420 | 82 | 56 | 190 | remains visible |
+| Panel frame 32 | 112 | 82 | 300 | 190 | red ring + dark frame behind overlay |
+| Cash-out overlay 59 | 112 | 82 | 300 | 190 | no backdrop of its own |
+| Breakdown rows | derived | derived | panel inner width | 16 each | `FONT_ROLE_TINY`, five rows |
+| Per-joker sub-rows | indented 12 | derived | auto | 10 each | conditional, `FONT_ROLE_TINY` |
+| **Total label** | centered | derived | auto | 20 | `"TOTAL: $6"`, `FONT_ROLE_LARGE` 0.9 |
+| Continue button | centered | bottom of overlay | 100 | 22 | `UI_BUTTON` "Continue" |
 
 #### Payout breakdown
 
@@ -76,43 +71,30 @@ tags: [cashout]
 ## 2. Build
 
 ### Root node
-- **Type:** Direct draw (legacy `ui_cashout_draw()` in `ui/ui_cashout.c`) + sidebar tree
+- **Type:** `UI_ZSTACK` full-screen root (no fill); permanent regions via `ui_panel_build(SIDEBAR_PHASE_CASHOUT)`, sidebar via `ui_build_sidebar(SIDEBAR_PHASE_CASHOUT)`, and payout rows inside overlay 59
 
 ### Elements (ordered by z-index)
 
 #### 1. Background
-- **See:** component-library.md section 4 (standard overlay — full-screen dark overlay layer)
-- **Function:** `game_draw_animated_background()` (green swirling liquid)
-- **Vignette:** `TEX_BG_VIGNETTE`
-- **CRT overlay:** `TEX_GEN_CRT_OVERLAY`, ~12% opacity
+- Stage background (`game_draw_animated_background()`), CRT overlay and vignette as for any in-game screen; **no full-screen dim backdrop** on cash-out (#2552).
 
 #### 2. Sidebar
 - **See:** sidebar.md section 3 (in-game variant — `SIDEBAR_PLAIN` with blind summary)
 - **Data:** Updated via `ui_update_sidebar_data()` — round score (4), hands (9), discards (10), money (11), ante (12), round (13)
 
-#### 3. Cash out panel (overlay)
+#### 3. Cash out overlay (region 59)
 
-> **Superseded for design (21 Oct).** The centred, bottom-aligned modal specified below is what
-> `v3852` draws. The design puts this content **inside the panel** — `sidebar.md` §7, rect
-> `112,82 300×190` — with no backdrop of its own.
-- **Type:** `UI_ZSTACK` full-screen root, built from `ScreenDef` array
-- **Backdrop:** Semi-transparent dark overlay — `see component-library.md section 4 (standard backdrop)`
-- **Panel VBOX:** `see component-library.md section 2 (standard modal panel: `COLOR_DARK_GREY`, corner radius 6, shadow 4px)`
-- **Position:** `{halign=center, valign=end}`, padding `{10,30,10,0}`, gap 4
-
-##### Panel title
-- **See:** component-library.md section 3 (title label)
-- **Text:** `"CASH OUT"`
-- **Color:** `COLOR_TEXT_YELLOW`
+- **Region:** `UI_ID_PANEL_CASHOUT_OVERLAY` (59), the panel's rect `112,82 300×190`, built by `ui_panel_build()` as a ZONE alongside frame 32, the owned row and the deck.
+- **Content:** `ScreenDef` panel VBOX parented into 59, transparent with an inset dark surface (2 px inset keeps 32's red ring visible), padding `{4,6,4,6}`, gap 0.
+- **No backdrop:** the screen's own tree has no full-screen dim; 32 is visible and the owned row/deck stay live around the overlay.
 
 ##### Blind reward label
-- **See:** component-library.md section 3 (body text) + font-hierarchy.md section 3
-- **Font size:** JSON font_size 12
+- **Font:** `FONT_ROLE_TINY` (3×6) at 1.0f, `min_h = 16`
 - **Format:** `"Blind: $%d"` via `g_game_state.cashout.cash_out_blind`
 - **Color:** `COLOR_WHITE`
 
 ##### Hands bonus label
-- **See:** component-library.md section 3 (body text)
+- **Font:** `FONT_ROLE_TINY` at 1.0f, `min_h = 16`
 - **Font size:** JSON font_size 12
 - **Format:** `"Hands: $%d"` via `g_game_state.cashout.cash_out_hands`
 - **Color:** `COLOR_WHITE`
@@ -145,23 +127,21 @@ tags: [cashout]
 
 ##### TOTAL label
 - **See:** component-library.md section 3 (title label)
-- **Font size:** JSON font_size 14
+- **Font:** `FONT_ROLE_LARGE` at 0.9f, `min_h = 20`
 - **Format:** `"TOTAL: $%d"` via `g_game_state.cashout.cash_out_value`
 - **Color:** `COLOR_TEXT_YELLOW`
 
 ##### Spacer
 - **Type:** `UI_SPACER`, `expand_h=true`
 
-##### Continue prompt
-- **See:** component-library.md section 3 (body text)
-- **Font size:** JSON font_size 11
-- **Text:** `"Press X to continue"`
-- **Color:** `COLOR_LIGHT_GREY`
+##### Continue button
+- **Type:** `UI_BUTTON`, `focusable = true`, `userdata = 900`, `min_w = 100`, `min_h = 22`
+- **Text:** `"Continue"` (replaces the shipped `"Press X to continue"` line)
+- **Colors:** `COLOR_TEXT_ON_GOLD` on `COLOR_BUTTON_PRIMARY`
 
 #### 4. Money tween animation
 - **See:** animation-timing.md section 4 (money tween: 0.3s, `EASE_OUT_CUBIC`, `anim_to()` track)
-- **Type:** Animated via `g_game_state.misc.cash_out_panel_y` (drives panel slide-in)
-- **Range:** 100 → 160 (clamped), offset = `160 - y` (0 = fully visible, +60 = started below the screen edge). #2461: the formula was documented as `y - 160`, which is a drop from *above* with the title cut off — the opposite of §5's "slide-in from bottom" and the `CASHOUT_RISE` stage's name; the code now implements the rise.
+- **Entry:** the shared 20-frame `panel_overlay_entry_offset(frame, height)` curve applied to region 59's subtree (#2552); reduced motion parks it settled.
 - **Money count-up:** Pre-cashout wealth → post-cashout `wealth + cash_out_value`
 - **Tween:** Implemented in `events_actions.c` cashout coroutine (via `#463`)
 
@@ -182,7 +162,7 @@ tags: [cashout]
 
 | Zone | Highlighted |
 |------|-------------|
-| `INPUT_FOCUSED_ZONE_CASH_OUT_PANEL` | "Press X to continue" prompt |
+| `INPUT_FOCUSED_ZONE_CASH_OUT_PANEL` | Continue button |
 
 ---
 
@@ -191,7 +171,7 @@ tags: [cashout]
 | Property | Value |
 |----------|-------|
 | **Background** | Green swirling liquid (`game_draw_animated_background()`) |
-| **Panel/overlay** | Dark grey rounded panel, semi-transparent backdrop |
+| **Panel/overlay** | Panel frame 32 visible with overlay 59 inset inside it; **no full-screen backdrop** |
 | **CRT overlay** | Yes — `TEX_GEN_CRT_OVERLAY`, ~12% opacity |
 | **Vignette** | Yes — `TEX_BG_VIGNETTE` |
 
@@ -199,14 +179,12 @@ tags: [cashout]
 
 | Role | Constant | Hex |
 |------|----------|-----|
-| Panel backdrop | `OVERLAY_BACKDROP_COLOR` | `0xA0000000` |
-| Panel bg | `COLOR_DARK_GREY` | `0xFF333333` |
-| Title / Total | `COLOR_TEXT_YELLOW` | `0xFFFFAA00` |
+| Frame 32 | `COLOR_PANEL_BORDER_RED` / `COLOR_PANEL_FRAME` | red ring + `#304050` |
+| Overlay inset surface | black at 34% | `RGBA_TO_PSP(0, 0, 0, 87)` |
+| Total | `COLOR_TEXT_YELLOW` | `#DDAA55` |
 | Stat text | `COLOR_WHITE` | `0xFFFFFFFF` |
 | Joker breakdown | — | `0xFF4488FF` |
-| Continue prompt | `COLOR_LIGHT_GREY` | `0xFFAAAAAA` |
-| Panel shadow | — | `0x90000000` |
-| Border (inner) | — | `0xFFFFFFFF` (1px) |
+| Continue button | `COLOR_BUTTON_PRIMARY` / `COLOR_TEXT_ON_GOLD` | gold / `#281E08` |
 
 ---
 
@@ -215,7 +193,7 @@ tags: [cashout]
 
 | From | To | Animation |
 |------|----|-----------|
-| In-Game (WON) | Cash Out | Panel slide-in from bottom (`cash_out_panel_y` tween) |
+| In-Game (WON) | Cash Out | 20-frame ease-out slide-up inside 32 (`panel_overlay_entry_offset`, shared with shop) |
 | Cash Out | Shop | Confirm → pane slide-off → shop init (#1676) |
 
 ### Money tween flow
@@ -241,7 +219,7 @@ tags: [cashout]
 | `g_game_state.cashout.cash_out_moon` | int | To The Moon contribution |
 | `g_game_state.cashout.cash_out_satellite` | int | Satellite contribution |
 | `g_game_state.cashout.cash_out_done` | bool | Cash out completed |
-| `g_game_state.misc.cash_out_panel_y` | float | Panel slide animation offset |
+| `g_game_state.misc.cash_out_panel_y` | float | Legacy field; the #2552 overlay entry is the shared 20-frame `panel_overlay_entry_offset` |
 | `g_game_state.economy.wealth` | int | Player money (pre/post cash out) |
 | `g_game_state.scoring.current_hands` | int | Hands remaining this round |
 | `g_game_state.scoring.current_discards` | int | Discards remaining this round |
@@ -272,7 +250,7 @@ tags: [cashout]
 - Panel re-built every frame: avoids stale refs, keeps simple
 - Cash out value = 0: can still happen, total shows $0
 - Money tween must complete before transition to shop
-- `cash_out_panel_y` range: 100–160, offset `160 - y` (0 at 160 = fully visible; +60 at 100 = the sheet starts below the screen edge and rises over 24 frames)
+- `panel_overlay_entry_offset(frame, 190)` range: 190 → 0 over 20 frames (ease-out), shared with shop region 58; reduced motion parks at frame 20.
 
 ---
 
@@ -282,10 +260,10 @@ Cash-out draws **over the panel** (`sidebar.md` §7), in the panel's rect `112,8
 backdrop of its own — the sidebar, the owned row and the deck stay visible around it.
 
 Contents, in order: blind reward, hands bonus, discards bonus (Green Deck), interest, joker earnings, a
-total, and **Continue as a button**. The shipped "Press X to continue" line is not the design.
+total, and **Continue as a button** (#2552). The shipped "Press X to continue" line is gone.
 
 All seven fit: at `FONT_ROLE_TINY` (3×6) with the panel's inner padding, the breakdown is five rows of
-~16 px plus the total and the button — 190 px is the constraint, and it holds.
+16 px plus the total and the button — 190 px is the constraint, and it holds.
 
 ## 9. Interest & Economy Mechanics
 

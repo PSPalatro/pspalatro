@@ -1,13 +1,14 @@
 #include "global.h"
 #include "ui/ui_screens.h"
 
-static int inner_game_draw_offscreen_deck_info_rank_func(const void *a, const void *b)
-{
+static int inner_game_draw_offscreen_deck_info_rank_func(const void *a, const void *b) {
     struct Card *card_a = *((struct Card **)a);
     struct Card *card_b = *((struct Card **)b);
 
-    if (card_a == NULL) return 1;
-    if (card_b == NULL) return -1;
+    if (card_a == NULL)
+        return 1;
+    if (card_b == NULL)
+        return -1;
 
     int rank_a = card_is_stone(card_a) ? -1 : card_a->rank;
     int rank_b = card_is_stone(card_b) ? -1 : card_b->rank;
@@ -22,74 +23,66 @@ void game_draw_offscreen_deck_info(void) {
     graphics_draw_solid_quad(1, 1, DRAW_DECK_INFO_WIDTH - 2.0f, DRAW_DECK_INFO_HEIGHT - 2.0f,
                              RGBA_TO_PSP(43, 59, 65, 255));
 
-    for (int i = 0; i < 4; i++)
-    {
+    for (int i = 0; i < 4; i++) {
         g_game_state.deck_info.card_count[i] = 0;
     }
 
-    for (int j = 0; j < CARD_RANK_COUNT; j++) { g_game_state.deck_info.rank_count[j] = 0; g_game_state.deck_info.effective_rank_count[j] = 0; }
-    for (int j = 0; j < 4; j++) { g_game_state.deck_info.suit_count[j] = 0; g_game_state.deck_info.effective_suit_count[j] = 0; }
+    for (int j = 0; j < CARD_RANK_COUNT; j++) {
+        g_game_state.deck_info.rank_count[j] = 0;
+        g_game_state.deck_info.effective_rank_count[j] = 0;
+    }
+    for (int j = 0; j < 4; j++) {
+        g_game_state.deck_info.suit_count[j] = 0;
+        g_game_state.deck_info.effective_suit_count[j] = 0;
+    }
 
     g_game_state.deck_info.face_count = 0;
     g_game_state.deck_info.effective_face_count = 0;
     g_game_state.deck_info.number_count = 0;
     g_game_state.deck_info.effective_number_count = 0;
 
-    for (int i = 0; i < (g_game_state.deck_info.partial ? g_game_state.current_deck.card_count : g_game_state.full_deck.card_count); i++)
-    {
+    for (int i = 0; i < (g_game_state.deck_info.partial ? g_game_state.current_deck.card_count
+                                                        : g_game_state.full_deck.card_count);
+         i++) {
         struct Card *card = g_game_state.full_deck.cards[i];
-        if (g_game_state.deck_info.partial)
-        {
+        if (g_game_state.deck_info.partial) {
             card = g_game_state.current_deck.cards[i];
         }
 
-        for (int j = 0; j < CARD_RANK_COUNT; j++)
-        {
-            if (card->rank == j)
-            {
+        for (int j = 0; j < CARD_RANK_COUNT; j++) {
+            if (card->rank == j) {
                 g_game_state.deck_info.rank_count[j]++;
             }
 
-            if (game_util_is_card_rank(card, j))
-            {
+            if (game_util_is_card_rank(card, j)) {
                 g_game_state.deck_info.effective_rank_count[j]++;
             }
         }
 
-        for (int j = 0; j < 4; j++)
-        {
-            if (card->suit == j)
-            {
+        for (int j = 0; j < 4; j++) {
+            if (card->suit == j) {
                 g_game_state.deck_info.suit_count[j]++;
             }
 
-            if (game_util_is_card_suit(card, j))
-            {
+            if (game_util_is_card_suit(card, j)) {
                 g_game_state.deck_info.effective_suit_count[j]++;
             }
         }
 
-        if (card->rank == CARD_RANK_JACK || card->rank == CARD_RANK_QUEEN || card->rank == CARD_RANK_KING)
-        {
+        if (card->rank == CARD_RANK_JACK || card->rank == CARD_RANK_QUEEN || card->rank == CARD_RANK_KING) {
             g_game_state.deck_info.face_count++;
-        }
-        else
-        {
+        } else {
             g_game_state.deck_info.number_count++;
         }
 
-        if (game_util_is_card_face(card))
-        {
+        if (game_util_is_card_face(card)) {
             g_game_state.deck_info.effective_face_count++;
-        }
-        else
-        {
+        } else {
             g_game_state.deck_info.effective_number_count++;
         }
     }
 
-    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
-    {
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
         struct Card *card = g_game_state.full_deck.cards[i];
 
         // ponytail: deck-info is a view — clamp per-suit count so draw[]
@@ -102,19 +95,17 @@ void game_draw_offscreen_deck_info(void) {
         g_game_state.deck_info.card_count[card->suit]++;
     }
 
-    for (int i = 0; i < 4; i++)
-    {
-        qsort((void*)(g_game_state.deck_info.cards[i]), g_game_state.deck_info.card_count[i], sizeof(struct Card *), inner_game_draw_offscreen_deck_info_rank_func);
+    for (int i = 0; i < 4; i++) {
+        qsort((void *)(g_game_state.deck_info.cards[i]), g_game_state.deck_info.card_count[i], sizeof(struct Card *),
+              inner_game_draw_offscreen_deck_info_rank_func);
     }
 
     bool in_current_deck = false;
 
     g_freeze_cards = true;
 
-    for (int i = 0; i < 4; i++)
-    {
-        for (int j = 0; j < g_game_state.deck_info.card_count[i]; j++)
-        {
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < g_game_state.deck_info.card_count[i]; j++) {
             struct Card *card = g_game_state.deck_info.cards[i][j];
             struct DrawObject *draw = &(g_game_state.deck_info.draw[i][j]);
             game_init_draw_object(draw);
@@ -134,10 +125,8 @@ void game_draw_offscreen_deck_info(void) {
             game_draw_card(card, draw);
 
             in_current_deck = false;
-            for(int w = 0; w < g_game_state.current_deck.card_count; w++)
-            {
-                if (g_game_state.current_deck.cards[w] == card)
-                {
+            for (int w = 0; w < g_game_state.current_deck.card_count; w++) {
+                if (g_game_state.current_deck.cards[w] == card) {
                     in_current_deck = true;
                     break;
                 }
@@ -145,16 +134,18 @@ void game_draw_offscreen_deck_info(void) {
 
             g_game_state.deck_info.in_current_deck[i][j] = in_current_deck;
 
-            if (g_game_state.deck_info.partial && !in_current_deck)
-            {
+            if (g_game_state.deck_info.partial && !in_current_deck) {
                 graphics_set_texture(g_tex_handles[TEX_ENHANCERS], GRAPHICS_TEXTURE_FILTER_LINEAR);
-                graphics_draw_quad(draw->x, draw->y, DRAW_DECK_INFO_CARD_W, DRAW_DECK_INFO_CARD_H, (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x, (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y, (float)TEXTURE_CARD_WIDTH, (float)TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
+                graphics_draw_quad(draw->x, draw->y, DRAW_DECK_INFO_CARD_W, DRAW_DECK_INFO_CARD_H,
+                                   (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x,
+                                   (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y, (float)TEXTURE_CARD_WIDTH,
+                                   (float)TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
             }
 
             draw->x += (SCREEN_WIDTH - DRAW_DECK_INFO_WIDTH) / 2.0f;
             draw->y += (SCREEN_HEIGHT - DRAW_DECK_INFO_HEIGHT) / 2.0f;
         }
-    }    
+    }
 
     graphics_unset_offscreen_render_target();
 }
@@ -165,7 +156,8 @@ void game_draw_offscreen_deck_info(void) {
 //     float top = (SCREEN_HEIGHT - DRAW_DECK_INFO_HEIGHT) / 2.0f;
 
 //     graphics_draw_solid_quad(left + 0, top + 0, DRAW_DECK_INFO_WIDTH, DRAW_DECK_INFO_HEIGHT, COLOR_DARK_GREY_2);
-//     graphics_draw_solid_quad(left + 2, top + 2, DRAW_DECK_INFO_WIDTH - 4.0f, DRAW_DECK_INFO_HEIGHT - 4.0f, COLOR_DARK_GREY);
+//     graphics_draw_solid_quad(left + 2, top + 2, DRAW_DECK_INFO_WIDTH - 4.0f, DRAW_DECK_INFO_HEIGHT - 4.0f,
+//     COLOR_DARK_GREY);
 
 //     for (int i = 0; i < 4; i++)
 //     {
@@ -179,7 +171,9 @@ void game_draw_offscreen_deck_info(void) {
 //             if (g_game_state.deck_info.partial && !g_game_state.deck_info.in_current_deck[i][j])
 //             {
 //                 graphics_set_texture(tex_enhancers, GRAPHICS_TEXTURE_FILTER_LINEAR);
-//                 graphics_draw_quad(draw->x, draw->y, CARD_WIDTH, CARD_HEIGHT, g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x, g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
+//                 graphics_draw_quad(draw->x, draw->y, CARD_WIDTH, CARD_HEIGHT,
+//                 g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x, g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y,
+//                 TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
 //             }
 //         }
 //     }
@@ -209,7 +203,8 @@ void game_draw_deck_info(void) {
     graphics_draw_solid_quad(2.0f, 2.0f, SCREEN_WIDTH - 4.0f, SCREEN_HEIGHT - 4.0f, COLOR_DARK_GREY);
 
     graphics_set_texture(-2, 0);
-    graphics_draw_quad(left, top, DRAW_DECK_INFO_WIDTH, DRAW_DECK_INFO_HEIGHT, 0, 0, DRAW_DECK_INFO_WIDTH, DRAW_DECK_INFO_HEIGHT, COLOR_WHITE);
+    graphics_draw_quad(left, top, DRAW_DECK_INFO_WIDTH, DRAW_DECK_INFO_HEIGHT, 0, 0, DRAW_DECK_INFO_WIDTH,
+                       DRAW_DECK_INFO_HEIGHT, COLOR_WHITE);
 
     // ── Header: title, mode/status, total, per-suit counts, rule ─────────────
     graphics_draw_text(g_font_slots[FONT_ROLE_LARGE], "DECK", left + 28.0f, top + 5.0f, 1.0f, COLOR_GOLD);
@@ -266,27 +261,36 @@ void game_draw_deck_info(void) {
     graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], "Close", close_x + 25.0f, close_y + 5.0f, 0.65f,
                               COLOR_WHITE);
 
-    if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_DECK_INFO_CARD)
-    {
+    if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_DECK_INFO_CARD) {
         g_freeze_cards = true;
         game_draw_card(&g_game_state.deck_info.current_card, NULL);
-        if (g_game_state.deck_info.partial && !g_game_state.deck_info.in_current_deck[g_game_state.deck_info.current_card_y][g_game_state.deck_info.current_card_x])
-        {
+        if (g_game_state.deck_info.partial &&
+            !g_game_state.deck_info
+                 .in_current_deck[g_game_state.deck_info.current_card_y][g_game_state.deck_info.current_card_x]) {
             graphics_set_texture(g_tex_handles[TEX_ENHANCERS], GRAPHICS_TEXTURE_FILTER_LINEAR);
-            graphics_draw_quad(g_game_state.deck_info.current_card.draw.x, g_game_state.deck_info.current_card.draw.y, DRAW_DECK_INFO_CARD_W, DRAW_DECK_INFO_CARD_H, (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x, (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y, (float)TEXTURE_CARD_WIDTH, (float)TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
+            graphics_draw_quad(g_game_state.deck_info.current_card.draw.x, g_game_state.deck_info.current_card.draw.y,
+                               DRAW_DECK_INFO_CARD_W, DRAW_DECK_INFO_CARD_H,
+                               (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].x,
+                               (float)g_enhancement_tex_coords[CARD_ENHANCEMENT_NONE].y, (float)TEXTURE_CARD_WIDTH,
+                               (float)TEXTURE_CARD_HEIGHT, RGBA_TO_PSP(255, 255, 255, 192) & COLOR_DARK_GREY);
         }
         {
             struct DrawObject *d = &(g_game_state.deck_info.current_card.draw);
-            graphics_draw_rect_outline(d->x - 3.0f, d->y - 3.0f, DRAW_DECK_INFO_CARD_W + 6.0f, DRAW_DECK_INFO_CARD_H + 6.0f, 2.0f, COLOR_WHITE);
+            graphics_draw_rect_outline(d->x - 3.0f, d->y - 3.0f, DRAW_DECK_INFO_CARD_W + 6.0f,
+                                       DRAW_DECK_INFO_CARD_H + 6.0f, 2.0f, COLOR_WHITE);
         }
         {
             struct Card *card = &g_game_state.deck_info.current_card;
             int line_count = 1;
-            if (card->extra_chips > 0) line_count++;
-            if (card->enhancement != CARD_ENHANCEMENT_NONE && card->enhancement != CARD_ENHANCEMENT_STONE) line_count++;
-            if (card->edition != CARD_EDITION_BASE) line_count++;
+            if (card->extra_chips > 0)
+                line_count++;
+            if (card->enhancement != CARD_ENHANCEMENT_NONE && card->enhancement != CARD_ENHANCEMENT_STONE)
+                line_count++;
+            if (card->edition != CARD_EDITION_BASE)
+                line_count++;
             float ch_left = card->draw.x - CARD_HINT_WIDTH / 2.0f + DRAW_DECK_INFO_CARD_W / 2.0f;
-            if (ch_left > SCREEN_WIDTH - CARD_HINT_WIDTH) ch_left = SCREEN_WIDTH - CARD_HINT_WIDTH;
+            if (ch_left > SCREEN_WIDTH - CARD_HINT_WIDTH)
+                ch_left = SCREEN_WIDTH - CARD_HINT_WIDTH;
             float ch_height = CARD_HINT_MIN_HEIGHT + 8.0f * line_count;
             float ch_top = card->draw.y - ch_height - 4.0f;
             if (ch_top < 2.0f)
@@ -298,24 +302,41 @@ void game_draw_deck_info(void) {
             {
                 int rr = g_tex_handles[TEX_ROUNDED_RECT_WHITE];
                 if (rr >= 0) {
-                    graphics_draw_9slice(rr, ch_left, ch_top, CARD_HINT_WIDTH, ch_height, 4, RGBA_TO_PSP(40, 32, 32, 255));
-                    graphics_draw_rect_outline(ch_left + 1.0f, ch_top + 1.0f, CARD_HINT_WIDTH - 2.0f, ch_height - 2.0f, 1.0f, RGBA_TO_PSP(255, 255, 255, 80));
+                    graphics_draw_9slice(rr, ch_left, ch_top, CARD_HINT_WIDTH, ch_height, UI_RADIUS_CONTROL,
+                                         RGBA_TO_PSP(40, 32, 32, 255));
+                    graphics_draw_rect_outline(ch_left + 1.0f, ch_top + 1.0f, CARD_HINT_WIDTH - 2.0f, ch_height - 2.0f,
+                                               1.0f, RGBA_TO_PSP(255, 255, 255, 80));
                 } else {
                     graphics_set_no_texture();
-                    graphics_draw_quad(ch_left, ch_top, CARD_HINT_WIDTH, ch_height, 0, 0, 0, 0, RGBA_TO_PSP(40, 32, 32, 255));
+                    graphics_draw_quad(ch_left, ch_top, CARD_HINT_WIDTH, ch_height, 0, 0, 0, 0,
+                                       RGBA_TO_PSP(40, 32, 32, 255));
                 }
                 graphics_set_no_texture();
             }
             char hstr[64];
             game_set_card_name(card, hstr, sizeof(hstr));
-            graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], hstr, ch_left + CARD_HINT_WIDTH / 2.0f, ch_top + 10.0f, 1.0f, COLOR_WHITE);
+            graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], hstr, ch_left + CARD_HINT_WIDTH / 2.0f,
+                                      ch_top + 10.0f, 1.0f, COLOR_WHITE);
             snprintf(hstr, sizeof(hstr), "#3+%d#- chips", game_util_get_card_original_chips(card));
             float text_y = ch_top + 14.0f + 12.0f;
-            graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], hstr, NULL, ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE);
+            graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], hstr, NULL,
+                                                ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE);
             text_y += 8.0f;
-            if (card->extra_chips > 0) { snprintf(hstr, sizeof(hstr), "#3+%d#- extra chips", card->extra_chips); graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], hstr, NULL, ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE); text_y += 8.0f; }
-            if (card->enhancement != CARD_ENHANCEMENT_NONE && card->enhancement != CARD_ENHANCEMENT_STONE) { graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], g_enhancement_hint[card->enhancement], NULL, ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE); text_y += 8.0f; }
-            if (card->edition != CARD_EDITION_BASE) { graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], g_edition_hint[card->edition], NULL, ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE); }
+            if (card->extra_chips > 0) {
+                snprintf(hstr, sizeof(hstr), "#3+%d#- extra chips", card->extra_chips);
+                graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], hstr, NULL,
+                                                    ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE);
+                text_y += 8.0f;
+            }
+            if (card->enhancement != CARD_ENHANCEMENT_NONE && card->enhancement != CARD_ENHANCEMENT_STONE) {
+                graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], g_enhancement_hint[card->enhancement],
+                                                    NULL, ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE);
+                text_y += 8.0f;
+            }
+            if (card->edition != CARD_EDITION_BASE) {
+                graphics_draw_text_formatted_center(g_font_slots[FONT_ROLE_BODY], g_edition_hint[card->edition], NULL,
+                                                    ch_left + CARD_HINT_WIDTH / 2.0f, text_y, 1.0f, COLOR_WHITE);
+            }
         }
     }
 }

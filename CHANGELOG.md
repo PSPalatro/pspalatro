@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `landing-gate --no-pixels`: explicit handoff path that keeps cold-boot markers
   and CI-state assertions while the committed pixel golden baseline is frozen
   (#2585)
+- `make golden-update`: multi-screen refreshes record and verify through the
+  one-boot batch capture lane; `--no-batch` keeps the per-screen path (#3041)
 
 ### Fixed
 - Golden failures keep their evidence: a mismatch now retains the captured frame

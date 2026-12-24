@@ -102,3 +102,26 @@ under the wrong screen name and "verified" against its own capture.
 - Added `tests/unit/check_golden_update_args.sh` + checks fragment covering all
   four refusal cases and the valid `menu:0 title:4` print-only selection.
 - Plan: `docs/plans/2559-golden-update-args.md`.
+
+## Follow-on — status auto-repair and tracker doc (24 Dec)
+
+Two more retro items from #2559 were still live:
+
+- `scripts/pre-commit-checks.sh` now repairs a stale `docs/STATUS.md` before
+  evaluating the `doc-status --check` bound (runs `scripts/doc-status.py`,
+  stages the regenerated file, then runs the check; if `gh`/network is
+  unavailable the check still fails closed).
+- `docs/agents/issue-tracker.md` now gives the numeric REST id lookup
+  (`gh api repos/scotthawes/PSP-latro/issues/N --jq .id`), explains why the
+  GraphQL node id from `gh issue view --json id` is rejected (HTTP 422), and
+  states that a sub-issue has exactly one parent.
+
+The section-reference rule is also now in `scripts/check-doc-index.py` (rule 9):
+a `§N` tied to an explicit target on its line resolves against numbered headings
+at outline depth <= 3 and fails when missing or duplicated; bare self-document
+references are checked when the number exists there. Current-corpus findings
+were fixed: `background_animation.md` had two `### 2.10` headings (second moved
+to `2.13`), `ARCHITECTURE.md` had duplicate `## 14`/`## 15` headings (second
+pair renumbered `16`/`17`), and `docs/plans/2554-locks-and-drop.md` pointed at
+the old `panel.md` §6.4 (now §6). `check_doc_index_selftest.sh` gained missing
+and ambiguous section fixtures.

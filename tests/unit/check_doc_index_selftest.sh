@@ -649,6 +649,34 @@ PY
 expect 1 "an ABSENT entry the guard already refuses is reported"
 expect_text 'redundant ABSENT entry: `assets/originals/atlases/`'
 
+# 52. (#2559) a §N tied to an explicit document target must resolve to a numbered
+# heading in that target; a missing heading fails rather than reading as prose.
+mkcorpus
+cat >"$FIX/docs/live.md" <<'EOF'
+# Live
+
+**Current** — see [live.md](live.md) §2 for the detail.
+
+## 1. One
+EOF
+expect 1 "a missing section reference fails"
+expect_text 'missing section: docs/live.md:3 cites §2'
+
+# 53. ...and a section number that appears twice in the target is ambiguous, even
+# when the reference is bare and names its own document.
+mkcorpus
+cat >"$FIX/docs/live.md" <<'EOF'
+# Live
+
+**Current** — see §1 for the detail.
+
+## 1. One
+
+### 1. Two
+EOF
+expect 1 "a duplicated section number is ambiguous"
+expect_text 'ambiguous section: docs/live.md:3 cites §1'
+
 echo ""
 if [ "$failures" -eq 0 ]; then
     echo "  ✅ check-doc-index: $checks case(s) — each rule bites, the clean corpus passes"

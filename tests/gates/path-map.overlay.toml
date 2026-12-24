@@ -25,7 +25,8 @@ suites_from_files = true
 # The PSP GE layer. No host suite links graphics.c: every suite stubs the
 # graphics_* entry points, and the GE calls cannot run on the host. Its scissor
 # and quad contract is judged through ui_draw's stubbed suites and in the
-# emulator; the edit gate has nothing here to select.
+# emulator; the edit gate has nothing here to select. #2675 moved the pure
+# display geometry into src/display_config.h, pinned by test_display_config.
 [prefixes."src/graphics.c"]
 build = true
 

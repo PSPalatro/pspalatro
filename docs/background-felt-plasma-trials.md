@@ -288,9 +288,11 @@ fix. The elimination table above (flat grey disc clean; `v` pinned, winding bake
 
 ## Open questions
 
-- Does the felt's **sine warp** crease visibly on hardware at 48×28 (#2689)? The mechanism
-  is the same non-affine mapping as the menu's rings; nobody has deliberately looked. One
-  capture would decide whether any of the remedies are worth their cost.
+- **Decision (#2689, 2026-12-24): leave the felt's sine warp as is.** No banding has been
+  reported or reproduced on the felt, the warp is what keeps the baked paint reading as a
+  surface (a rigid pan was already rejected in review), and the exact alternatives cost
+  unmeasured CPU/memory or reopen that rejected look. Revisit only with a hardware capture
+  that shows visible cell creases — then compare convergence against the rejected pan.
 - The menu is the **affine rotated square**; the vortex is only the fallback when
   `splash_square.t8` fails to load. The felt must not adopt the vortex.
 - Whether the vignette stays in the shipped background at all.

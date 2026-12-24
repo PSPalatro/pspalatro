@@ -257,6 +257,7 @@ when.
 | [`plans/2554-locks-and-drop.md`](plans/2554-locks-and-drop.md) | Two locks with different lifetimes, the queued press, and the 18-frame drop into the dock (#2554) |
 | [`plans/2638-two-guards.md`](plans/2638-two-guards.md) | Two read-only guards: the primary checkout off `main`, and `.gitignore` rules dead for tracked files (#2638) |
 | [`plans/2551-shop-overlay.md`](plans/2551-shop-overlay.md) | The shop overlay in the panel's rect: rows 1:3 and 2:2, the any-type shelf, the 20-frame entry (#2551) |
+| [`plans/2552-cashout-overlay.md`](plans/2552-cashout-overlay.md) | Cash-out overlay 59 in the panel's rect, fitted rows, Continue button and shared 20-frame entry (#2552) |
 | [`plans/2562-reparent-ingame-content.md`](plans/2562-reparent-ingame-content.md) | Re-parent the in-game content into the table and dock (#2562) |
 | [`plans/2586-golden-evidence.md`](plans/2586-golden-evidence.md) | A mismatch keeps the frame it compared: bbox in the verdict, frame retained, comparison extracted so it is testable (#2586) |
 | [`plans/2566-record-scope.md`](plans/2566-record-scope.md) | A golden record derives its scope, and `--all` is explicit (#2566) |
@@ -277,6 +278,8 @@ when.
 | [`plans/2934-enhancement-edition-seal-sweep.md`](plans/2934-enhancement-edition-seal-sweep.md) | Reference-driven audit of all 8 enhancements, 5 editions (Base/Foil/Holographic/Polychrome/Negative) and 4 seals, scoring order, held/end-of-round/discard triggers and regressions (#2934) |
 | [`plans/2935-deviation-register-reconciliation-sweep-closeout.md`](plans/2935-deviation-register-reconciliation-sweep-closeout.md) | Card-effect sweep closeout: audit-matrix completeness and evidence validation, deviation-register review, lost-round end_round fix and final verification (#2935) |
 | [`plans/2957-retro-environment-guards.md`](plans/2957-retro-environment-guards.md) | Retro environment guards: Python preflight, green pre-commit baseline, worktree derived-assets provisioning and gh-safe-close wrapper (#2957) |
+| [`plans/3038-status-check-and-public-sync.md`](plans/3038-status-check-and-public-sync.md) | Honour `PSP_LATRO_REF` in doc-status and add `make status-check` online queue verification (#3038) |
+| [`plans/3041-golden-update-batch.md`](plans/3041-golden-update-batch.md) | Record and verify multi-screen `golden-update` refreshes through the one-boot batch lane (#3041) |
 | [`plans/2960-tags-not-working.md`](plans/2960-tags-not-working.md) | Tag system reconciled with the reference: assignment timing, trigger dispatch, effects, shop integration and SaveData v22 (#2960) |
 | [`plans/2964-tag-ui.md`](plans/2964-tag-ui.md) | Tag UI follow-up: reference atlas cell mapping, one in-game display, descriptions and focusable tag tooltips (#2964) |
 | [`plans/2961-diagnostic-save-isolation.md`](plans/2961-diagnostic-save-isolation.md) | Diagnostic/capture builds never persist synthetic saves; MEM_MEASURE's all-discovered collection can no longer unlock decks or overwrite `collection.dat` (#2961) |
@@ -284,6 +287,7 @@ when.
 | [`plans/2855-locked-deck-preview.md`](plans/2855-locked-deck-preview.md) | Locked decks preview the locked card back in run setup, on initial build and on deck change (#2855) |
 | [`plans/2569-new-file-scope.md`](plans/2569-new-file-scope.md) | New source files inherit screens declaring same-stem module siblings; orphans still sweep all screens (#2569) |
 | [`plans/2567-build-number-golden-scope.md`](plans/2567-build-number-golden-scope.md) | A changed build number claims the golden.json build-number screens (menu and title) in scope and staleness (#2567) |
+| [`plans/2675-display-config.md`](plans/2675-display-config.md) | Make the GE display configuration a pure, host-testable value and assert graphics_init consumes it before drawing (#2675) |
 | [`plans/2559-golden-update-args.md`](plans/2559-golden-update-args.md) | Reject repeated `--screens`, `--all` conflicts and wrong `name:id` pairs in golden-update (#2559) |
 | [`plans/2857-discovery-predicate.md`](plans/2857-discovery-predicate.md) | Make `game_item_is_undiscovered` a thin delegate to `game_collection_item_known` and link the owner in affected host suites (#2857) |
 | [`plans/2856-wireframe-self-contained.md`](plans/2856-wireframe-self-contained.md) | Define wireframe self-contained default and declare collections-d1 external data/sprite exception (#2856) |

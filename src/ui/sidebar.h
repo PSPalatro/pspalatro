@@ -93,12 +93,15 @@ bool ui_sidebar_present(SidebarPhase phase);
 // walk and the overflow check all read the same numbers. The shop spec's two
 // disagreeing shelf tables are the cautionary example.
 //
-// ONE coordinate system, and it is the documented screen frame: x/y are the
-// absolute rect the sidebar draws at (spec §6/§7). The relative offset a
-// container needs is derived from the module's own frame origin in
-// sidebar_place_overlay(), so a table row cannot bake in a host's animal
-// subtraction. #2466 removed the second coordinate system (`off_x = absolute -
-// 4`) that made every overlay 4px left on a host that did not supply the 4px.
+// ONE coordinate system, and it is the documented screen frame: the accessors
+// return x/y as the absolute rect the sidebar draws at (spec §6/§7). The static
+// table stores each element's rect as an inset inside its §6.1 band, and the
+// accessors add sidebar_band_rect()'s origin: the container owns the element's
+// position and extent. The relative offset a host needs is derived from the
+// module's own frame origin in sidebar_place_overlay(), so a table row cannot
+// bake in a host's animal subtraction. #2466 removed the second coordinate system
+// (`off_x = absolute - 4`) that made every overlay 4px left on a host that did
+// not supply the 4px.
 typedef struct {
     float x, y, w, h;
 } SidebarRect;
@@ -119,6 +122,8 @@ typedef struct {
 int sidebar_band_rect(int id, SidebarRect *out);
 
 // One element: the node key that addresses it, the band it lives in, its rect.
+// Lookups resolve `r` to absolute screen coordinates (see the table comment in
+// sidebar.c); `band` is its container.
 typedef struct {
     int userdata; // text/fill node key, or -1 when the row is an art overlay
     int overlay;  // UI_ID_SIDEBAR_START+N offset, or -1 for a text/fill node

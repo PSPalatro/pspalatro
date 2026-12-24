@@ -249,8 +249,8 @@ static void runinfo_draw_scroll_bar(struct UINode *root) {
         thumb_h = 12.0f;
     float thumb_y = track_y + (track_h - thumb_h) * (float)g_runinfo_scroll / (float)max_scroll;
 
-    graphics_draw_rounded_solid_quad(track_x, track_y, 3.0f, track_h, 1.5f, COLOR_DARK_GREY_2);
-    graphics_draw_rounded_solid_quad(track_x, thumb_y, 3.0f, thumb_h, 1.5f, COLOR_GAME_GOLD);
+    graphics_draw_rounded_solid_quad(track_x, track_y, 3.0f, track_h, UI_RADIUS_PROGRESS, COLOR_DARK_GREY_2);
+    graphics_draw_rounded_solid_quad(track_x, thumb_y, 3.0f, thumb_h, UI_RADIUS_PROGRESS, COLOR_GAME_GOLD);
 }
 
 void game_draw_run_info() {

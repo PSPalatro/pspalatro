@@ -307,8 +307,13 @@ Worktrees are the sandbox; an agent never needs a shared checkout:
 git worktree add -b agent/<task-id> <local>/tmp/<task-id> github/main
 cd <local>/tmp/<task-id> && make release-gate
 git push github agent/<task-id>
-git worktree remove <local>/tmp/<task-id>
+bash scripts/remove_worktree.sh <local>/tmp/<task-id>
 ```
+
+`remove_worktree.sh` refuses to remove the directory the caller is standing in
+(or a directory containing it), comparing real paths — so a session cannot
+delete its own worktree and lose every subsequent shell call. `sandbox-run.sh`
+uses the same guard before both of its cleanup removals.
 
 Never clobber a branch another session may own. If a rebase really is needed, push with
 `--force-with-lease=<ref>:<known-remote-head>` and explain the rebase on the PR.

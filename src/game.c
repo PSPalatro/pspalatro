@@ -653,8 +653,8 @@ void game_start_ingame() {
     g_game_state.score_number.x_offset = 0.0f;
 
     game_util_reset_boss_round_state();
-    // #841: cashout panel resets to the rise start; the 100→160 rise plays
-    // in automated_event_cash_out (CASHOUT_RISE) over 24 frames.
+    // #2552: the cash-out overlay entry is owned by ui_cashout.c (20-frame
+    // shared panel curve); this legacy field is no longer a visual driver.
     g_game_state.misc.cash_out_panel_y = 100.0f;
 
     g_game_state.misc.moving_card = false;

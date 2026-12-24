@@ -231,19 +231,19 @@ static void card_slot(struct UINode *n, float x, float y, float w, float h) {
 //
 // The panel itself runs past the screen's bottom edge: radius at the top only,
 // no bottom rule, +12 px of height it never gets to show.
-#define BLIND_PANEL_EXTEND 12.0f   // REF: #2750 panel runs past the screen edge
-#define BLIND_BLOCK_H 142.0f       // REF: #2750 card block height
-#define BLIND_STATE_X 9.0f         // REF: #2750 state button inset
-#define BLIND_STATE_Y 9.0f         // REF: #2750 state button row
-#define BLIND_STATE_H 14.0f        // REF: #2750 state button height
-#define BLIND_BANNER_Y 31.0f       // #2817: even 8 px rhythm (was 26)
-#define BLIND_BANNER_H 15.0f       // REF: #2750 name banner height
-#define BLIND_CHIP_Y 54.0f         // #2817: even 8 px rhythm (was 45)
-#define BLIND_CHIP_SIZE 34.0f      // #2817: trimmed 36 -> 34 to buy the score box its height
-#define BLIND_DESC0_Y 84.0f        // REF: #2750 effect line 1
-#define BLIND_DESC1_Y 93.0f        // REF: #2750 effect line 2
-#define BLIND_SCORE_X 8.0f         // REF: #2750 score box inset
-#define BLIND_SCORE_Y 96.0f        // #2817: even 8 px rhythm (was 103)
+#define BLIND_PANEL_EXTEND 12.0f // REF: #2750 panel runs past the screen edge
+#define BLIND_BLOCK_H 142.0f     // REF: #2750 card block height
+#define BLIND_STATE_X 9.0f       // REF: #2750 state button inset
+#define BLIND_STATE_Y 9.0f       // REF: #2750 state button row
+#define BLIND_STATE_H 14.0f      // REF: #2750 state button height
+#define BLIND_BANNER_Y 31.0f     // #2817: even 8 px rhythm (was 26)
+#define BLIND_BANNER_H 15.0f     // REF: #2750 name banner height
+#define BLIND_CHIP_Y 54.0f       // #2817: even 8 px rhythm (was 45)
+#define BLIND_CHIP_SIZE 34.0f    // #2817: trimmed 36 -> 34 to buy the score box its height
+#define BLIND_DESC0_Y 84.0f      // REF: #2750 effect line 1
+#define BLIND_DESC1_Y 93.0f      // REF: #2750 effect line 2
+#define BLIND_SCORE_X 8.0f       // REF: #2750 score box inset
+#define BLIND_SCORE_Y 96.0f      // #2817: even 8 px rhythm (was 103)
 #define BLIND_SCORE_H                                                                                                  \
     46.0f                          // #2817: 39 px squashed three rows; the number's row
                                    // ended at 128 and the reward began at 129
@@ -299,7 +299,7 @@ static void build_blind_card(struct UINode *parent, int blind_idx, float card_w,
     if (!card)
         return; // #2719: pool exhausted
     card->no_fill = true;
-    card->corner_r = 0;
+    card->corner_r = UI_RADIUS_SQUARE;
     card->halign = UI_ALIGN_CENTER;
     card->valign = UI_ALIGN_START;
     ui_set_id(card, UI_ID_BLIND_CARD(blind_idx));
@@ -905,10 +905,10 @@ void game_draw_blind_select() {
             uint8_t alpha = (uint8_t)(40 + 60 * pulse);
             // Outer glow ring: 6px padding around card
             graphics_draw_rounded_solid_quad(boss_card->x - 6, boss_card->y - 6, boss_card->w + 12, boss_card->h + 12,
-                                             6.0f, graphics_make_color(255, 30, 30, alpha));
+                                             UI_RADIUS_MODAL, graphics_make_color(255, 30, 30, alpha));
             // Inner glow ring: 3px padding
             graphics_draw_rounded_solid_quad(boss_card->x - 3, boss_card->y - 3, boss_card->w + 6, boss_card->h + 6,
-                                             5.0f, graphics_make_color(255, 80, 80, alpha / 2));
+                                             UI_RADIUS_BAND, graphics_make_color(255, 80, 80, alpha / 2));
         }
     }
 
@@ -981,7 +981,7 @@ void game_draw_blind_select() {
             const uint32_t strip_fill = COLOR_SIDEBAR_TILE;    // #1F2527
 
             struct BlindRect panel = blind_slot_rect(c, 0, 0, c->w, c->h + BLIND_PANEL_EXTEND, z, zw, k);
-            const float radius = 8.0f * z * k;
+            const float radius = UI_RADIUS_LARGE * z * k;
             // Outline, then the fill inset by its 1 px. The bottom edge is past
             // the screen, so the panel reads as continuous with the frame.
             graphics_draw_rounded_solid_quad_true(panel.x, panel.y, panel.w, panel.h, radius,
@@ -993,21 +993,21 @@ void game_draw_blind_select() {
             // step plus the panel's own edge is enough, and a third and fourth
             // outline in the same 97 px read as noise.
             struct BlindRect block = blind_slot_rect(c, 4, 4, c->w - 8, BLIND_BLOCK_H, z, zw, k);
-            graphics_draw_rounded_solid_quad_true(block.x, block.y, block.w, block.h, 6.0f * z * k,
+            graphics_draw_rounded_solid_quad_true(block.x, block.y, block.w, block.h, UI_RADIUS_MODAL * z * k,
                                                   blind_tint(block_fill, shade, alpha));
 
             // The actions strip: a darker step, same radius, no outline.
             struct BlindRect strip = blind_slot_rect(c, 4, BLIND_STRIP_Y, c->w - 8, BLIND_STRIP_H, z, zw, k);
-            graphics_draw_rounded_solid_quad_true(strip.x, strip.y, strip.w, strip.h, 6.0f * z * k,
+            graphics_draw_rounded_solid_quad_true(strip.x, strip.y, strip.w, strip.h, UI_RADIUS_MODAL * z * k,
                                                   blind_tint(strip_fill, shade, alpha));
 
             // The score's own container — G.C.BLACK with a visible edge.
             struct BlindRect score =
                 blind_slot_rect(c, BLIND_SCORE_X, BLIND_SCORE_Y, c->w - 2.0f * BLIND_SCORE_X, BLIND_SCORE_H, z, zw, k);
-            graphics_draw_rounded_solid_quad_true(score.x, score.y, score.w, score.h, 4.0f * z * k,
+            graphics_draw_rounded_solid_quad_true(score.x, score.y, score.w, score.h, UI_RADIUS_CONTROL * z * k,
                                                   blind_tint(COLOR_SIDEBAR_FILL, shade, alpha));
-            graphics_draw_rounded_solid_quad_true(score.x + 1, score.y + 1, score.w - 2, score.h - 2, 3.0f * z * k,
-                                                  blind_tint(COLOR_SIDEBAR_TILE, shade, alpha));
+            graphics_draw_rounded_solid_quad_true(score.x + 1, score.y + 1, score.w - 2, score.h - 2,
+                                                  UI_RADIUS_CHIP * z * k, blind_tint(COLOR_SIDEBAR_TILE, shade, alpha));
 
             // The name banner: darken(blind, .3) with a 1 px outline in the
             // blind's own colour (Small blue, Big ochre, boss its boss_colour).
@@ -1015,10 +1015,10 @@ void game_draw_blind_select() {
             const uint32_t banner_rim = COLOR_SIDEBAR_FIELD; // #4A565A
             struct BlindRect band = blind_slot_rect(c, BLIND_STATE_X, BLIND_BANNER_Y, c->w - 2.0f * BLIND_STATE_X,
                                                     BLIND_BANNER_H, z, zw, k);
-            graphics_draw_rounded_solid_quad_true(band.x, band.y, band.w, band.h, 3.0f * z * k,
+            graphics_draw_rounded_solid_quad_true(band.x, band.y, band.w, band.h, UI_RADIUS_CHIP * z * k,
                                                   blind_tint(banner_rim, shade, alpha));
-            graphics_draw_rounded_solid_quad_true(band.x + 1, band.y + 1, band.w - 2, band.h - 2, 2.0f * z * k,
-                                                  blind_tint(banner, shade, alpha));
+            graphics_draw_rounded_solid_quad_true(band.x + 1, band.y + 1, band.w - 2, band.h - 2,
+                                                  UI_RADIUS_TINY * z * k, blind_tint(banner, shade, alpha));
         }
     }
 

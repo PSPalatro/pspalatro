@@ -217,8 +217,13 @@ static void test_registry_rows_match_the_spec(void) {
     assert(shop->y == frame->y);
     assert(shop->w == frame->w);
     assert(shop->h == frame->h);
-    /* 59 is still a known gap, and the next slice to close it is #2552. */
-    assert(panel_region(59) == NULL);
+    /* #2552: 59 is the cash-out overlay, the panel's rect over 32 like the shop. */
+    const PanelRegionRect *cashout = panel_region(59);
+    assert(cashout != NULL);
+    assert(cashout->x == frame->x);
+    assert(cashout->y == frame->y);
+    assert(cashout->w == frame->w);
+    assert(cashout->h == frame->h);
 
     /* #2744: the play area is the panel's whole 190 px, down to the screen's
      * bottom edge; the old dock (54) is gone. */

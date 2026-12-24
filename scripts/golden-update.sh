@@ -13,11 +13,17 @@
 # an unverified anchor is worse than a failed update: the operator is present for an update, and
 # re-running is cheap.
 #
+# For more than one screen the default lane is the one-boot batch path (#2596/#3041): one boot
+# records every requested screen, and (unless --no-verify) one more boot verifies them all. Each
+# captured frame goes through the same harness writer/compare path as the per-screen lane, and a
+# batch capture that cannot run falls back to per-screen boots rather than reporting a verdict.
+#
 # Usage:
 #   bash scripts/golden-update.sh                     # every screen in the Makefile's list
 #   bash scripts/golden-update.sh --check-only        # CLEAR/BUSY only, takes nothing
 #   bash scripts/golden-update.sh --screens menu:0
 #   bash scripts/golden-update.sh --no-verify         # record without the second capture (deliberate)
+#   bash scripts/golden-update.sh --no-batch          # per-screen boots (default: one-boot batch)
 #   make golden-update [GOLDEN_UPDATE_ARGS="--screens menu:0"]
 #
 # Exit codes: 0 every screen re-recorded and verified · 1 a capture disagreed with the anchor it was
@@ -36,6 +42,7 @@ SCREENS=""
 SCREENS_SEEN=0
 ALL=0
 PRINT_ONLY=0
+BATCH=1
 BASE_REF=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -52,31 +59,40 @@ while [ $# -gt 0 ]; do
             ;;
         --all) ALL=1; shift ;;
         --print-only) PRINT_ONLY=1; shift ;;
+        --batch) BATCH=1; shift ;;
+        --no-batch) BATCH=0; shift ;;
         --base) BASE_REF="${2:-}"; shift 2 ;;
         -h | --help)
-            sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            awk 'NR>1 && /^set -uo pipefail/{exit} NR>1' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
-            echo "usage: golden-update.sh [--check-only] [--no-verify] [--all] [--print-only] [--base <ref>] [--screens \"name:id ...\"]" >&2
+            echo "usage: golden-update.sh [--check-only] [--no-verify] [--all] [--print-only] [--batch|--no-batch] [--base <ref>] [--screens \"name:id ...\"]" >&2
             exit 2
             ;;
     esac
 done
 
 # Bracketed so the grep command line cannot match itself; see golden-sweep.sh for the rationale.
-# Ignore this process and read-only invocations (--print-only/--check-only), which never
-# capture: check-phase runs the print-only controls concurrently.
-BUSY_PATTERN='([p]psspp --headless|[p]psspp_headless_smoke|[g]olden-test|[g]olden-update\.sh)'
-busy=$(ps -eo pid=,args= 2>/dev/null | grep -E "$BUSY_PATTERN" | awk -v me="$$" \
-    '$1 != me && $0 !~ /--print-only/ && $0 !~ /--check-only/' || true)
-if [ -n "$busy" ]; then
-    echo "BUSY: a capture is in flight — this update did NOT run."
-    printf '%s\n' "$busy" | head -3 | cut -c1-110
-    echo "The harness kills every PPSSPP on the machine, so a concurrent run destroys both."
-    exit 2
-fi
+# Exclude this shell and its children: bash gives a command-substitution subshell the
+# parent's argv, so a pid-only check matches the $(ps | grep) subshell itself. Read-only
+# invocations are ignored because they never capture: check-phase runs them concurrently
+# with the batch fixture's stub captures.
+check_busy() {
+    local BUSY_PATTERN busy
+    BUSY_PATTERN='([p]psspp --headless|[p]psspp_headless_smoke|[g]olden-test|[g]olden-update\.sh)'
+    busy=$(ps -eo pid=,ppid=,args= 2>/dev/null | grep -E "$BUSY_PATTERN" | awk -v me="$$" \
+        '$1 != me && $2 != me && $0 !~ /--print-only/ && $0 !~ /--check-only/' || true)
+    if [ -n "$busy" ]; then
+        echo "BUSY: a capture is in flight — this update did NOT run."
+        printf '%s\n' "$busy" | head -3 | cut -c1-110
+        echo "The harness kills every PPSSPP on the machine, so a concurrent run destroys both."
+        return 2
+    fi
+    return 0
+}
 if [ "$CHECK_ONLY" = "1" ]; then
+    check_busy || exit 2
     echo "CLEAR: no capture in flight — the update would run."
     exit 0
 fi
@@ -167,10 +183,24 @@ if [ "$REQUESTED" = "0" ]; then
     exit "$GOLDEN_NOT_RECORDED_RC"
 fi
 echo "golden-update: recording $REQUESTED of $TOTAL screens"
+if [ "$BATCH" = "1" ] && [ "$REQUESTED" -gt 1 ]; then
+    LANE="batch"
+else
+    LANE="per-screen"
+fi
 if [ "$PRINT_ONLY" = "1" ]; then
+    if [ "$LANE" = "batch" ]; then
+        echo "capture lane: batch (one boot per pass)"
+    else
+        echo "capture lane: per-screen"
+    fi
     printf '  %s\n' $SCREENS
     exit 0
 fi
+
+# Argument validation and --print-only never touch the harness, so they answer even while
+# a capture is in flight; only a real record run is refused as BUSY.
+check_busy || exit 2
 
 RUNTIME="${GOLDEN_RUNTIME:-}"
 # The record path deploys LOVE_ARCHIVE into the runtime (`make deploy`
@@ -203,6 +233,9 @@ if [ -n "$RUNTIME" ] && ! runtime_bootable; then
 fi
 
 GOLDEN_DIR="tests/integration/golden"
+GOLDEN_PPSSPP="${GOLDEN_PPSSPP:-ppsspp}"
+GOLDEN_TIMEOUT="${GOLDEN_TIMEOUT:-300}"
+HARNESS_HOME="${GOLDEN_HOME:-build/golden-home}"
 count=0
 recorded=0
 rejected=0
@@ -214,6 +247,205 @@ screen_files() { # $1 = screen
     printf '%s\n' "$GOLDEN_DIR/$1_frame_120.raw" "$GOLDEN_DIR/$1_frame_120.png" "$GOLDEN_DIR/golden.json"
 }
 
+# Run the golden harness with the batch lane's shared options (no-boot calls included).
+run_harness() { # <log> <harness args...>
+    local log="$1"; shift
+    GOLDEN_NO_KILL="${GOLDEN_NO_KILL:-0}" GOLDEN_HOME="$HARNESS_HOME" \
+        bash tests/integration/ppsspp_headless_smoke.sh \
+            --eboot EBOOT.PBP --runtime "$RUNTIME" \
+            --ppsspp "$GOLDEN_PPSSPP" --home "$HARNESS_HOME" \
+            --timeout "$GOLDEN_TIMEOUT" "$@" > "$log" 2>&1
+}
+
+backup_screen() { # <backup dir> <screen>
+    local backup="$1" name="$2" f
+    for f in "$GOLDEN_DIR/${name}_frame_120.raw" "$GOLDEN_DIR/${name}_frame_120.png"; do
+        [ -f "$f" ] && cp "$f" "$backup/"
+    done
+}
+
+format_golden_json() {
+    if [ -f "$GOLDEN_DIR/golden.json" ] && command -v "${CLANG_FORMAT:-clang-format}" >/dev/null 2>&1; then
+        "${CLANG_FORMAT:-clang-format}" -i "$GOLDEN_DIR/golden.json" || true
+    fi
+}
+
+# Restore only one screen's raw/png and its golden.json entry from the backup.
+restore_screen_files() { # $1 = screen, $2 = backup dir
+    local name="$1" backup="$2" f
+    for f in "$GOLDEN_DIR/${name}_frame_120.raw" "$GOLDEN_DIR/${name}_frame_120.png"; do
+        if [ -f "$backup/$(basename "$f")" ]; then
+            cp "$backup/$(basename "$f")" "$f"
+        else
+            rm -f "$f"
+        fi
+    done
+    if [ -f "$backup/golden.json" ] && [ -f "$GOLDEN_DIR/golden.json" ]; then
+        python3 - "$GOLDEN_DIR/golden.json" "$backup/golden.json" "$name" <<'PY'
+import json, sys
+live, old, name = sys.argv[1:]
+try:
+    cur = json.load(open(live))
+except Exception:
+    cur = {}
+try:
+    old_doc = json.load(open(old))
+except Exception:
+    old_doc = {}
+old_screens = old_doc.get("screens") if isinstance(old_doc, dict) else None
+screens = cur.setdefault("screens", {})
+if isinstance(old_screens, dict) and name in old_screens:
+    screens[name] = old_screens[name]
+else:
+    screens.pop(name, None)
+with open(live, "w") as fh:
+    json.dump(cur, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+PY
+        format_golden_json
+    fi
+}
+
+# Restore every requested screen to the pre-batch state (used when the verify batch cannot run).
+restore_all_screens() { # $1 = backup dir
+    local backup="$1" pair name f
+    for pair in $SCREENS; do
+        name="${pair%%:*}"
+        for f in "$GOLDEN_DIR/${name}_frame_120.raw" "$GOLDEN_DIR/${name}_frame_120.png"; do
+            if [ -f "$backup/$(basename "$f")" ]; then
+                cp "$backup/$(basename "$f")" "$f"
+            else
+                rm -f "$f"
+            fi
+        done
+    done
+    if [ -f "$backup/golden.json" ]; then
+        cp "$backup/golden.json" "$GOLDEN_DIR/golden.json"
+    fi
+}
+
+# Apply one verification outcome: keep the anchor on a match, restore it on a real
+# mismatch, and treat a harness error (no compare record / rc=2) as could-not-run.
+handle_verify_result() { # <replace> <name> <backup> <log>
+    local vrc="$1" name="$2" backup="$3" log="$4"
+    local vrec="$GOLDEN_DIR/artifacts/compare_${name}.json"
+    if [ "$vrc" -eq 0 ] && [ -f "$vrec" ]; then
+        local over raw png
+        over=$(sed -n 's/.*"pixels_over_tolerance": \([0-9]*\).*/\1/p' "$vrec" | head -1)
+        raw="$GOLDEN_DIR/${name}_frame_120.raw"
+        png="$GOLDEN_DIR/${name}_frame_120.png"
+        if [ -f "$backup/$(basename "$raw")" ] && cmp -s "$backup/$(basename "$raw")" "$raw"; then
+            [ -f "$backup/$(basename "$png")" ] && cp "$backup/$(basename "$png")" "$png"
+            echo "RECORDED $name (frame byte-identical to the previous anchor; preview kept)"
+        else
+            echo "RECORDED $name (verified against its own anchor: ${over:-0} px over tolerance)"
+        fi
+        recorded=$((recorded + 1))
+    elif [ "$vrc" -eq 1 ] && [ -f "$vrec" ]; then
+        restore_screen_files "$name" "$backup"
+        echo "REJECTED $name — the second capture disagrees with the anchor just recorded;"
+        echo "      previous anchor restored. Both logs: build/golden-update-${name}.log / $log"
+        grep -o 'GOLDEN FAIL.*\|HARNESS FAIL.*' "$log" | head -1 | sed 's/^/      /'
+        rejected=$((rejected + 1))
+    else
+        restore_screen_files "$name" "$backup"
+        echo "CANNOT RUN $name (verification produced no verdict, rc=$vrc) — $log"
+        grep -o 'GOLDEN FAIL.*\|HARNESS FAIL.*' "$log" | head -1 | sed 's/^/      /'
+        could_not_run=$((could_not_run + 1))
+    fi
+}
+
+# #3041: one-boot batch lane. Returns 1 only when the batch capture itself could not run;
+# the caller then falls back to the per-screen loop so a harness error is never a verdict.
+batch_update() {
+    local batch_dir="build/golden-update-batch"
+    local verify_dir="build/golden-update-verify-batch"
+    local backup pair name slot f kept=0 recorded_pairs="" vrc
+
+    backup=$(mktemp -d)
+    for pair in $SCREENS; do
+        name="${pair%%:*}"
+        backup_screen "$backup" "$name"
+    done
+    kept=$(find "$backup" -type f | wc -l | tr -d ' ')
+    [ -f "$GOLDEN_DIR/golden.json" ] && cp "$GOLDEN_DIR/golden.json" "$backup/golden.json"
+    echo "batch update: $REQUESTED screen(s) in one boot per pass (keeping $kept file(s) as the previous anchor)"
+
+    if ! make EBOOT.PBP RENDER_TEST=1 FRAMEBUFFER_DUMP=1 >/dev/null 2>&1; then
+        rm -rf "$backup"
+        return 1
+    fi
+
+    rm -rf "$batch_dir" "$HARNESS_HOME"
+    mkdir -p "$batch_dir"
+    if ! run_harness build/golden-update-batch.log \
+        --batch-screens "$SCREENS" --batch-out "$batch_dir"; then
+        echo "  batch record capture could not run — falling back to per-screen captures"
+        rm -rf "$backup"
+        return 1
+    fi
+
+    for pair in $SCREENS; do
+        name="${pair%%:*}"; slot="${pair#*:}"
+        count=$((count + 1))
+        log="build/golden-update-${name}.log"
+        if run_harness "$log" \
+            --screen "$name" --screen-num "$slot" \
+            --captured "$batch_dir/$name.raw" --update-golden; then
+            recorded_pairs="$recorded_pairs $pair"
+        else
+            echo "CANNOT RUN $name (record writer failed) — $log"
+            grep -o 'GOLDEN FAIL.*\|HARNESS FAIL.*' "$log" | head -1 | sed 's/^/      /'
+            restore_screen_files "$name" "$backup"
+            could_not_run=$((could_not_run + 1))
+        fi
+    done
+    if [ -z "$recorded_pairs" ]; then
+        rm -rf "$backup"
+        return 0
+    fi
+    if [ "$VERIFY" = "0" ]; then
+        for pair in $recorded_pairs; do
+            echo "RECORDED ${pair%%:*} (not verified: --no-verify)"
+            recorded=$((recorded + 1))
+        done
+        rm -rf "$backup"
+        return 0
+    fi
+
+    rm -rf "$verify_dir" "$HARNESS_HOME"
+    mkdir -p "$verify_dir"
+    if ! run_harness build/golden-update-verify-batch.log \
+        --batch-screens "$recorded_pairs" --batch-out "$verify_dir"; then
+        echo "  batch verify capture could not run — restoring anchors and falling back to per-screen captures"
+        restore_all_screens "$backup"
+        rm -rf "$backup"
+        count=0; recorded=0; rejected=0; could_not_run=0
+        return 1
+    fi
+
+    for pair in $recorded_pairs; do
+        name="${pair%%:*}"; slot="${pair#*:}"
+        log="build/golden-verify-${name}.log"
+        rm -f "$GOLDEN_DIR/artifacts/compare_${name}.json"
+        run_harness "$log" \
+            --screen "$name" --screen-num "$slot" \
+            --captured "$verify_dir/$name.raw" --require-runtime --mismatch-exit 1
+        vrc=$?
+        handle_verify_result "$vrc" "$name" "$backup" "$log"
+    done
+    rm -rf "$backup"
+    return 0
+}
+
+batch_done=0
+if [ "$LANE" = "batch" ]; then
+    if batch_update; then
+        batch_done=1
+    fi
+fi
+
+if [ "$batch_done" != "1" ]; then
 for pair in $SCREENS; do
     name="${pair%%:*}"
     count=$((count + 1))
@@ -224,13 +456,13 @@ for pair in $SCREENS; do
     done
 
     echo "=== golden-update [$name] (keeping $kept file(s) as the previous anchor) ==="
-    rm -rf build/golden-home
+    rm -rf "$HARNESS_HOME"
     make golden-record GOLDEN_SCREENS="$pair" > "build/golden-update-${name}.log" 2>&1
     rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "CANNOT RUN $name (rc=$rc) — build/golden-update-${name}.log"
         grep -o 'GOLDEN FAIL.*\|HARNESS FAIL.*' "build/golden-update-${name}.log" | head -1 | sed 's/^/      /'
-        for f in $(screen_files "$name"); do [ -f "$backup/$(basename "$f")" ] && cp "$backup/$(basename "$f")" "$f"; done
+        restore_screen_files "$name" "$backup"
         rm -rf "$backup"
         could_not_run=$((could_not_run + 1))
         continue
@@ -245,39 +477,15 @@ for pair in $SCREENS; do
 
     # Re-capture against the anchor just written. This is the whole point of the script: the second
     # capture is what tells a real re-recording apart from a flake that would redefine the baseline.
-    rm -rf build/golden-home
+    rm -rf "$HARNESS_HOME"
     rm -f "$GOLDEN_DIR/artifacts/compare_${name}.json"
-    make golden-test GOLDEN_SCREENS="$pair" > "build/golden-verify-${name}.log" 2>&1
+    log="build/golden-verify-${name}.log"
+    make golden-test GOLDEN_SCREENS="$pair" > "$log" 2>&1
     vrc=$?
-    vrec="$GOLDEN_DIR/artifacts/compare_${name}.json"
-    if [ "$vrc" -eq 0 ] && [ -f "$vrec" ]; then
-        over=$(sed -n 's/.*"pixels_over_tolerance": \([0-9]*\).*/\1/p' "$vrec" | head -1)
-        # The preview PNG is regenerated by the harness from the captured frame and does not
-        # reproduce byte-for-byte (measured: 68465 -> 69207 bytes from a byte-identical .raw), so an
-        # update whose frame did not move would still leave a PNG diff that reads as a frame change.
-        # The .raw is the anchor; keep the committed preview when the frame is unchanged.
-        raw="$GOLDEN_DIR/${name}_frame_120.raw"
-        png="$GOLDEN_DIR/${name}_frame_120.png"
-        if [ -f "$backup/$(basename "$raw")" ] && cmp -s "$backup/$(basename "$raw")" "$raw"; then
-            [ -f "$backup/$(basename "$png")" ] && cp "$backup/$(basename "$png")" "$png"
-            echo "RECORDED $name (frame byte-identical to the previous anchor; preview kept)"
-        else
-            echo "RECORDED $name (verified against its own anchor: ${over:-0} px over tolerance)"
-        fi
-        recorded=$((recorded + 1))
-    else
-        # The anchor just written does not reproduce. Restore the previous three files rather than
-        # leaving a baseline nothing can match.
-        for f in $(screen_files "$name"); do
-            if [ -f "$backup/$(basename "$f")" ]; then cp "$backup/$(basename "$f")" "$f"; fi
-        done
-        echo "REJECTED $name — the second capture disagrees with the anchor just recorded;"
-        echo "      previous anchor restored. Both logs: build/golden-update-${name}.log / build/golden-verify-${name}.log"
-        grep -o 'GOLDEN FAIL.*\|HARNESS FAIL.*' "build/golden-verify-${name}.log" | head -1 | sed 's/^/      /'
-        rejected=$((rejected + 1))
-    fi
+    handle_verify_result "$vrc" "$name" "$backup" "$log"
     rm -rf "$backup"
 done
+fi
 
 echo "screens: $recorded recorded of $count · $rejected rejected (capture disagreed) · $could_not_run could not run"
 [ "$could_not_run" -gt 0 ] && exit 2

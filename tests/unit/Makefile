@@ -606,6 +606,14 @@ DIG_TARGET = test_deck_info_geometry
 $(DIG_TARGET): $(DIG_SRCS)
 	$(CC) $(CFLAGS) -o $(DIG_TARGET) $(DIG_SRCS) $(LDFLAGS) -lm
 
+# #2675: display configuration is a pure header so the host can assert the
+# buffer offsets, stride, viewport and projection offsets without a GE.
+DCFG_SRCS = test_display_config.c
+DCFG_TARGET = test_display_config
+
+$(DCFG_TARGET): $(DCFG_SRCS)
+	$(CC) $(CFLAGS) -o $(DCFG_TARGET) $(DCFG_SRCS) $(LDFLAGS) -lm
+
 SOUL_SRCS = test_soul_float.c ../../src/soul_float.c ../../src/game_data.c test_stubs.c
 SOUL_TARGET = test_soul_float
 
@@ -916,6 +924,14 @@ GL_SRCS = test_game_loop.c ../../src/game_loop.c ../../src/input.c test_stubs.c
 GL_TARGET = test_game_loop
 $(GL_TARGET): $(GL_SRCS)
 	$(CC) $(CFLAGS) -o $(GL_TARGET) $(GL_SRCS) $(LDFLAGS) -lm
+
+# #2519/#2520/#2521: one owner of a corner radius. Drives the REAL ui_draw()
+# over nodes with differing corner_r and records the radius each painted
+# 9-slice receives; the table rows and reasons are checked too.
+RAD_SRCS = test_ui_radius.c ../../src/ui/ui.c test_stubs.c
+RAD_TARGET = test_ui_radius
+$(RAD_TARGET): $(RAD_SRCS)
+	$(CC) $(CFLAGS) -o $(RAD_TARGET) $(RAD_SRCS) $(LDFLAGS) -lm
 
 
 # `all:` must keep its exact `all: $(TEST_TARGETS)` shape: check_test_targets.sh

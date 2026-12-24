@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# check_landing_gate_pixels.sh — the landing gate must be able to skip the frozen
-# pixel tier without losing its boot/CI assertions (#2585).
+# check_landing_gate_pixels.sh — the landing gate must be able to skip the
+# pixel tier explicitly without losing its boot/CI assertions (#2585).
 #
-# The committed 25-screen golden baseline is frozen/known-red while #2585 is
-# open (25/25 anchors are stale). A handoff gate that always runs the pixel
-# stage cannot pass; --no-pixels must make the skip explicit, must not invoke
-# golden-fast, and must leave the cold-boot/CI stages intact. The default path
-# must keep calling golden-fast unchanged.
+# The pixel baseline is live after the 2026-12-24 refresh (#3031), but
+# --no-pixels remains the explicit skip for a machine without a runtime: it
+# must not invoke golden-fast and must leave the cold-boot/CI stages intact.
+# The default path calls golden-fast unchanged.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -62,10 +61,10 @@ run_gate --no-pixels
 if [ "$RC" -eq 0 ]; then ok "--no-pixels exits 0 when boot/CI pass"; else bad "--no-pixels exited $RC: $OUT"; fi
 if [ ! -e "$CALLED" ]; then ok "--no-pixels does not invoke golden-fast"; else bad "--no-pixels invoked golden-fast: $(cat "$CALLED")"; fi
 if printf '%s' "$OUT" | grep -q 'A: skipped'; then ok "--no-pixels reports stage A as skipped"; else bad "stage A was not reported skipped: $OUT"; fi
-if printf '%s' "$OUT" | grep -qi 'pixel.*frozen\|frozen.*pixel'; then
-    ok "the skip names the frozen pixel baseline"
+if printf '%s' "$OUT" | grep -q -- '--no-pixels'; then
+    ok "the skip names --no-pixels"
 else
-    bad "the skip does not explain the frozen pixel baseline: $OUT"
+    bad "the skip does not name --no-pixels: $OUT"
 fi
 if printf '%s' "$OUT" | grep -q 'B: ok'; then ok "--no-pixels still runs the boot assertion"; else bad "boot assertion did not run: $OUT"; fi
 

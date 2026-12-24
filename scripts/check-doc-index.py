@@ -65,6 +65,12 @@ CHECKS
      (#1897) could have broken silently, and were checked by hand instead. The
      corpus holds 937 of them, and 5 were verified as prose or a dated record
      before the rule went in.
+  9. section references — every `§N` tied to an explicit document target on its
+     line resolves against that target's numbered headings (`## N.` /
+     `### N.M`, depth <= 3), and fails when the heading is missing or appears
+     twice (#2559 item 5). A bare `§N` with no target on the line is checked
+     against its own document when that document has the number, and otherwise
+     left alone: prose often names its target in an earlier sentence.
 
 Template placeholders (a link target containing [ or <) are ignored: they name a
 file that does not exist yet by design.
@@ -539,6 +545,96 @@ def check_tables(rel: str, text: str) -> list[str]:
             continue
         block.append((lineno, cells))
     flush()
+    return problems
+
+
+# #2559 item 5: section references (`§N`) must resolve to one heading in the
+# target document. Only numbered headings at outline depth <= 3 are section
+# headings; deeper `#### 6. Upper shelf` entries are list-like element labels
+# under `## 2. Build` and would make every §6 ambiguous.
+_SECTION_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+_SECTION_NUM = re.compile(r"^(\d+[a-z]?(?:\.\d+)*)[.\s:]")
+_SECTION_REF = re.compile(r"§\s*(\d+[a-z]?(?:\.\d+)*)")
+_MD_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+_MD_SPAN = re.compile(r"`([^`]+\.md)`")
+
+
+def check_section_refs(root: str, live_docs: list[str], read_fn) -> list[str]:
+    headings_cache: dict[str, dict[str, list[tuple[int, str]]]] = {}
+
+    def headings(rel: str) -> dict[str, list[tuple[int, str]]]:
+        if rel not in headings_cache:
+            table: dict[str, list[tuple[int, str]]] = {}
+            for lineno, line in _unfenced_lines(read_fn(os.path.join(root, rel))):
+                m = _SECTION_HEADING.match(line)
+                if not m or len(m.group(1)) > 3:
+                    continue
+                num = _SECTION_NUM.match(m.group(2).strip())
+                if not num:
+                    continue
+                table.setdefault(num.group(1), []).append((lineno, m.group(2).strip()))
+            headings_cache[rel] = table
+        return headings_cache[rel]
+
+    def resolve(src_rel: str, token: str) -> str | None:
+        raw = token.split("#", 1)[0].split("|", 1)[0].strip()
+        if not raw or raw.startswith(("http://", "https://", "mailto:")):
+            return None
+        if any(c in raw for c in TEMPLATE_CHARS):
+            return None
+        candidates = [os.path.normpath(os.path.join(os.path.dirname(src_rel), raw))]
+        if raw.startswith("docs/") or raw in ("README.md", "GLOSSARY.md", "HOME.md"):
+            candidates.insert(0, os.path.normpath(raw))
+        for cand in candidates:
+            for option in (cand, cand + ".md"):
+                if option.endswith(".md") and os.path.isfile(os.path.join(root, option)):
+                    return option
+        return None
+
+    problems: list[str] = []
+    for rel in live_docs:
+        for lineno, line in _unfenced_lines(read_fn(os.path.join(root, rel))):
+            events: list[tuple[int, int, str, str]] = []  # pos, order, kind, value
+            order = 0
+            for m in _MD_LINK.finditer(line):
+                target = resolve(rel, m.group(1))
+                if target:
+                    events.append((m.start(), order, "strong", target))
+                    order += 1
+            for m in _MD_SPAN.finditer(line):
+                target = resolve(rel, m.group(1))
+                if target:
+                    events.append((m.start(), order, "weak", target))
+                    order += 1
+            for m in _SECTION_REF.finditer(line):
+                events.append((m.start(), order, "ref", m.group(1)))
+                order += 1
+            events.sort()
+            target = rel
+            target_kind = "self"
+            for _pos, _ord, kind, value in events:
+                if kind in ("strong", "weak"):
+                    target_kind = kind
+                    target = value
+                    continue
+                use_target = target
+                # A backticked changelog path is often a note, not the section
+                # owner (`See CHG-x.md; §1–§6 unchanged`). Prefer the current
+                # document when it is the unambiguous owner; markdown links bind.
+                if target_kind == "weak" and len(headings(rel).get(value, [])) == 1:
+                    use_target = rel
+                entries = headings(use_target).get(value, [])
+                if not entries:
+                    if target_kind != "self":
+                        problems.append(
+                            f"missing section: {rel}:{lineno} cites §{value}, but "
+                            f"{use_target} has no heading numbered {value}")
+                elif len(entries) > 1:
+                    where = ", ".join(str(n) for n, _ in entries)
+                    problems.append(
+                        f"ambiguous section: {rel}:{lineno} cites §{value}, which "
+                        f"matches {len(entries)} headings in {use_target} (lines {where}) "
+                        f"— a section number appears once")
     return problems
 
 
@@ -1028,6 +1124,9 @@ def main() -> int:
     for rel in link_targets:
         problems.extend(check_wikilinks(root, rel, read(os.path.join(root, rel)),
                                          by_basename))
+
+    # 9 (#2559): section references against the target document's headings.
+    problems.extend(check_section_refs(root, link_targets, read))
 
     # 5. the entry point is reachable from the repository front page.
     if "docs/README.md" not in read(os.path.join(root, "README.md")):

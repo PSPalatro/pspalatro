@@ -21,6 +21,8 @@
 set -euo pipefail
 # shellcheck disable=SC1091
 source "$(cd "$(dirname "$0")/lib" && pwd)/retry.sh"
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")/lib" && pwd)/worktree.sh"
 
 SCRIPT_NAME="sandbox-run"
 
@@ -67,6 +69,11 @@ git fetch "${ORIGIN}" "${BASE_BRANCH}" 2>&1
 
 # ── Step 2: Provision worktree ──────────────────────────────────────────────
 if [[ -d "$SANDBOX_DIR" ]]; then
+    if ! worktree_guard_cleanup_target "$SANDBOX_DIR"; then
+        DETAILS_JSON="{\"error\":\"Refusing to remove current working directory\",\"sandbox_dir\":\"${SANDBOX_DIR}\"}"
+        json_output "FAIL" 1 "Refusing to remove current working directory" "${DETAILS_JSON}"
+        exit 1
+    fi
     echo >&2 "[sandbox] WARNING: ${SANDBOX_DIR} exists, removing..."
     git worktree remove --force "${SANDBOX_DIR}" 2>&1
 fi
@@ -120,6 +127,11 @@ fi
 
 # ── Step 7: Cleanup ─────────────────────────────────────────────────────────
 if [[ "$CLEANUP" == true ]]; then
+    if ! worktree_guard_cleanup_target "$SANDBOX_DIR"; then
+        DETAILS_JSON="{\"error\":\"Refusing to remove current working directory\",\"sandbox_dir\":\"${SANDBOX_DIR}\"}"
+        json_output "FAIL" 1 "Refusing to remove current working directory" "${DETAILS_JSON}"
+        exit 1
+    fi
     echo >&2 "[sandbox] removing worktree..."
     git worktree remove "${SANDBOX_DIR}" 2>&1
 fi

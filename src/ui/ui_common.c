@@ -14,9 +14,9 @@ extern void ui_draw_focus_border(void);
 
 void ui_draw_panel(float x, float y, float w, float h, uint32_t bg_color) {
     if (g_tex_handles[TEX_ROUNDED_RECT] >= 0)
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT], x, y, w, h, 4, bg_color);
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT], x, y, w, h, UI_RADIUS_CONTROL, bg_color);
     else
-        graphics_draw_rounded_solid_quad(x, y, w, h, 6.0f, bg_color);
+        graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CONTROL, bg_color);
 }
 
 void ui_draw_panel_bordered(float x, float y, float w, float h, uint32_t bg_color, uint32_t border_color) {
@@ -94,7 +94,7 @@ struct UINode *ui_create_subpage_panel(float min_w, float min_h) {
     // Without this the draw fallback (ui.c) used 0x60000000, so every subpage
     // built here had a weaker shadow than the spec (#2460 / audit C2).
     panel->shadow_color = 0x90000000;
-    panel->corner_r = 6.0f;
+    panel->corner_r = UI_RADIUS_MODAL;
     panel->halign = UI_ALIGN_CENTER;
     panel->valign = UI_ALIGN_CENTER;
     panel->layer = OVERLAY_LAYER_MODAL;
@@ -297,9 +297,9 @@ void ui_create_subpage_draw(struct UINode *root) {
             ph = pn->h * pn->anim_scale;
         }
         // White rounded outline (border)
-        graphics_draw_rounded_solid_quad(px, py, pw, ph, 6.0f, COLOR_WHITE);
+        graphics_draw_rounded_solid_quad(px, py, pw, ph, UI_RADIUS_MODAL, COLOR_WHITE);
         // Dark charcoal fill inset 1px
-        graphics_draw_rounded_solid_quad(px + 1, py + 1, pw - 2, ph - 2, 5.0f, COLOR_MODAL_BG);
+        graphics_draw_rounded_solid_quad(px + 1, py + 1, pw - 2, ph - 2, UI_RADIUS_BAND, COLOR_MODAL_BG);
     }
 
     // Draw content tree

@@ -159,21 +159,21 @@ struct TexCoords g_stickers_tex_coords[STICKERS_TEX_COUNT];
 // neighbouring art for Magic, Nebula, Abandoned, Zodiac, Painted, Anaglyph,
 // Plasma and Erratic.
 struct TexCoords g_deck_tex_coords[15] = {
-    {1, 1},        // 0  RED
-    {1, 191},      // 1  BLUE
-    {72, 191},     // 2  YELLOW
-    {143, 191},    // 3  GREEN
-    {214, 191},    // 4  BLACK
-    {1, 286},      // 5  MAGIC
-    {214, 1},      // 6  NEBULA
-    {427, 191},    // 7  GHOST
-    {214, 286},    // 8  ABANDONED
-    {72, 286},     // 9  CHECKERED
-    {214, 381},    // 10 ZODIAC
-    {285, 286},    // 11 PAINTED
-    {143, 381},    // 12 ANAGLYPH
-    {285, 191},    // 13 PLASMA
-    {143, 286},    // 14 ERRATIC
+    {1, 1},     // 0  RED
+    {1, 191},   // 1  BLUE
+    {72, 191},  // 2  YELLOW
+    {143, 191}, // 3  GREEN
+    {214, 191}, // 4  BLACK
+    {1, 286},   // 5  MAGIC
+    {214, 1},   // 6  NEBULA
+    {427, 191}, // 7  GHOST
+    {214, 286}, // 8  ABANDONED
+    {72, 286},  // 9  CHECKERED
+    {214, 381}, // 10 ZODIAC
+    {285, 286}, // 11 PAINTED
+    {143, 381}, // 12 ANAGLYPH
+    {285, 191}, // 13 PLASMA
+    {143, 286}, // 14 ERRATIC
 };
 
 // The back drawn for a deck that is not unlocked — Balatro's `{x = 4, y = 0}`
@@ -637,7 +637,7 @@ void game_draw_panel_with_shadow(float x, float y, float w, float h, uint32_t fi
         // procedural 16×16 texture.  The texture has a 2px opaque
         // white border ring and a semi-transparent white center.
         // The GPU multiplies with fill_color to produce the tint.
-        graphics_draw_9slice(tex_panel_border, x, y, w, h, 2, fill_color);
+        graphics_draw_9slice(tex_panel_border, x, y, w, h, UI_RADIUS_SQUARE, fill_color);
     } else {
         // Fallback: solid quads (no border texture available)
         graphics_draw_solid_quad(x - 1, y - 1, w + 2, h + 2, border_color);

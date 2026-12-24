@@ -153,9 +153,9 @@ PSP_LATRO_CHECK_PROGRESS=1 make -C tests/unit run            # progress on stder
 #                       Captures use 4 workers by default (LANDING_GATE_JOBS);
 #                       a src/main.c edit only escalates to the full sweep when
 #                       it touches unity includes or draw/text code. The pixel
-#                       golden baseline is frozen (#2585): pass
-#                       LANDING_GATE_ARGS=--no-pixels while frozen; default runs
-#                       the diff-scoped pixels when live.
+#                       golden baseline is live (refreshed #2585): default runs
+#                       the diff-scoped pixels; LANDING_GATE_ARGS=--no-pixels is
+#                       an explicit skip when no runtime is available.
 #                       This is what `make verify` runs.
 #   make golden-status  runtime-free preflight: reports the stale golden screens
 #                       before any sweep/re-record (#2585).
@@ -167,10 +167,10 @@ make edit-gate
 # Step 2c compares the rendered frames for the screens this branch can move
 # (scripts/golden-fast.sh: the branch diff intersected with each screen's
 # declared `sources`, plus its shared-infra deny-list and core set) and reports
-# stale anchors from the same source map. The committed baseline is currently
-# frozen/known-red (#2585): run `make golden-status` first and use
-# `LANDING_GATE_ARGS=--no-pixels` for handoff until a deliberate all-25 refresh.
-# It is NOT a full 25-screen sweep — that
+# stale anchors from the same source map. Run `make golden-status` first; the
+# committed baseline is live (refreshed 2026-12-24 for #2585). Use
+# `LANDING_GATE_ARGS=--no-pixels` only as an explicit skip when no runtime is
+# available. It is NOT a full 25-screen sweep — that
 # is still `make golden-sweep`. The pixel half needs both a deployed runtime
 # (`GOLDEN_RUNTIME`/`PSP_GAME_DIR`, default ~/.config/ppsspp/PSP/GAME/PSPalatro)
 # and the golden frames in the tree. Missing the runtime is COULD NOT AUDIT
@@ -431,8 +431,8 @@ head, and the local gate that judged the branch. All five public CI jobs must be
 ```bash
 gh pr view <N> --json mergeable
 gh pr checks <N>
-make landing-gate LANDING_GATE_ARGS=--no-pixels  # while #2585 freezes pixels: boot + CI state
-make landing-gate        # once the golden baseline is refreshed: pixels + boot
+make landing-gate        # diff-scoped pixels + boot + CI state
+make landing-gate LANDING_GATE_ARGS=--no-pixels  # explicit pixel skip: boot + CI state
 make release-gate        # only when cutting a PBP
 ```
 
@@ -700,10 +700,9 @@ commits behind (#2315). So:
 - Clean PSP toolchain build
 - Host-side unit tests (15 suites)
 - The golden baseline for the screens this branch can move, when a runtime is
-  deployed and the pixel baseline is live (step 2c: scoped pixel comparison +
-  stale-anchor report). While the baseline is frozen (#2585), use
-  `make golden-status` and `LANDING_GATE_ARGS=--no-pixels`; the pixel comparison
-  is known-red until a deliberate all-25 refresh.
+  deployed (step 2c: scoped pixel comparison + stale-anchor report). The
+  committed 25-screen baseline is live (refreshed 2026-12-24 for #2585); run
+  `make golden-status` as the runtime-free preflight.
 
 It does NOT validate:
 - Screens this branch cannot move (the scope is deliberate; `make golden-sweep`
@@ -735,14 +734,26 @@ The script **proposes; it does not dispatch.** It reads the live herdr agents an
 lease refs on `github`, then refuses any pair that would collide:
 
 - an issue that already holds a live lease (the atomic Git-ref CAS is the arbiter)
-- a second agent into a worktree another agent is already using
+- a second agent into a worktree whose session is already live (an errored/dead
+  session does not block it; #2491)
 - an agent that is not `idle` or `done`
 
 Then run what it printed, from a pane you are willing to block:
 
 ```bash
 bash scripts/issue-lease.sh claim <N> <identity>
-herdr agent prompt <agent> "<task> … reply with the PR URL." --wait --timeout 1800000
+scripts/prompt_agent.sh <agent> <worktree> "<task> … reply with the PR URL." --wait --timeout 1800000
+```
+
+Manual dispatch goes through `scripts/prompt_agent.sh`, which runs the same
+`dispatch_guard.py` check as `dispatch.py` before prompting: a worktree holding
+a live session refuses a second agent (exit 1, naming the session), while an
+errored/dead session is allowed. A raw `herdr agent prompt` or `herdr agent
+start` cannot be intercepted by this repository — use the wrapper. Check a
+worktree directly with:
+
+```bash
+python3 scripts/dispatch_guard.py --worktree <path> [--agent <name>]
 ```
 
 **The lease identity must be the same string in both places.** A mismatch is the single

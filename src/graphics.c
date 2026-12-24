@@ -5,6 +5,7 @@
 #include "trace_phases.h"
 #include "hal/hal_display.h"
 #include "hal/hal_kernel.h"
+#include "display_config.h"
 #include <string.h>
 #define STBI_NO_THREAD_LOCALS
 #define STB_IMAGE_IMPLEMENTATION
@@ -1401,31 +1402,52 @@ void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t color
 }
 
 // ── 9-slice rounded rectangle ──
-// tex     — texture loaded from rounded_rect.png (e.g. 32x32 with 6px corner radius)
+// tex     — 9-slice texture (procedural rounded rect or square panel border)
 // x,y,w,h — screen position and size
-// border  — slice border in texels (matches corner radius, e.g. 6)
+// radius  — destination corner radius in pixels (#2520). A rounded texture's
+//           baked corner art is scaled from its recorded corner_r to this
+//           value, so a 6 px modal paints radius 6 and a 1.5 px badge radius
+//           1.5 from the same texture. UI_RADIUS_SQUARE selects the fixed
+//           square slice used by the panel-border texture.
 // color   — tint color (COLOR_WHITE for no tint)
-void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border, uint32_t color) {
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t color) {
     if (tex < 0 || tex >= MAX_TEXTURES)
         return;
-    if (!g_textures[tex].in_use)
+    struct Texture *t = &g_textures[tex];
+    if (!t->in_use)
         return;
 
-    // ponytail: NEAREST for 16x16 procedural 9-slice. LINEAR smears the 1px border ring
-    // when scaled, causing soft/blurry panel borders. NEAREST keeps crisp pixel edges.
-    graphics_set_texture(tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
+    int tw = t->width;
+    int th = t->height;
+    // Source border in texels: the baked corner radius for a rounded texture,
+    // the fixed border thickness for the square panel-border texture.
+    float src_b = (float)(t->slice_px > 0 ? t->slice_px : t->corner_r);
+    if (src_b <= 0.0f || src_b > (float)tw * 0.5f || src_b > (float)th * 0.5f)
+        return;
 
-    int tw = g_textures[tex].width;
-    int th = g_textures[tex].height;
-    float b = (float)border;
+    // Destination slice: the caller's radius, except the square border texture
+    // whose slice stays its texel border (the radius argument is SQUARE).
+    float dst_b = (t->corner_r > 0) ? radius : src_b;
+    if (dst_b < 0.0f)
+        dst_b = 0.0f;
+    if (dst_b > w * 0.5f)
+        dst_b = w * 0.5f;
+    if (dst_b > h * 0.5f)
+        dst_b = h * 0.5f;
+
+    // NEAREST keeps the crisp pixels at 1:1 (the common 4 px corner). When the
+    // corner is scaled to another radius, LINEAR interpolates the baked AA arc
+    // instead of aliasing it.
+    bool scaled = fabsf(dst_b - src_b) > 0.01f;
+    graphics_set_texture(tex, scaled ? GRAPHICS_TEXTURE_FILTER_LINEAR : GRAPHICS_TEXTURE_FILTER_NEAREST);
 
     // Source UV regions (in pixels)
-    float u[4] = {0, b, (float)tw - b, (float)tw};
-    float v[4] = {0, b, (float)th - b, (float)th};
+    float u[4] = {0, src_b, (float)tw - src_b, (float)tw};
+    float v[4] = {0, src_b, (float)th - src_b, (float)th};
 
     // Destination screen regions
-    float dx[4] = {x, x + b, x + w - b, x + w};
-    float dy[4] = {y, y + b, y + h - b, y + h};
+    float dx[4] = {x, x + dst_b, x + w - dst_b, x + w};
+    float dy[4] = {y, y + dst_b, y + h - dst_b, y + h};
 
     // Draw 3x3 = 9 quads
     for (int row = 0; row < 3; row++) {
@@ -1845,12 +1867,12 @@ void graphics_draw_rect_outline(float x, float y, float w, float h, float thickn
 }
 
 void graphics_init() {
-    uint32_t vram_buffer_pos = 0;
-    g_frame_buffer_0 = (void *)(vram_buffer_pos);
-    vram_buffer_pos += ((unsigned int)(BUFFER_WIDTH * BUFFER_HEIGHT * 4));
-    g_frame_buffer_1 = (void *)(vram_buffer_pos);
-    vram_buffer_pos += ((unsigned int)(BUFFER_WIDTH * BUFFER_HEIGHT * 4));
-    g_frame_buffer_2 = (void *)(vram_buffer_pos);
+    // #2675: the display geometry is one pure value a host suite can judge; this
+    // shell only applies it before anything is drawn.
+    struct DisplayConfig dc = display_config_default();
+    g_frame_buffer_0 = (void *)(uintptr_t)dc.frame_buffer_0;
+    g_frame_buffer_1 = (void *)(uintptr_t)dc.frame_buffer_1;
+    g_frame_buffer_2 = (void *)(uintptr_t)dc.frame_buffer_2;
 
     g_last_frame_buffer = g_frame_buffer_0;
     g_draw_buffer = g_frame_buffer_0;
@@ -1869,12 +1891,12 @@ void graphics_init() {
 
     GU_START();
 
-    sceGuDrawBuffer(GU_PSM_8888, g_frame_buffer_0, BUFFER_WIDTH);
-    sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, g_frame_buffer_1, BUFFER_WIDTH);
+    sceGuDrawBuffer(dc.pixel_format, g_frame_buffer_0, dc.stride);
+    sceGuDispBuffer(dc.screen_width, dc.screen_height, g_frame_buffer_1, dc.stride);
 
-    sceGuOffset(2048 - (SCREEN_WIDTH / 2), 2048 - (SCREEN_HEIGHT / 2));
-    sceGuViewport(2048, 2048, SCREEN_WIDTH, SCREEN_HEIGHT);
-    sceGuScissor(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    sceGuOffset(dc.offset_x, dc.offset_y);
+    sceGuViewport(dc.viewport_cx, dc.viewport_cy, dc.screen_width, dc.screen_height);
+    sceGuScissor(dc.scissor_x, dc.scissor_y, dc.scissor_w, dc.scissor_h);
     sceGuEnable(GU_SCISSOR_TEST);
     sceGuFrontFace(GU_CW);
     sceGuShadeModel(GU_SMOOTH);
@@ -1886,7 +1908,7 @@ void graphics_init() {
 
     sceGumMatrixMode(GU_PROJECTION);
     sceGumLoadIdentity();
-    sceGumOrtho(0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, -1, 1);
+    sceGumOrtho(dc.ortho_left, dc.ortho_right, dc.ortho_top, dc.ortho_bottom, -1, 1);
 
     sceGumMatrixMode(GU_VIEW);
     sceGumLoadIdentity();

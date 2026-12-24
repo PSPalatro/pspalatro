@@ -536,7 +536,7 @@ make release-gate         # Full build + test pipeline
 | test_ui_tree | Tree construction, destruction, hierarchy |
 | test_ui_widget | Individual widget rendering stubs |
 
-## 14. Game-Phase Transition Machine
+## 16. Game-Phase Transition Machine
 
 Coroutines drive all stage transitions. Three rules keep the machine consistent.
 
@@ -588,7 +588,7 @@ Root UI trees (`g_menu_root`, `g_blind_root`, `g_run_root`, `g_shop_root`) are d
 
 `automated_event_cash_out` has a `WAIT_CONFIRM` stage that blocks on `input_was_button_pressed(INPUT_BUTTON_CROSS)`. Located after the joker loop and before END_ROUND. Both paths to END_ROUND (joker loop fall-through + explicit counter check) must route through WAIT_CONFIRM, not END_ROUND directly.
 
-## 15. Asset Loading — Single Source of Truth
+## 17. Asset Loading — Single Source of Truth
 
 **Rule: each asset type has one canonical origin. Other paths are dead code or explicit fallback only.**
 

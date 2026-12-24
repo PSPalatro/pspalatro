@@ -5,25 +5,24 @@ PPSSPP team's [pspautotests](https://github.com/hrydgard/pspautotests): the
 **game itself** writes its framebuffer at a fixed emulated frame, and the host
 compares that dump byte-for-byte against a committed golden.
 
-## Baseline status — frozen (#2585)
+## Baseline status — map only in this public tree
 
-**The committed 25-screen pixel baseline is frozen / known-red.** `make golden-status`
-is the cheap, runtime-free check: on current `main` it reports all 25 anchors
-stale, 309–792 commits behind, and a full `golden-sweep` matches 0/25. Change
-records since the UI/font work call this the standing decision not to re-record;
-`#2585` tracks the debt.
+**This public tree carries the golden harness and map (`golden.json`) but no
+captured frames** (#2617). The development tree's 25-screen baseline was
+refreshed in one pass on 2026-12-24 (`39b7e29a`); here, `make golden-sweep`
+exits 3 `NOT RECORDED HERE` until a licensed local copy of the frames is placed.
+The commands below describe the harness when frames are available locally.
 
-- Do **not** run an untargeted `golden-sweep` or treat a pixel mismatch as a
-  branch regression while this section is in effect.
-- For handoff, use `make landing-gate LANDING_GATE_ARGS=--no-pixels` so the
-  cold-boot markers and CI state still judge the tree; the default pixel path
-  remains for a refreshed baseline.
-- The way back is one deliberate **all-25 refresh** from a runtime deployed from
-  the current tree (`make golden-status`, then `make golden-update
-  GOLDEN_UPDATE_ARGS='--screens "..."'` for every screen), verified screen by
-  screen; do not drip-feed individual re-records and call the baseline live.
 - Run `make golden-status` before any sweep or re-record. It exits 5 when any
   screen is stale (a report, not a pixel verdict), 0 when all anchors are clean.
+- Goldens stay diff-scoped for handoff (`make golden-scope`/`golden-fast`/
+  `golden-update`); a full `golden-sweep` is release-only.
+- Do not drip-feed individual re-records to silence a mismatch. After an
+  intentional visual change use `make golden-update GOLDEN_UPDATE_ARGS='--screens
+  "..."'`; for a deliberate whole-baseline refresh use `--all` from a runtime
+  deployed from the current tree (`scripts/deploy-assets.sh <runtime-dir>`).
+- `LANDING_GATE_ARGS=--no-pixels` remains an explicit skip for a machine without
+  an emulator runtime; it is no longer the handoff default.
 
 The rest of this document describes how the gate works when the baseline is
 live.
@@ -35,6 +34,11 @@ live.
 | `<screen>_frame_120.raw` | Committed golden: 480x272 RGBA (522,240 bytes), the frame-120 dump for that screen |
 | `<screen>_frame_120.png` | Human-viewable preview (for @art-director / visual review) — asserted to decode to its `.raw` by `tests/unit/check_golden_fixtures.py` (#1728) |
 | `golden.json` | Metadata: PPSSPP version/backend, frame index, RNG seed, tolerance, `build_number_screens` (the frames that draw the commit-count label), and a `screens` map with each screen's `sha256`/`game_build` provenance plus its curated `sources` list (see below) |
+
+**Run `check_golden_fixtures.py` after committing a merge, not during it.** Its
+provenance check names the last commit in `HEAD`'s history that wrote each `.raw`; while
+a merge result is still uncommitted, a label brought in by the merged parent can look
+clobbered against the pre-merge `HEAD`.
 | `check_distinct.py` | Fails if two goldens are byte-identical — a gate whose goldens are all the same frame is not a gate |
 
 Screens the gate covers by default (`GOLDEN_SCREENS` in the Makefile, as
@@ -295,7 +299,13 @@ For each screen this overwrites `<screen>_frame_120.raw` with the fresh capture,
 regenerates `<screen>_frame_120.png`, and **re-syncs that screen's
 `sha256`/`game_build` in `golden.json`** (leaving `golden.json` byte-untouched
 when the frame did not actually change — no provenance churn). Commit all the
-regenerated files together. The preview regeneration is best-effort — a PIL
+regenerated files together. For more than one screen the record pass and the
+verification pass each use the #2596 one-boot batch capture path (#3041): one
+PPSSPP boot records every requested screen, and (unless `--no-verify`) one more
+boot verifies them all. Pass `--no-batch` to force the per-screen lane; a batch
+capture that cannot run falls back to it automatically, and a screen whose
+second capture disagrees still restores only its own anchor and provenance
+entry. The preview regeneration is best-effort — a PIL
 snippet that exits 0 without Pillow — so check the pair landed:
 `check_golden_fixtures.py` fails if a preview does not decode to its `.raw`
 (#1728, and see "The preview is asserted, not decorative" above). Regenerate
@@ -348,11 +358,11 @@ treat that file, not this prose, as the record of which build a frame came from.
 | title  | 188                  | 652                      | 3.5x     | 115              |
 | blinds | 0                    | 652                      | exact    | 0                |
 
-Those measurements predate the runtime TTF font work (#2951); on current `main`
-with fresh assets `menu` differs by 1,216 px over tolerance (the font and UI
-layout moved text far beyond the old label-only headroom). Treat the table as
-historical provenance, not a current guarantee; the baseline is frozen per
-`#2585` above.
+Those measurements predate the runtime TTF font work (#2951); on the
+2026-12-24 refreshed baseline (`v0.15.0-216-g39b7e29a`, #3031) the verification
+capture showed `menu` at 104 px over tolerance (inside its 652 px budget) and
+the other 24 screens at 0 px. Treat the table as historical provenance, not a
+current guarantee.
 
 `blinds` is the control: zero pixels differ, so the label is the *entire*
 difference on the two screens that carry it. `title` is the worst case because
@@ -424,7 +434,7 @@ pool, and `make golden-test` / `make golden-sweep` remain the only pixel verdict
 ## Running it locally
 
 ```sh
-make golden-status      # runtime-free preflight; run before any sweep/re-record (#2585)
+make golden-status      # runtime-free preflight; run before any sweep/re-record
 make deploy-ppsspp      # once: flat assets (+ the archive IF `Balatro V0.11/game.love` exists)
 make golden-test        # build + boot + compare every screen (exit 1 on mismatch)
 make golden-update      # regenerate after an INTENTIONAL visual change
@@ -464,7 +474,7 @@ with `make golden-test GOLDEN_RUNTIME=/path/to/game/dir`. Budget ~90s per screen
 Before sweeping, run `make golden-status`: the public tree publishes no golden
 frames, so a sweep exits 3 `NOT RECORDED HERE` until a licensed copy of the
 frames is placed locally. With a local record, a serial `make golden-sweep` uses
-**one-boot batch capture** (#2596) by default: one PPSSPP boot renders every
+**one-boot batch capture** (#2596/#3041) by default: one PPSSPP boot renders every
 screen in scope, restoring the application data/BSS snapshot between screens,
 and each frame is then compared through the normal provenance/compare path. This
 cuts the 3-screen `blinds:1 ingame:2 shop:3` scope from ~165s to ~33s; pass

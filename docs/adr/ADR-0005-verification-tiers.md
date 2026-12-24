@@ -6,9 +6,10 @@ tags: [adr, verification, agents]
 date: "2026-10-22"
 ---
 
-**Current** — accepted architecture decision record. (Status note, #2585: the
-pixel golden baseline is frozen/known-red; use `LANDING_GATE_ARGS=--no-pixels`
-for the landing tier until a deliberate all-25 refresh.)
+**Current** — accepted architecture decision record. (Status note, #2585/#3031:
+the 25-screen pixel golden baseline was refreshed on 2026-12-24 and is live;
+`LANDING_GATE_ARGS=--no-pixels` remains an explicit skip when no runtime is
+available.)
 
 # ADR-0005: Verification is three tiers, and the full suite belongs to the release
 

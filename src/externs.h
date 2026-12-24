@@ -16,9 +16,9 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "types.h"        // TexCoords, CARD_*_COUNT
-#include "events_api.h"   // MAX_EVENTS, struct Event
-#include "hal/hal_pad.h"  // PadState
+#include "types.h"       // TexCoords, CARD_*_COUNT
+#include "events_api.h"  // MAX_EVENTS, struct Event
+#include "hal/hal_pad.h" // PadState
 
 // ─── Cross-file globals (defined in draw_core.c) ────────────────────────────
 extern float g_real_time_sec; // wall-clock seconds (G.TIMERS.REAL), spec §6
@@ -27,16 +27,21 @@ extern int g_logo_localthunk_w, g_logo_localthunk_h;
 extern int g_logo_playstack_w, g_logo_playstack_h;
 
 // ─── Texture registry (defined in graphics.c; counters in texture_stats.c) ───
-#define MAX_TEXTURES 96   // graphics.c:65
-#define MAX_FONTS 5       // graphics.c:66
+#define MAX_TEXTURES 96 // graphics.c:65
+#define MAX_FONTS 5     // graphics.c:66
 struct Texture {
     bool in_use;
-    bool owns_data;  // false → carray-owned (do not free)
+    bool owns_data; // false → carray-owned (do not free)
     int width;
     int height;
     uint8_t *data;
     uint32_t *palette; // T8 CLUT (NULL unless format == GU_PSM_T8)
     int format;
+    // #2520: 9-slice metadata. corner_r > 0 is a rounded-rect texture whose
+    // corner art was baked at that radius; slice_px is the source border in
+    // texels (also 2 for the square panel-border texture, where corner_r == 0).
+    int corner_r;
+    int slice_px;
 };
 #define TTF_MAX_CP 512
 struct Font {
@@ -73,10 +78,10 @@ extern int g_texture_static_bytes; // live .rodata carray pixels (never freed)
 extern struct Font g_fonts[MAX_FONTS];
 
 // ─── Legacy font data (defined in font_legacy_data.c) ───────────────────────
-#define FONT_SMALL_WIDTH  6
+#define FONT_SMALL_WIDTH 6
 #define FONT_SMALL_HEIGHT 8
-#define FONT_BIG_WIDTH    8
-#define FONT_BIG_HEIGHT   8
+#define FONT_BIG_WIDTH 8
+#define FONT_BIG_HEIGHT 8
 extern const unsigned char font_small_data[];
 extern const unsigned char font_big_data[];
 
@@ -142,7 +147,7 @@ extern PadState g_pad, g_last_pad;
 
 // ─── UI state (defined in ui/ui.c / screen/runinfo.c) ───────────────────────
 extern int g_runinfo_scroll;
-#define VISIBLE_HAND_ROWS 10     // screen/runinfo.c:10
+#define VISIBLE_HAND_ROWS 10 // screen/runinfo.c:10
 
 // ─── Per-frame speedup (defined in automated_events.c; read by ingame.c) ────
 extern float g_current_speedup;
@@ -157,7 +162,7 @@ bool shop_booster_item_avail(int i, void *ctx);
 
 // ─── Cross-file function prototypes (unity include order used to supply
 //     these; per-file .o needs explicit declarations) ────────────────────────
-#define DBG_PHASE_AUDIO 0   // draw_core.c:540 — debug tick phase ids
+#define DBG_PHASE_AUDIO 0 // draw_core.c:540 — debug tick phase ids
 #define DBG_PHASE_INPUT 1
 #define DBG_PHASE_UPDATE 2
 #define DBG_PHASE_DRAW 3
@@ -235,9 +240,9 @@ void game_draw_collection(void);
 void game_draw_stats(void);
 void game_draw_credits(void);
 
-void game_draw(void);                  // draw_core.c — main loop draw
-int running(void);                     // callbacks.c
-void setup_callbacks(void);            // callbacks.c
+void game_draw(void);       // draw_core.c — main loop draw
+int running(void);          // callbacks.c
+void setup_callbacks(void); // callbacks.c
 
 void ui_draw_text_center(const char *text, float cx, float cy, float size, uint32_t color);
 void ui_draw_focus_border(void);

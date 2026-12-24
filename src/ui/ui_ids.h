@@ -70,7 +70,7 @@
 // The stable numbers from docs/design/specs/panel.md §1. 32 is the frame,
 // 47 the contents container, 53 the table, 54 the dock and 58 the shop overlay;
 // 60/61 are the owned row and the deck column, 65/66 their two trays, and
-// 55–57 the blind select row. 59 (cash-out) joins them in #2552.
+// 55–57 the blind select row. 59 is the cash-out overlay (#2552).
 #define UI_ID_PANEL_FRAME 32
 #define UI_ID_PANEL_CONTENTS 47
 #define UI_ID_PANEL_TABLE 53 // the whole play area (#2744 folded 54 into it)
@@ -78,6 +78,7 @@
 #define UI_ID_PANEL_BLIND_2 56
 #define UI_ID_PANEL_BLIND_3 57
 #define UI_ID_PANEL_SHOP_OVERLAY 58
+#define UI_ID_PANEL_CASHOUT_OVERLAY 59
 #define UI_ID_PANEL_OWNED_ROW 60
 #define UI_ID_PANEL_DECK 61
 #define UI_ID_PANEL_JOKER_TRAY 65
