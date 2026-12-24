@@ -54,5 +54,14 @@ else
     bad "a non-numeric slot was accepted (rc=$rc): $out"
 fi
 
+# 4. --no-batch / --batch are accepted in dry-run and do not change the printed scope.
+out=$(bash "$SWEEP" --dry-run --no-batch --screens "menu:0 shop:3" 2>&1)
+rc=$?
+if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'sweep scope: 2 screen(s)'; then
+    ok "--no-batch is accepted and keeps the printed scope"
+else
+    bad "--no-batch changed the dry-run scope (rc=$rc): $out"
+fi
+
 printf '\ngolden-sweep-scope: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

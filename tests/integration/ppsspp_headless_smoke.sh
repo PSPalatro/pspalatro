@@ -77,6 +77,12 @@ UPDATE_GOLDEN=0
 SEQ_FRAMES=""
 SEQ_LAST_FRAME=""
 SEQ_DIR=""
+# #2596: one-boot batch capture (--batch-screens "name:slot ..." --batch-out DIR)
+# and comparison of a frame already captured in that batch (--captured PATH).
+BATCH_SCREENS=""
+BATCH_OUT=""
+BATCH_SLOTS=""
+CAPTURED_RAW=""
 # #1479: the ONE place a sequence filename is built. The C side
 # (assetpoc_dump_seq, src/main.c) zero-pads the screen to two digits
 # (frame_%02d_f%03d.raw), so this must too — and it must be one function, not
@@ -131,6 +137,9 @@ while [ $# -gt 0 ]; do
         --screen-num)   SCREEN_NUM="$2"; shift 2 ;;
         --update-golden) UPDATE_GOLDEN=1; shift ;;
         --seq-frames)    SEQ_FRAMES="$2"; shift 2 ;;
+        --captured)      CAPTURED_RAW="$2"; shift 2 ;;
+        --batch-screens) BATCH_SCREENS="$2"; shift 2 ;;
+        --batch-out)     BATCH_OUT="$2"; shift 2 ;;
         --tolerance)    TOLERANCE="$2"; shift 2 ;;
         --tolerance-ratio) TOLERANCE_RATIO="$2"; shift 2 ;;
         --mismatch-exit) MISMATCH_EXIT="$2"; shift 2 ;;
@@ -302,15 +311,102 @@ install_runtime() {
             printf '%s\n' "$SCREEN_NUM" >"$alt/render_screen.txt"
         fi
     fi
+    if [ -n "$BATCH_SLOTS" ]; then
+        printf '%s\n' "$BATCH_SLOTS" >"$dst/render_batch.txt"
+        if [ "$alt" != "$dst" ]; then
+            printf '%s\n' "$BATCH_SLOTS" >"$alt/render_batch.txt"
+        fi
+    fi
     # TEST_MODE mode: wholesale repo-assets copy (legacy protocol)
     if [ "$MODE" = "test_results" ] && [ -n "$ASSETS" ] && [ -d "$ASSETS" ]; then
         cp -rf "$ASSETS/." "$dst/" 2>/dev/null || true
     fi
 }
 
+if [ -n "$BATCH_SCREENS" ]; then
+    [ -n "$BATCH_OUT" ] || { echo "HARNESS FAIL: --batch-screens needs --batch-out" >&2; exit 2; }
+    for pair in $BATCH_SCREENS; do
+        case "$pair" in
+            *:*) ;;
+            *) echo "HARNESS FAIL: batch screen '$pair' is not name:slot." >&2; exit 2 ;;
+        esac
+        slot="${pair#*:}"
+        case "$slot" in
+            '' | *[!0-9]*) echo "HARNESS FAIL: batch screen '$pair' has a non-numeric slot." >&2; exit 2 ;;
+        esac
+        BATCH_SLOTS="${BATCH_SLOTS}${BATCH_SLOTS:+ }${slot}"
+    done
+    mkdir -p "$BATCH_OUT"
+fi
+
 for ROOT in "$HOME/.config/ppsspp/PSP" "$HOME/.config/ppsspp/PSP/PSP"; do
     install_runtime "$ROOT"
 done
+
+# ---- ONE-BOOT BATCH CAPTURE (#2596) ----------------------------------------
+if [ "$MODE" = "golden" ] && [ -n "$BATCH_SCREENS" ]; then
+    if [ -z "$RUNTIME" ] || [ ! -d "$RUNTIME" ]; then
+        echo "HARNESS FAIL: batch capture needs --runtime" >&2; exit 2
+    fi
+    if [ ! -f "$RUNTIME/Balatro.exe" ] && [ ! -f "$RUNTIME/game.love" ]; then
+        echo "HARNESS FAIL: batch runtime has no Balatro.exe/game.love" >&2; exit 2
+    fi
+    if ! grep -aq 'frame_batch_%02d.raw' "$EBOOT"; then
+        echo "HARNESS FAIL: $EBOOT has no one-boot batch capture support (rebuild from a tree with #2596)" >&2
+        exit 2
+    fi
+    . "$REPO_ROOT/scripts/lib/golden-lock.sh" || { echo "HARNESS FAIL: cannot source golden-lock.sh" >&2; exit 2; }
+    golden_lock_acquire "golden batch capture ($BATCH_SCREENS)" || exit 2
+    if [ "${QA_CASE_NO_KILL:-0}" != "1" ] && [ "${GOLDEN_NO_KILL:-0}" != "1" ]; then
+        bash "$REPO_ROOT/scripts/close-ppsspp.sh" || true
+    fi
+    BATCH_LOG="$BATCH_OUT/ppsspp.log"
+    for ROOT in "$HOME/.config/ppsspp/PSP" "$HOME/.config/ppsspp/PSP/PSP"; do
+        for ID in PSPalatroBGTest PSPalatro; do
+            rm -f "$ROOT/GAME/$ID/frame_base.raw" "$ROOT/PSP/GAME/$ID/frame_base.raw"
+            rm -f "$ROOT/GAME/$ID"/frame_batch_*.raw "$ROOT/PSP/GAME/$ID"/frame_batch_*.raw
+        done
+    done
+    "$PPSSPP" --headless --graphics=software "$HOME/.config/ppsspp/PSP/GAME/PSPalatroBGTest/EBOOT.PBP" >"$BATCH_LOG" 2>&1 &
+    EMU_PID=$!
+    waited=0
+    ok_batch=0
+    while [ "$waited" -lt "$TIMEOUT" ]; do
+        base_hit=$(find "$HOME" -name frame_base.raw 2>/dev/null | head -1)
+        if [ -n "$base_hit" ]; then
+            ok_batch=1
+            for pair in $BATCH_SCREENS; do
+                slot="${pair#*:}"
+                [ -n "$(find "$HOME" -name "frame_batch_$(printf '%02d' "$slot").raw" 2>/dev/null | head -1)" ] || ok_batch=0
+            done
+            [ "$ok_batch" -eq 1 ] && break
+        fi
+        if ! kill -0 "$EMU_PID" 2>/dev/null; then
+            if [ -n "$(find "$HOME" -name frame_base.raw 2>/dev/null | head -1)" ]; then ok_batch=1; break; fi
+            break
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    kill "$EMU_PID" 2>/dev/null || true
+    wait "$EMU_PID" 2>/dev/null || true
+    if [ "$ok_batch" -ne 1 ]; then
+        echo "HARNESS FAIL: batch capture did not produce every frame within ${TIMEOUT}s" >&2
+        tail -8 "$BATCH_LOG" >&2 || true
+        exit 2
+    fi
+    for pair in $BATCH_SCREENS; do
+        name="${pair%%:*}"; slot="${pair#*:}"
+        src=$(find "$HOME" -name "frame_batch_$(printf '%02d' "$slot").raw" 2>/dev/null | head -1)
+        if [ -z "$src" ] || [ ! -f "$src" ]; then
+            echo "HARNESS FAIL: batch frame for $name (slot $slot) missing" >&2
+            exit 2
+        fi
+        cp -f "$src" "$BATCH_OUT/$name.raw"
+    done
+    echo "BATCH CAPTURE OK: $(printf '%s' "$BATCH_SCREENS" | wc -w | tr -d ' ') screen(s) in one boot"
+    exit 0
+fi
 
 # ---- GOLDEN-FRAME MODE ------------------------------------------------------
 if [ "$MODE" = "golden" ]; then
@@ -504,14 +600,21 @@ PYEOF
     # direct call to this script did not, which is why the cheapest golden command
     # was the one another session could shoot. The lock also names the holder,
     # which "retry when it finishes" never did.
+    CAPTURE_RESTARTED=0
+    CAPTURED=""
+    EMU_PID=""
+    if [ -n "$CAPTURED_RAW" ]; then
+        # #2596: compare a frame already captured by the one-boot batch path.
+        if [ ! -f "$CAPTURED_RAW" ]; then
+            echo "HARNESS FAIL: --captured file not found: $CAPTURED_RAW" >&2; exit 2
+        fi
+        CAPTURED="$CAPTURED_RAW"
+    else
     . "$REPO_ROOT/scripts/lib/golden-lock.sh" \
         || { echo "HARNESS FAIL: cannot source scripts/lib/golden-lock.sh" >&2; exit 2; }
     golden_lock_acquire "golden capture ($SCREEN)" || exit 2
-    CAPTURE_RESTARTED=0
 
     CAPTURE_ATTEMPTS="${CAPTURE_ATTEMPTS:-2}"
-    CAPTURED=""
-    EMU_PID=""
     attempt=1
     while [ "$attempt" -le "$CAPTURE_ATTEMPTS" ]; do
         # Clear any dump a previous attempt left, so a stale frame can never be
@@ -627,6 +730,7 @@ PYEOF
     done
     kill "$EMU_PID" 2>/dev/null || true
     wait "$EMU_PID" 2>/dev/null || true
+    fi   # end of: boot and capture (skipped for --captured)
 
     if [ "$UPDATE_GOLDEN" -eq 1 ]; then
         mkdir -p "$(dirname "$GOLDEN")"

@@ -30,6 +30,7 @@
 #   bash scripts/golden-sweep.sh --check-only       # CLEAR/BUSY only, takes nothing
 #   bash scripts/golden-sweep.sh --screens menu:0 title:4
 #   bash scripts/golden-sweep.sh --jobs 4           # N workers, own homes (#2268)
+#   bash scripts/golden-sweep.sh --no-batch         # per-screen boots (default: one-boot batch)
 #   make golden-sweep [GOLDEN_SWEEP_ARGS="--check-only"]
 #
 # Exit codes: 0 every screen matched (a FLAKE still exits 0 and is reported in the count) ·
@@ -51,10 +52,13 @@ CHECK_ONLY=0
 DRY_RUN=0
 SCREENS=""
 JOBS=1
+BATCH=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --check-only) CHECK_ONLY=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
+        --batch) BATCH=1; shift ;;
+        --no-batch) BATCH=0; shift ;;
         --screens) SCREENS="${2:-}"; shift 2 ;;
         --jobs)
             JOBS="${2:-}"
@@ -68,7 +72,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         *)
-            echo "usage: golden-sweep.sh [--check-only] [--dry-run] [--screens \"name:id ...\"] [--jobs N]" >&2
+            echo "usage: golden-sweep.sh [--check-only] [--dry-run] [--batch|--no-batch] [--screens \"name:id ...\"] [--jobs N]" >&2
             exit 2
             ;;
     esac
@@ -163,6 +167,8 @@ golden_lock_acquire "golden sweep (${SCREENS:-all screens})" || exit 2
 # ($(PSP_GAME_DIR)) stays the single definition; invoked directly, the pre-check is skipped and
 # each screen's `make golden-test` reports its own exit 2 if the runtime cannot boot the game.
 RUNTIME="${GOLDEN_RUNTIME:-}"
+GOLDEN_TIMEOUT="${GOLDEN_TIMEOUT:-300}"
+GOLDEN_PPSSPP="${GOLDEN_PPSSPP:-ppsspp}"
 echo "tip under test : $(git log --oneline -1 2>/dev/null || echo '(not a git checkout)')"
 echo "runtime        : ${RUNTIME:-<make default>}"
 if [ -n "$RUNTIME" ] && [ ! -f "$RUNTIME/Balatro.exe" ] && [ ! -f "$RUNTIME/game.love" ]; then
@@ -261,6 +267,85 @@ sweep_one() {
     return 0
 }
 
+# #2596: one-boot batch lane. Captures every screen in one PPSSPP boot,
+# then runs the normal provenance/compare path per screen on the captured
+# frame. A failing screen retries through the ordinary single-screen path,
+# so the report and retry semantics are unchanged.
+# Returns 1 only when the batch capture itself could not run (caller falls
+# back to the per-screen lane so a harness error is not a verdict).
+batch_sweep() {
+    local batch_dir="build/golden-batch"
+    local batch_home="build/golden-home"
+    local batch_start batch_elapsed n_screens
+    n_screens=$(printf '%s' "$SCREENS" | wc -w | tr -d ' ')
+    rm -rf "$batch_dir" "$batch_home"
+    mkdir -p "$batch_dir/artifacts"
+    echo "batch sweep: $n_screens screen(s) in one boot"
+    make EBOOT.PBP RENDER_TEST=1 FRAMEBUFFER_DUMP=1 >/dev/null 2>&1 || return 1
+    batch_start=$(date +%s)
+    if ! GOLDEN_NO_KILL="${GOLDEN_NO_KILL:-0}" GOLDEN_HOME="$batch_home" \
+        bash tests/integration/ppsspp_headless_smoke.sh \
+            --eboot EBOOT.PBP --runtime "$RUNTIME" \
+            --ppsspp "$GOLDEN_PPSSPP" --home "$batch_home" \
+            --timeout "$GOLDEN_TIMEOUT" --batch-screens "$SCREENS" \
+            --batch-out "$batch_dir" > build/golden-sweep-batch.log 2>&1; then
+        return 1
+    fi
+    batch_elapsed=$(( $(date +%s) - batch_start ))
+    local pair name slot log log1 rec rc1 rc2 over1 max1 over2 max2 log2
+    for pair in $SCREENS; do
+        name="${pair%%:*}"; slot="${pair#*:}"
+        rm -f "tests/integration/golden/artifacts/compare_${name}.json"
+        log="build/golden-sweep-${name}.log"
+        GOLDEN_NO_KILL="${GOLDEN_NO_KILL:-0}" GOLDEN_HOME="$batch_home" \
+            bash tests/integration/ppsspp_headless_smoke.sh \
+                --eboot EBOOT.PBP --runtime "$RUNTIME" \
+                --ppsspp "$GOLDEN_PPSSPP" --home "$batch_home" \
+                --timeout "$GOLDEN_TIMEOUT" --screen "$name" --screen-num "$slot" \
+                --captured "$batch_dir/$name.raw" --require-runtime --mismatch-exit 1 \
+                > "$log" 2>&1
+        rc1=$?
+        rec="tests/integration/golden/artifacts/compare_${name}.json"
+        over1=""
+        max1=""
+        if [ -f "$rec" ]; then
+            over1=$(sed -n 's/.*"pixels_over_tolerance": \([0-9]*\).*/\1/p' "$rec" | head -1)
+            max1=$(sed -n 's/.*"max_channel_diff_any_pixel": \([0-9]*\).*/\1/p' "$rec" | head -1)
+        fi
+        if [ "$rc1" -eq 0 ] && [ -f "$rec" ]; then
+            echo "PASS  $name   (${over1:-?} px over tolerance, $((batch_elapsed / n_screens))s)"
+            echo "P" >>"$COUNT_FILE"
+            continue
+        fi
+        echo "      $name failed attempt 1 (rc=$rc1, ${over1:-no record} px) — retrying once"
+        log1=$log
+        attempt "$name" "$pair" "-retry"
+        rc2=$ATTEMPT_RC
+        over2=$ATTEMPT_OVER
+        max2=$ATTEMPT_MAX
+        log2=$ATTEMPT_LOG
+        if [ "$rc2" -eq 0 ] && [ -f "$ATTEMPT_RECORD" ]; then
+            echo "FLAKE $name   attempt 1 rc=$rc1 ${over1:-no record} px (max ${max1:-?}) -> attempt 2 rc=0 ${over2:-?} px"
+            echo "      the two captures disagree, so attempt 1 says nothing about this screen."
+            echo "L" >>"$COUNT_FILE"
+        elif [ -n "$over2" ]; then
+            echo "FAIL  $name   (rc=$rc2, ${over2} px over tolerance, max ${max2:-?}) — both attempts"
+            echo "      attempt 1: rc=$rc1, ${over1:-no record} px  ($log1)"
+            echo "      attempt 2: rc=$rc2, ${over2} px  ($log2)"
+            echo "F" >>"$COUNT_FILE"
+        else
+            local reason
+            reason=$(grep -o 'HARNESS FAIL.*' "$log2" | head -1)
+            [ -z "$reason" ] && reason=$(grep -o 'GOLDEN META FAIL.*' "$log2" | head -1)
+            [ -z "$reason" ] && reason=$(grep -o 'GOLDEN FAIL.*' "$log2" | head -1)
+            echo "CANNOT RUN $name (rc=$rc2, no compare record) — ${reason:-see $log2}"
+            echo "      attempt 1: rc=$rc1, $( [ -n "$over1" ] && echo "$over1 px" || echo "no record" )  ($log1)"
+            echo "C" >>"$COUNT_FILE"
+        fi
+    done
+    return 0
+}
+
 tally() {
     # Sum one worker's COUNT_FILE into the shared counters.
     local f="$1"
@@ -274,9 +359,18 @@ tally() {
 if [ "$JOBS" -eq 1 ]; then
     COUNT_FILE="build/golden-sweep-count-serial"
     rm -f "$COUNT_FILE"
-    for pair in $SCREENS; do
-        sweep_one "$pair"
-    done
+    batch_ok=0
+    if [ "$BATCH" = "1" ] && [ -n "$RUNTIME" ] \
+       && [ "$(printf '%s' "$SCREENS" | wc -w | tr -d ' ')" -gt 1 ]; then
+        if batch_sweep; then
+            batch_ok=1
+        fi
+    fi
+    if [ "$batch_ok" != "1" ]; then
+        for pair in $SCREENS; do
+            sweep_one "$pair"
+        done
+    fi
     tally "$COUNT_FILE"
     rm -f "$COUNT_FILE"
 else
