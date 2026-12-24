@@ -395,19 +395,6 @@ the push is the workflow's design, not a failure; step 10 is what produces the f
 immediately and treat the object as disclosed — this is a fix-forward-by-deletion, not a rollback.
 **If only the notice wording is wrong:** fix it in a PR; the tree stands.
 
-## Syncing later private changes to the public repo
-
-Prepare a sync PR in a **clone whose `origin` is `PSPalatro/pspalatro`** (or pass
-`PSP_LATRO_REF=<public main ref>` to `scripts/doc-status.py` and
-`tests/unit/check_suite_erosion.sh`). In a private-clone worktree the mainline
-checks resolve the private `origin/main`, so public-branch checks can falsely
-fail with private-only suites or a private freshness stamp.
-
-Keep the public tree's own adaptations when syncing: the exported tree drops
-golden frames and game art, so preserve the public `golden.json` snapshot markers
-and the art-absent skips in the host checks. Run the public host suite with
-`make -C tests/unit run PUBLIC_CI=1` (or let public Actions run on the PR).
-
 ## Step 10 — The first CI run
 
 ```sh
@@ -434,6 +421,21 @@ by construction. They are one small PR each; none is a reason to unpublish.
 
 **Rollback:** close the PR. The empty commit stays in the public history, where it is harmless and
 visible; a force-push after publication would not remove it from anyone who already fetched.
+
+## Syncing later private changes to the public repo
+
+Prepare a sync PR in a clone whose remote points at the current public repository
+(`https://github.com/PSPalatro/pspalatro.git`; canonicality is by URL, not by the
+remote's name) — or pass `PSP_LATRO_REF=<public main ref>` to
+`scripts/doc-status.py` and `tests/unit/check_suite_erosion.sh`. In a
+private-clone worktree the mainline checks resolve the private `origin/main`, so
+public-branch checks can falsely fail with private-only suites or a private
+freshness stamp.
+
+Keep the public tree's own adaptations when syncing: the exported tree drops
+golden frames and game art, so preserve the public `golden.json` snapshot markers
+and the art-absent skips in the host checks. Run the public host suite with
+`make -C tests/unit run PUBLIC_CI=1` (or let public Actions run on the PR).
 
 ## What the flip does not do
 

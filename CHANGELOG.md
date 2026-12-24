@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Repository topics for discoverability (psp, homebrew, balatro, pspsdk, etc.)
 - `make golden-status`: runtime-free preflight that reports stale golden screens
   before a sweep or re-record (#2585)
+- `make status-check` / `doc-status.py --check-online`: verify the generated
+  STATUS queue blocks against GitHub after closing issues; `PSP_LATRO_REF` lets
+  public-sync branches check against the public mainline (#3038, #3043)
 - `landing-gate --no-pixels`: explicit handoff path that keeps cold-boot markers
   and CI-state assertions while the committed pixel golden baseline is frozen
   (#2585)

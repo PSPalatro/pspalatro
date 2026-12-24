@@ -280,6 +280,7 @@ when.
 | [`plans/2957-retro-environment-guards.md`](plans/2957-retro-environment-guards.md) | Retro environment guards: Python preflight, green pre-commit baseline, worktree derived-assets provisioning and gh-safe-close wrapper (#2957) |
 | [`plans/3038-status-check-and-public-sync.md`](plans/3038-status-check-and-public-sync.md) | Honour `PSP_LATRO_REF` in doc-status and add `make status-check` online queue verification (#3038) |
 | [`plans/3041-golden-update-batch.md`](plans/3041-golden-update-batch.md) | Record and verify multi-screen `golden-update` refreshes through the one-boot batch lane (#3041) |
+| [`plans/3043-status-check-review-fixes.md`](plans/3043-status-check-review-fixes.md) | Fix status-check online semantics from the #3038 review: stamped-sha block check, clean gh failures, docs/tests (#3043) |
 | [`plans/2960-tags-not-working.md`](plans/2960-tags-not-working.md) | Tag system reconciled with the reference: assignment timing, trigger dispatch, effects, shop integration and SaveData v22 (#2960) |
 | [`plans/2964-tag-ui.md`](plans/2964-tag-ui.md) | Tag UI follow-up: reference atlas cell mapping, one in-game display, descriptions and focusable tag tooltips (#2964) |
 | [`plans/2961-diagnostic-save-isolation.md`](plans/2961-diagnostic-save-isolation.md) | Diagnostic/capture builds never persist synthetic saves; MEM_MEASURE's all-discovered collection can no longer unlock decks or overwrite `collection.dat` (#2961) |

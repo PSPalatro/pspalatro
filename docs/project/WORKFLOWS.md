@@ -340,6 +340,11 @@ make scrub-docs
 # The status page's own stamp, offline: the sha it names must exist here and its
 # build number must be that sha's commit count
 python3 scripts/doc-status.py --check
+
+# Online queue check after closing issues: regenerates the blocks at the stamped
+# sha with gh and fails with the make status remedy when they differ (PSP_LATRO_REF
+# selects the public mainline on a public-sync branch)
+make status-check
 ```
 
 Both the corpus gate and the status stamp run in the commit lane and as step 0h of
