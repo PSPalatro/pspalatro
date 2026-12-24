@@ -55,13 +55,6 @@ bool game_util_has_joker_type(int type) {
     return g_smeared && type == JOKER_TYPE_SMEARED_JOKER;
 }
 
-/* util_cards.c also calls this (contains_scoring_face); not under test here but
- * needed at link time. */
-bool game_util_is_card_face(struct Card *card) {
-    (void)card;
-    return false;
-}
-
 /* ── harness ─────────────────────────────────────────────────────────────── */
 static int g_pass = 0, g_fail = 0;
 
