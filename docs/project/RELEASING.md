@@ -39,7 +39,8 @@ cannot drift from the commit (the decay that retired the old `VERSION` file, #13
 git fetch origin main:refs/remotes/github/main
 git switch --detach github/main
 
-# 2. write the notes (this is the release body, and it is required)
+# 2. write the final notes (this is the release body, and it is required);
+#    remove draft markers and fill all TBD/TODO placeholders before publishing
 $EDITOR build/v0.16.0-notes.md
 
 # 3. tag first, THEN publish — the GitHub API rejects a release whose tag it would
@@ -48,8 +49,9 @@ $EDITOR build/v0.16.0-notes.md
 scripts/release.sh v0.16.0 build/v0.16.0-notes.md
 ```
 
-`scripts/release.sh` prints the derived label, validates the version against the
-scheme, refuses a dirty tree, a HEAD that is not `github/main`, a reused version, or a
+`scripts/release.sh` prints the derived label, derives the GitHub repository from the
+`origin` remote URL, validates the version against the scheme, refuses a dirty tree, a
+HEAD that is not `github/main`, a reused version, notes with draft/TBD/TODO markers, or a
 missing notes file, and only then tags, pushes and creates the release.
 
 ## What may not be published

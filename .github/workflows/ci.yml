@@ -127,6 +127,9 @@ jobs:
       - name: Documentation corpus gate
         run: python3 scripts/check-doc-index.py
 
+      - name: Public surface guard (AGENTS/WORKFLOWS/release script)
+        run: bash scripts/check-public-surface.sh
+
       - name: Corpus checker self-test
         run: make -C tests/unit check-doc-index-selftest
 

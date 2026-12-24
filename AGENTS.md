@@ -144,16 +144,13 @@ why the full suite is release-only.
   release gate. The licensed archive the compare needs is at
   `~/.balatro-ref/game.love`, or a deployed game dir carrying `Balatro.exe` via
   `GOLDEN_RUNTIME` — `tests/integration/golden/README.md` §Running it locally.
-- **There is no CI.** Actions is disabled (#2577, decided 2026-10-23: billing stays
-  off), so a PR shows zero checks and always will. An empty check list means
-  *nothing was judged* — never "pending", never "green". The gate you can cite is
-  the local one you ran.
-- **Known pre-existing red:** `test_subpage_chrome` fails on `main` at
-  `headers == 5` (`test_subpage_chrome.c:272`), and `check_golden_fixtures.py`
-  reports `src/booster_row.h` as belonging to no golden bucket; neither is a new
-  regression. The pre-commit fast lane is expected to pass; if it reports a
-  missing `semgrep`, the lane skips that step with a warning while still
-  enforcing the `src/main.c` gate.
+- **Public CI runs on pull requests.** Actions is enabled on `PSPalatro/pspalatro`
+  and runs five jobs: Code Style, Docs Gate, Unit Tests (host), Test shadow guards,
+  and Cold clone. Wait for all five to pass on the PR head; an empty check list means
+  the workflow did not run — never "pending", never "green". The host suite also
+  runs locally with `make -C tests/unit run PUBLIC_CI=1`. The pre-commit fast lane
+  is expected to pass; if it reports a missing `semgrep`, the lane skips that step
+  with a warning while still enforcing the `src/main.c` gate.
 
 ### When a document says something else
 
@@ -241,7 +238,7 @@ The project version is an **incrementing build number**, not a semver tag. `v0.1
 
 ### Issue tracker
 
-GitHub issues in `scotthawes/PSP-latro`, driven with the `gh` CLI and an explicit `-R`. See
+GitHub issues in `PSPalatro/pspalatro`, driven with the `gh` CLI and an explicit `-R`. See
 `docs/agents/issue-tracker.md`.
 
 ### Triage labels

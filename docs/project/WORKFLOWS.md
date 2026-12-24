@@ -410,37 +410,33 @@ make bake
 
 ## CI triggers (policy)
 
-**Actions is disabled** (#2577, decided 2026-10-23: billing stays off).
-`repos/<owner>/<repo>/actions/permissions` reports `enabled: false`, so `ci.yml`
-never produces a run and a PR shows zero checks. The workflow file is kept as the
-thing to re-enable later; it is not the gate today. The last run of any workflow
-was 2026-10-16, which went unnoticed for a week because the comment in `ci.yml`
-asserted the runs were happening.
+**Public CI runs on pull requests** on `PSPalatro/pspalatro`. Actions is enabled and
+`.github/workflows/ci.yml` runs five host-only jobs: Code Style (git clang-format),
+Docs Gate, Unit Tests (`make -C tests/unit run PUBLIC_CI=1`), Test shadow guards,
+and Cold clone. PSP toolchain builds and hardware/PPSSPP smoke stay local; CI does
+not produce an EBOOT.
 
-The local authority is `make release-gate` — the script formerly called
-`pre-merge-check` (#2573) — and its sub-checks (`check-chg-record`,
-`check-doc-index`, `check-context`, `check-sanitizer-lane`, semgrep) run there, not
-on every edit. The per-edit gate is `make edit-gate`; see ADR-0005 for why the
-suite is release-only. Rationale:
-private-repo Actions minutes are budgeted and only the seconds-scale lint/sanitizer
-lanes run in CI; PSP toolchain builds run locally. If a push-triggered CI run
-is ever wanted, add it deliberately (with cost awareness) rather than as a default.
+The per-edit gate is `make edit-gate`; the local release authority is
+`make release-gate` — the script formerly called `pre-merge-check` (#2573) — and
+its sub-checks (`check-chg-record`, `check-doc-index`, `check-context`,
+`check-sanitizer-lane`, semgrep) run there, not on every edit. See ADR-0005 for why
+the suite is release-only.
 
 ### Integration merge checklist
 
-Before merging a PR into the integration line, report mergeability plus the local
-gate that judged the branch. **There are no CI conclusions to report** (#2577):
-Actions is disabled, so `gh pr checks` returns nothing and always will.
+Before merging a PR into `main`, report mergeability, the public CI result on the PR
+head, and the local gate that judged the branch. All five public CI jobs must be
+`SUCCESS`; an empty check list means the workflow did not run — nothing was judged.
 
 ```bash
 gh pr view <N> --json mergeable
+gh pr checks <N>
 make landing-gate LANDING_GATE_ARGS=--no-pixels  # while #2585 freezes pixels: boot + CI state
 make landing-gate        # once the golden baseline is refreshed: pixels + boot
 make release-gate        # only when cutting a PBP
 ```
 
-An empty check list is **nothing judged** — not pending, not green, not red. If a
-PR body says "awaiting CI", it is waiting for a runner that will never start.
+An empty check list is **nothing judged** — not pending, not green, not red.
 
 A red toolchain-env signal (no `psp-config` / PSPSDK on the machine —
 `scripts/check-toolchain-env.sh` reports `env-missing`) is environment, not code:

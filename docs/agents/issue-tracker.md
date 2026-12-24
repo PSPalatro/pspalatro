@@ -9,29 +9,29 @@ area: tooling
 **Reference** — GitHub issue tracker configuration for this repo, set up by
 `/setup-matt-pocock-skills`.
 
-Repo: `scotthawes/PSP-latro`
+Repo: `PSPalatro/pspalatro`
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
 ## Conventions
 
-- **Create an issue**: `gh issue create -R scotthawes/PSP-latro --title "..." --body "..."`. Use a
+- **Create an issue**: `gh issue create -R PSPalatro/pspalatro --title "..." --body "..."`. Use a
   heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view N -R scotthawes/PSP-latro --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list -R scotthawes/PSP-latro --state open --label <label> --json
+- **Read an issue**: `gh issue view N -R PSPalatro/pspalatro --json number,title,body,labels,comments`.
+- **List issues**: `gh issue list -R PSPalatro/pspalatro --state open --label <label> --json
   number,title,body,labels`.
-- **Comment**: `gh issue comment N -R scotthawes/PSP-latro --body "..."`.
-- **Apply / remove labels**: `gh issue edit N -R scotthawes/PSP-latro --add-label "..."
+- **Comment**: `gh issue comment N -R PSPalatro/pspalatro --body "..."`.
+- **Apply / remove labels**: `gh issue edit N -R PSPalatro/pspalatro --add-label "..."
   --remove-label "..."`.
-- **Close**: `gh issue comment N -R scotthawes/PSP-latro --body "..."`, then `gh issue close N`.
+- **Close**: `gh issue comment N -R PSPalatro/pspalatro --body "..."`, then `gh issue close N`.
   `gh issue close --comment` on an already-closed issue drops the comment and still exits 0.
-- **Make an issue a sub-issue of a parent**: `gh issue edit <parent> -R scotthawes/PSP-latro
+- **Make an issue a sub-issue of a parent**: `gh issue edit <parent> -R PSPalatro/pspalatro
   --add-sub-issue <child>` (`gh` 2.94+). Older `gh`, or when the flag is unavailable: the
   `gh api` recipe below.
 - **Blocking**: GitHub's **native issue dependencies** are canonical. `gh issue edit <child>
-  -R scotthawes/PSP-latro --add-blocked-by <blocker>`, or the `gh api` recipe below. A ticket is
+  -R PSPalatro/pspalatro --add-blocked-by <blocker>`, or the `gh api` recipe below. A ticket is
   unblocked when every blocker is closed.
-- **Count open blockers**: `gh api repos/scotthawes/PSP-latro/issues/N
+- **Count open blockers**: `gh api repos/PSPalatro/pspalatro/issues/N
   --jq .issue_dependencies_summary.blocked_by` (open only; 0 means startable).
 
 Name the repository with `-R` in every command. In a fork or a clone with several remotes `gh`
@@ -57,27 +57,27 @@ author (it is not filtered by the external test).
 
 `gh` exposes these as first-class commands:
 
-- View issue: `gh issue view N -R scotthawes/PSP-latro --json number,title,body,comments,labels,state`
-- Create issue: `gh issue create -R scotthawes/PSP-latro --title ... --body ... --label ...`
-- Comment: `gh issue comment N -R scotthawes/PSP-latro --body ...`
-- Close: `gh issue close N -R scotthawes/PSP-latro` ; reopen: `gh issue reopen N -R scotthawes/PSP-latro`
-- List by label: `gh issue list -R scotthawes/PSP-latro --label <label> ...`
+- View issue: `gh issue view N -R PSPalatro/pspalatro --json number,title,body,comments,labels,state`
+- Create issue: `gh issue create -R PSPalatro/pspalatro --title ... --body ... --label ...`
+- Comment: `gh issue comment N -R PSPalatro/pspalatro --body ...`
+- Close: `gh issue close N -R PSPalatro/pspalatro` ; reopen: `gh issue reopen N -R PSPalatro/pspalatro`
+- List by label: `gh issue list -R PSPalatro/pspalatro --label <label> ...`
 
 Sub-issues and blocking relationships have **no** `gh` subcommand in `gh` 2.101; use `gh api`:
 
 - List sub-issues of #N:
-  `gh api repos/scotthawes/PSP-latro/issues/N/sub_issues`
-- Resolve an issue's database id: `gh issue view N -R scotthawes/PSP-latro --json id -q .id`
+  `gh api repos/PSPalatro/pspalatro/issues/N/sub_issues`
+- Resolve an issue's database id: `gh issue view N -R PSPalatro/pspalatro --json id -q .id`
   (large number, NOT the issue #N). All write-calls below take this database id.
 - Add a sub-issue (prefix changed; use -F typed field):
-  `gh api repos/scotthawes/PSP-latro/issues/N/sub_issues -X POST -F sub_issue_id=<child-db-id>`
-- List what blocks #N: `gh api repos/scotthawes/PSP-latro/issues/N/dependencies/blocked_by`
-- List what #N blocks: `gh api repos/scotthawes/PSP-latro/issues/N/dependencies/blocking`
-  `gh api repos/scotthawes/PSP-latro/issues/N/dependencies/blocked_by -X POST -F issue_id=<blocker-db-id>`
-- Remove a blocker: `gh api repos/scotthawes/PSP-latro/issues/N/dependencies/blocked_by/<blocker-id> -X DELETE`
+  `gh api repos/PSPalatro/pspalatro/issues/N/sub_issues -X POST -F sub_issue_id=<child-db-id>`
+- List what blocks #N: `gh api repos/PSPalatro/pspalatro/issues/N/dependencies/blocked_by`
+- List what #N blocks: `gh api repos/PSPalatro/pspalatro/issues/N/dependencies/blocking`
+  `gh api repos/PSPalatro/pspalatro/issues/N/dependencies/blocked_by -X POST -F issue_id=<blocker-db-id>`
+- Remove a blocker: `gh api repos/PSPalatro/pspalatro/issues/N/dependencies/blocked_by/<blocker-id> -X DELETE`
 
 Those endpoints return arrays (empty `[]` when none). If a call returns a 404, the endpoints may
-have moved; probe with `gh api repos/scotthawes/PSP-latro/issues/N --include` and retry against
+have moved; probe with `gh api repos/PSPalatro/pspalatro/issues/N --include` and retry against
 the path the response nominates. Use numeric ids for cross-issue references.
 
 Bare `#N` resolves against this repo by default.
