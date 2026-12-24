@@ -15,12 +15,13 @@
 #     incremental release cannot be cut twice or go backwards;
 #   · the tree is clean — a dirty build is not any commit and must not be tagged;
 #   · HEAD is the integration line, not a worktree branch;
-#   · the notes file exists and is not empty: a release without a body is a tag.
+#   · the notes file exists, is not empty, and carries no draft/TBD placeholders;
+#   · the GitHub repository is derived from the origin remote URL, so the same script
+#     works in the private repo and the public repo without a hardcoded owner.
 #
 # EXIT: 0 released · 1 a rule failed · 2 usage/environment
 set -euo pipefail
 
-REPO="PSPalatro/pspalatro"
 REMOTE="origin"
 DRY=0
 VERSION=""; NOTES=""
@@ -28,7 +29,7 @@ VERSION=""; NOTES=""
 for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY=1 ;;
-        -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)
             if [ -z "$VERSION" ]; then VERSION="$arg"
             elif [ -z "$NOTES" ]; then NOTES="$arg"
@@ -41,6 +42,27 @@ done
 [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
     echo "release: '$VERSION' is not vX.Y.Z — the scheme is in docs/project/RELEASING.md" >&2; exit 1; }
 [ -s "$NOTES" ] || { echo "release: notes file '$NOTES' is missing or empty" >&2; exit 1; }
+
+# Draft notes are not a release body. Catch the common placeholders before a tag can
+# be pushed, in dry-run too.
+if grep -nEi '\b(TBD|TODO|DRAFT)\b|do not publish' "$NOTES" >/dev/null; then
+    echo "release: notes file '$NOTES' still contains draft markers/placeholders:" >&2
+    grep -nEi '\b(TBD|TODO|DRAFT)\b|do not publish' "$NOTES" | head -10 >&2
+    exit 1
+fi
+
+# ── the release target comes from origin ────────────────────────────────────
+REMOTE_URL="$(git remote get-url "$REMOTE" 2>/dev/null)" || {
+    echo "release: cannot read the '$REMOTE' remote URL" >&2; exit 2; }
+case "$REMOTE_URL" in
+    https://github.com/*) REPO="${REMOTE_URL#https://github.com/}" ;;
+    git@github.com:*) REPO="${REMOTE_URL#git@github.com:}" ;;
+    ssh://git@github.com/*) REPO="${REMOTE_URL#ssh://git@github.com/}" ;;
+    *) echo "release: cannot derive a GitHub repository from $REMOTE URL '$REMOTE_URL'" >&2; exit 2 ;;
+esac
+REPO="${REPO%.git}"
+[[ "$REPO" =~ ^[^/]+/[^/]+$ ]] || {
+    echo "release: derived repository '$REPO' is not owner/repo" >&2; exit 2; }
 
 # ── the version must move forward ───────────────────────────────────────────
 LATEST="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -1)"
@@ -65,6 +87,7 @@ HEAD_SHA="$(git rev-parse HEAD)"; MAIN_SHA="$(git rev-parse refs/remotes/github/
 # ── what the build will present ─────────────────────────────────────────────
 LABEL="$VERSION ($(git rev-list --count HEAD))"
 echo "release: $VERSION"
+echo "  repo        : $REPO"
 echo "  commit      : $(git rev-parse --short HEAD)"
 echo "  build number: $(git rev-list --count HEAD)"
 echo "  display tag : $LABEL"
