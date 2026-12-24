@@ -100,6 +100,20 @@ int main(void) {
         fprintf(stderr, "FAIL: repo root not found — run this suite from tests/unit or the repo root\n");
         return 1;
     }
+
+    /* The public tree carries no game-derived atlases; this suite compares the
+     * baked carray against the licensed source PNG. Without that local art
+     * there is nothing to assert, not a failure. */
+    {
+        char src[512];
+        snprintf(src, sizeof(src), "%s/assets/originals/atlases/Jokers_0_0.png", root);
+        FILE *fp = fopen(src, "rb");
+        if (!fp) {
+            printf("SKIP: game-derived atlas absent (run make assets-from-game)\n");
+            return 0;
+        }
+        fclose(fp);
+    }
     char carray_path[512], tools_dir[512];
     snprintf(carray_path, sizeof(carray_path), "%s/%s", root, CARRAY_RELPATH);
     snprintf(tools_dir, sizeof(tools_dir), "%s/%s", root, TOOLS_SUBDIR);

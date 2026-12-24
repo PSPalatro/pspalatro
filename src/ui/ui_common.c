@@ -117,6 +117,10 @@ void ui_layout_center_modal(struct UINode *root, struct UINode *modal) {
     ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     float slack = SCREEN_HEIGHT - modal->h;
     if (slack > 0.0f) {
+        // The modal's own valign=CENTER already contributed a first centring pass;
+        // off_y is added to it, so switch the child to START before placing it by
+        // the measured slack or a fixed-height panel is centred twice (#2809).
+        modal->valign = UI_ALIGN_START;
         modal->off_y = slack * 0.5f;
         ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     }
