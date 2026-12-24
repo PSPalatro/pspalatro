@@ -1,1 +1,1 @@
-| 2868 | CHG-2868-soul-pool.md | The Soul's legendary pool is derived from the joker table (Perkeo was missing), and an out-of-range joker type is refused and logged instead of read (#2868) | build agent | 2026-12-12 |
+| 2868 | CHG-2868-soul-pool.md | The Soul's legendary pool is derived from the joker table, bad joker types are guarded, and restored/owned cards no longer overdraw the undiscovered '?' card (#2868) | build agent | 2026-12-24 |

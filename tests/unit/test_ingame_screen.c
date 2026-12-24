@@ -21,6 +21,48 @@ void game_draw_focused_joker_hint(void);
 
 void ui_build_run_ui(void);
 void ui_update_run_ui(void);
+void game_draw_ingame(void);
+
+/* #2868: owned cards are discovered by definition; the tray must not call the
+ * undiscovered '?' overdraw even if the discovery predicate returns true. */
+static bool g_test_undiscovered;
+static int g_undiscovered_q_calls;
+bool game_item_is_undiscovered(int item_type, int type_index) {
+    (void)item_type;
+    (void)type_index;
+    return g_test_undiscovered;
+}
+void game_draw_focused_consumable(struct ConsumableItem *con, float x, float y) {
+    (void)con;
+    (void)x;
+    (void)y;
+}
+void hover_feedback_enter(struct DrawObject *draw) {
+    (void)draw;
+}
+struct DrawObject *hover_feedback_focused_draw(int zone, int item) {
+    (void)zone;
+    (void)item;
+    return NULL;
+}
+bool hover_feedback_tick(int zone, int item) {
+    (void)zone;
+    (void)item;
+    return false;
+}
+void ui_cashout_draw(void) {
+}
+const char *tag_get_name(int type) {
+    (void)type;
+    return "";
+}
+void ui_draw_text_center(const char *text, float cx, float cy, float size, uint32_t color) {
+    (void)text;
+    (void)cx;
+    (void)cy;
+    (void)size;
+    (void)color;
+}
 
 /* #1280 seams: draw-path-only symbols the build/update paths never reach. */
 float g_current_speedup = 1.0f;
@@ -52,10 +94,11 @@ void game_draw_drop_shadow(float x, float y, float w, float h, float d, uint32_t
 }
 void game_draw_score_number(void) {
 }
+static int g_test_tile_tex = -1;
 void game_item_tile(int t, const void *d, int *tex, float *u, float *v, int *tw) {
     (void)t;
     (void)d;
-    *tex = -1;
+    *tex = g_test_tile_tex;
     *u = *v = 0.0f;
     *tw = 1;
 }
@@ -74,6 +117,7 @@ void game_draw_undiscovered_q(float x, float y, float w, float h, float angle, i
     (void)h;
     (void)angle;
     (void)cell;
+    g_undiscovered_q_calls++;
 }
 
 /* #2746: record rounded quads too — the hand band's shadow and the trays' fills
@@ -595,6 +639,38 @@ int main(void) {
         ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
         ui_update_sidebar_data(root);
         CHECK(sidebar_composition_check(root, "ingame") == 0);
+    }
+
+    /* #2868: owned cards are discovered by definition; even with a stale
+     * collection bit the tray must not overdraw the undiscovered '?' card. */
+    {
+        g_game_state.stage_state.stage = GAME_STAGE_INGAME;
+        g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
+        g_game_state.ui_anim.highlighted_item = 0;
+        g_game_state.jokers.joker_count = 1;
+        g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+        g_game_state.jokers.jokers[0].draw.alpha = 1.0f;
+        g_game_state.jokers.jokers[0].draw.scale = 1.0f;
+        g_game_state.jokers.jokers[0].draw.juice_scale = 1.0f;
+        g_game_state.consumables.item_count = 1;
+        g_game_state.consumables.items[0].type = ITEM_TYPE_SPECTRAL;
+        g_game_state.consumables.items[0].spectral.type = SPECTRAL_TYPE_SOUL;
+        g_game_state.consumables.items[0].spectral.draw.alpha = 1.0f;
+        g_game_state.consumables.items[0].spectral.draw.scale = 1.0f;
+        g_game_state.consumables.items[0].spectral.draw.juice_scale = 1.0f;
+        g_game_state.hand.card_count = 0;
+        g_game_state.hand_score_display.active = false;
+        g_test_tile_tex = 9;
+        g_test_undiscovered = true;
+        g_undiscovered_q_calls = 0;
+
+        game_draw_ingame();
+
+        CHECK(g_undiscovered_q_calls == 0);
+        g_test_undiscovered = false;
+        g_test_tile_tex = -1;
     }
 
     printf("\n=== ALL INGAME SCREEN TESTS PASSED ===\n");

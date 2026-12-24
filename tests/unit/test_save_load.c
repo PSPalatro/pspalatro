@@ -965,6 +965,43 @@ static void test_checkpoint_save(void)
     printf("  PASS: checkpoint skips while the #855 save guard is held\n");
 }
 
+/* #2868: an owned joker/consumable restored from save.dat must be marked
+ * discovered in the run-scoped collection state. The in-run tray paints the
+ * shared undiscovered '?' silhouette whenever those bytes are 0; collection.dat
+ * can lag a run save, so loading a run used to leave every restored joker drawn
+ * as the dark unknown card. */
+static void test_restored_owned_cards_mark_discovery(void) {
+    test_remove_save_files();
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    g_game_state.stage_state.stage = GAME_STAGE_BLINDS;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
+    g_game_state.jokers.joker_count = 2;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_GREEDY_JOKER;
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+    g_game_state.jokers.jokers[1].type = JOKER_TYPE_CHICOT; /* legendary source path */
+    g_game_state.jokers.jokers[1].edition = CARD_EDITION_NEGATIVE;
+    g_game_state.jokers.negative_count = 1;
+    g_game_state.consumables.item_count = 3;
+    g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
+    g_game_state.consumables.items[0].tarot.type = TAROT_TYPE_DEATH;
+    g_game_state.consumables.items[1].type = ITEM_TYPE_PLANET;
+    g_game_state.consumables.items[1].planet.type = PLANET_TYPE_MARS;
+    g_game_state.consumables.items[2].type = ITEM_TYPE_SPECTRAL;
+    g_game_state.consumables.items[2].spectral.type = SPECTRAL_TYPE_SOUL;
+    assert(game_save_run() == true);
+
+    /* Simulate a collection.dat older than the run save: no discoveries at all. */
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.discoveries.discovered_jokers[JOKER_TYPE_GREEDY_JOKER] == 1);
+    assert(g_game_state.discoveries.discovered_jokers[JOKER_TYPE_CHICOT] == 1);
+    assert(g_game_state.discoveries.discovered_tarots[TAROT_TYPE_DEATH] == 1);
+    assert(g_game_state.discoveries.discovered_planets[PLANET_TYPE_MARS] == 1);
+    assert(g_game_state.discoveries.discovered_spectrals[SPECTRAL_TYPE_SOUL] == 1);
+    test_remove_save_files();
+    printf("  PASS: restored owned jokers/consumables are marked discovered\n");
+}
+
 int main(void)
 {
     /* Set up a game state */
@@ -1404,6 +1441,9 @@ int main(void)
     test_battery_pull_recovery_per_blob();
     printf("Testing #1066 checkpoint save (suspend/exit)...\n");
     test_checkpoint_save();
+
+    printf("Testing #2868 restored card discovery...\n");
+    test_restored_owned_cards_mark_discovery();
 
     /* Clean up */
     game_delete_save();

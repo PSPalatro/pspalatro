@@ -387,6 +387,12 @@ bool game_load_run() {
             g_game_state.jokers.negative_count++;
         // #897: a restored edition joker means the player has seen that edition
         game_mark_edition_discovered(j->edition);
+        // #2868: an owned joker is discovered in the run-scoped collection
+        // state. game_load_collection() can lag behind a run save (collection
+        // is flushed by checkpoints/settings, not every game_save_run), and
+        // the in-run tray draws the shared undiscovered silhouette whenever
+        // this byte is 0. Re-mark the restored row on load.
+        g_game_state.discoveries.discovered_jokers[j->type] = 1;
         g_game_state.jokers.joker_count++;
     }
 
@@ -403,14 +409,17 @@ bool game_load_run() {
         if (e.type == ITEM_TYPE_TAROT && e.subtype < TAROT_TYPE_COUNT) {
             g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
             g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.type = e.subtype;
+            g_game_state.discoveries.discovered_tarots[e.subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
         } else if (e.type == ITEM_TYPE_PLANET && e.subtype < PLANET_TYPE_COUNT) {
             g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_PLANET;
             g_game_state.consumables.items[g_game_state.consumables.item_count].planet.type = e.subtype;
+            g_game_state.discoveries.discovered_planets[e.subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
         } else if (e.type == ITEM_TYPE_SPECTRAL && e.subtype < SPECTRAL_TYPE_COUNT) {
             g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_SPECTRAL;
             g_game_state.consumables.items[g_game_state.consumables.item_count].spectral.type = e.subtype;
+            g_game_state.discoveries.discovered_spectrals[e.subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
         }
     }

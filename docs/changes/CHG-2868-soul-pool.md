@@ -1,6 +1,6 @@
 ---
 type: doc
-status: in-progress
+status: done
 area: project
 tags: [jokers,spectral,legendary]
 ---
@@ -8,6 +8,37 @@ tags: [jokers,spectral,legendary]
 # CHG-2868-soul-pool
 
 Issue: https://github.com/PSPalatro/pspalatro/issues/2868
+
+| Field | Value |
+|-------|-------|
+| Created | 2026-12-12 |
+| Last updated | 2026-12-24 |
+| Owner | build agent |
+
+## Root cause of the tray symptom (2026-12-24)
+
+The in-run tray is not drawn by `game_draw_joker()` — `src/screen/ingame.c`
+calls `game_draw_item_cards()`, a direct draw from `game_item_tile()`. That
+path still overdraws `game_draw_undiscovered_q()` whenever
+`game_item_is_undiscovered()` says the owned joker/consumable is not in
+`g_game_state.discoveries`. `collection.dat` is saved on its own cadence and
+can lag a `save.dat` checkpoint, and `game_load_run()` restored owned jokers
+and consumables without re-marking them discovered. A restored run (or any
+run-scoped discovery miss such as The Soul's newly created legendary) could
+therefore paint every owned joker as the dark `?` card.
+
+The fix has two halves:
+
+- `game_load_run()` now marks restored jokers, tarots, planets and spectrals
+  discovered in `g_game_state.discoveries`.
+- The owned-card rows in `src/screen/ingame.c` no longer call
+  `game_draw_undiscovered_q()` at all: an owned card is discovered by
+  definition, and only the collection grid draws the unknown silhouette.
+
+`test_save_load` adds `test_restored_owned_cards_mark_discovery` (a saved
+legendary/joker/consumable restored over an empty collection state);
+`test_ingame_screen` asserts `game_draw_ingame()` issues zero undiscovered
+overdraws for an owned joker + spectral even when the predicate returns true.
 
 ## The confirmed bug
 
@@ -75,4 +106,6 @@ Tracked as #2875.
 ## Tests
 
 - `test_soul_float`: the pool equals the table's legendaries (5), no duplicates.
-- `make edit-gate`: 71 suites, 0 failures.
+- `test_save_load`: restored owned jokers/consumables mark discovery.
+- `test_ingame_screen`: owned rows draw no undiscovered `?` overdraw.
+- `make edit-gate`: passes (see verification below).

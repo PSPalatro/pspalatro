@@ -9,7 +9,6 @@
 #include "ui/panel_rects.h" // the owned row's trays are regions 65/66 (#2550)
 #include "card_render.h"
 #include "edition_sheen.h"
-#include "undiscovered.h"
 #include <stdio.h>
 
 // Cross-file globals (defined in draw_core.c, visible via unity build)
@@ -693,10 +692,10 @@ static void game_draw_item_cards(void) {
         graphics_draw_rotated_quad(x - (jw - CARD_WIDTH) / 2.0f, y + bob_y - (jh - CARD_HEIGHT) / 2.0f, jw, jh, _u, _v,
                                    TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                    graphics_color_with_alpha(COLOR_WHITE, jdraw->alpha), _jpaint.angle);
-        // #917: undiscovered joker → '?' overdraw (joker cell) at the same transform
-        if (game_item_is_undiscovered(ITEM_TYPE_JOKER, g_game_state.jokers.jokers[i].type))
-            game_draw_undiscovered_q(x - (jw - CARD_WIDTH) / 2.0f, y + bob_y - (jh - CARD_HEIGHT) / 2.0f, jw, jh,
-                                     _jpaint.angle, ITEM_TYPE_JOKER);
+        // #2868: an owned joker is discovered by definition. The tray used to
+        // overdraw the shared undiscovered silhouette whenever
+        // g_game_state.discoveries lagged collection.dat, turning every owned
+        // joker into the dark '?' card (e.g. after The Soul / a restored run).
         graphics_set_no_texture();
 
         // Edition border overlay
@@ -814,13 +813,8 @@ static void game_draw_item_cards(void) {
         graphics_draw_rotated_quad(x - (cw - CARD_WIDTH) / 2.0f, y - (ch - CARD_HEIGHT) / 2.0f, cw, ch, _u, _v,
                                    TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                    graphics_color_with_alpha(COLOR_WHITE, cdraw->alpha), _cpaint.angle);
-        // #917: undiscovered consumable → '?' overdraw (tarot cell)
-        int q_idx = (con->type == ITEM_TYPE_TAROT)    ? con->tarot.type
-                    : (con->type == ITEM_TYPE_PLANET) ? con->planet.type
-                                                      : con->spectral.type;
-        if (game_item_is_undiscovered(con->type, q_idx))
-            game_draw_undiscovered_q(x - (cw - CARD_WIDTH) / 2.0f, y - (ch - CARD_HEIGHT) / 2.0f, cw, ch, _cpaint.angle,
-                                     con->type);
+        // #2868: only the collection grid replaces an undiscovered item with the
+        // shared '?' art. Owned cards are discovered by definition.
         graphics_set_no_texture();
 
         // #988 (§2.2, P1.1): focused consumable gets the reference focus
