@@ -199,7 +199,7 @@ OWNER_VALUES = {
     "hindustanis": "<agent>",
     "graphics-programmer": "<agent>",
     "OpenCode (this session)": "plan agent",
-    "PSPalatro": "owner",
+    "scotthawes": "owner",
 }
 
 

@@ -515,20 +515,37 @@ static void post_build_stake_desc(struct UINode *n) {
     ui_text_set(n, g_stake_descriptions[sel_stake]);
 }
 
-// Card preview: deck-specific card back from Enhancers.png via g_deck_tex_coords[].
-// Falls back to 8BitDeck generic back if enhancers unavailable.
-static void post_build_card_preview(struct UINode *n) {
-    int deck = g_game_state.setup.selected_back;
+// #2855: deck-specific card back from Enhancers.png via g_deck_tex_coords[], or
+// the locked back (reference back.lua:16/103: (unlocked and center.pos) or
+// {x = 4, y = 0}) while the deck is still locked. Falls back to the generic
+// 8BitDeck back if enhancers unavailable.
+static void deck_preview_back_uv(int deck, int *out_tex, float *out_u, float *out_v) {
     int tex = g_tex_handles[TEX_ENHANCERS];
     float u = 0.0f, v = 0.0f;
-    if (tex >= 0 && deck >= 0 && deck < 15) {
-        u = (float)g_deck_tex_coords[deck].x;
-        v = (float)g_deck_tex_coords[deck].y;
+    if (tex >= 0 && deck >= 0 && deck < BACK_DECK_COUNT) {
+        if (!game_deck_unlocked(deck)) {
+            u = (float)g_card_back_locked.x;
+            v = (float)g_card_back_locked.y;
+        } else {
+            u = (float)g_deck_tex_coords[deck].x;
+            v = (float)g_deck_tex_coords[deck].y;
+        }
     } else {
         tex = g_tex_handles[TEX_8BIT_DECK_LOW];
         u = 1.0f;
         v = 1.0f;
     }
+    *out_tex = tex;
+    *out_u = u;
+    *out_v = v;
+}
+
+// Card preview: deck-specific card back from Enhancers.png via g_deck_tex_coords[].
+// Falls back to 8BitDeck generic back if enhancers unavailable.
+static void post_build_card_preview(struct UINode *n) {
+    int tex;
+    float u, v;
+    deck_preview_back_uv(g_game_state.setup.selected_back, &tex, &u, &v);
     // #1252: ui_image() returns NULL on pool exhaustion; ui_image() already set
     // color = COLOR_WHITE, so only attach the child when it exists.
     struct UINode *card = ui_image(tex, u, v, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, CARD_WIDTH, CARD_HEIGHT);
@@ -1107,18 +1124,10 @@ void ui_update_run_setup_data(void) {
             cp->child_count = 0;
             cp->child_capacity = 0;
 
-            // Create new card back image — TEX_ENHANCERS via g_deck_tex_coords[]
-            int tex = g_tex_handles[TEX_ENHANCERS];
-            float u = 0.0f, v = 0.0f;
-            if (tex >= 0 && sel_back >= 0 && sel_back < 15) {
-                u = (float)g_deck_tex_coords[sel_back].x;
-                v = (float)g_deck_tex_coords[sel_back].y;
-            } else {
-                // Fallback: 8BitDeck generic back (1px offset)
-                tex = g_tex_handles[TEX_8BIT_DECK_LOW];
-                u = 1.0f;
-                v = 1.0f;
-            }
+            // Create new card back image — #2855: locked decks show the locked back.
+            int tex;
+            float u, v;
+            deck_preview_back_uv(sel_back, &tex, &u, &v);
             // #1252/#2309: ui_image() returns NULL on pool exhaustion, and this
             // was the one unguarded deref in the function — a NULL create wrote
             // through a near-NULL pointer. ui_image() already sets

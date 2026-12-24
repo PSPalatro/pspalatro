@@ -75,7 +75,7 @@
 # URL — scripts/check-mainline-checkout.sh and scripts/bootstrap-worktree.sh — cannot
 # drift on which URL is the integration line.
 mainline_canonical_repo() {
-  printf '%s\n' 'github.com/PSPalatro/pspalatro'
+  printf '%s\n' 'github.com/scotthawes/PSP-latro'
 }
 
 mainline_remote_is_canonical() {

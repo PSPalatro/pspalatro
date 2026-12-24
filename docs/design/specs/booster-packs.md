@@ -210,9 +210,9 @@ This increases the total pool weight (making spectral packs more likely) when No
 | Mult Card (+4 mult) | 1 | 5% |
 | Wild Card | 1 | 5% |
 | Glass Card (x2, 1 in 4 chance to break) | 1 | 5% |
-| Steel Card (x0.25 mult in hand) | 1 | 5% |
-| Stone Card (+50 chips, no rank/suit) | 1 | 5% |
-| Gold Card ($3 at end of round) | 1 | 5% |
+| Steel Card (x1.5 mult in hand) | 1 | 5% |
+| Stone Card (+50 chips, no rank/suit, pure scoring card) | 1 | 5% |
+| Gold Card ($3 when held at end of a won round) | 1 | 5% |
 | Lucky Card (1 in 5 = +20 mult, 1 in 15 = $20) | 1 | 5% |
 
 Total 8 enhancements, evenly distributed at 5% each when enhancement is rolled.
@@ -222,9 +222,9 @@ Total 8 enhancements, evenly distributed at 5% each when enhancement is rolled.
 | Seal | Effect | Chance |
 |------|--------|--------|
 | Red Seal | Retriggers card once | 5% |
-| Blue Seal | Creates Planet card for last played hand | 5% |
-| Gold Seal | $3 at end of round | 5% |
-| Purple Seal | Creates a random Tarot card | 5% |
+| Blue Seal | Held at end of won round: creates Planet for last played hand | 5% |
+| Gold Seal | $3 when the card scores | 5% |
+| Purple Seal | Creates a random Tarot card when discarded | 5% |
 
 Total 4 seal types, evenly distributed at 5% each when seal is rolled.
 
@@ -278,7 +278,7 @@ booster_skip():
 | Mega | **$8** | `g_prices[BOOSTER_MEGA]` |
 
 Pricing can be modified by:
-- **Coupon Tag** / **Voucher**: sets booster price to $0 (`coupon_active`)
+- **Coupon Tag**: marks the current shop's boosters (and singles) `couponed`, so they stay $0 for the shop; vouchers are not discounted (`#2960`)
 - **Clearance Sale** voucher: 25% off all shop items (applied to boosters)
 - **Liquidation** voucher: 50% off all shop items (applied to boosters)
 
@@ -316,9 +316,9 @@ Tags can grant free booster packs via `tag_assign_blind_tags()` → `tag_process
 | Charm Tag | Mega Arcana Pack |
 | Meteor Tag | Mega Celestial Pack |
 | Buffoon Tag | Mega Buffoon Pack |
-| Ethereal Tag | Mega Spectral Pack |
+| Ethereal Tag | Normal Spectral Pack |
 
-The tag stores `booster_type` (e.g., `BOOSTER_PACK_TYPE_STANDARD`) and size is always `BOOSTER_PACK_SIZE_MEGA`. The pack is opened on entering the next blind via `tag_booster_pending`.
+The tag stores `booster_type` (e.g., `BOOSTER_PACK_TYPE_STANDARD`); Standard/Charm/Meteor/Buffoon are `BOOSTER_PACK_SIZE_MEGA` and Ethereal is `BOOSTER_PACK_SIZE_NORMAL`. A pending pack opens on skip or blind-select entry via `tag_booster_pending` and returns to blind select when closed (`#2960`).
 
 ### 10d. Booster packs in skip reward
 
@@ -378,7 +378,7 @@ When skipping a blind, there is a chance to receive a booster pack as a skip rew
 
 - `game_shop_set_singles()` → generates shop jokers/consumables
 - `game_shop_set_boosters()` → generates 2 booster packs (see 10a)
-- Tag triggers: `TAG_TRIGGER_SHOP_START` (D6), `TAG_TRIGGER_VOUCHER_ADD` (Voucher), `TAG_TRIGGER_ROUND_START` (Juggle)
+- Tag triggers: `TAG_TRIGGER_SHOP_START` (D6) and, after voucher stocking, `TAG_TRIGGER_VOUCHER_ADD` (Voucher) and `TAG_TRIGGER_SHOP_FINAL` (Coupon); Juggle fires at round start in `game_start_ingame()` (`#2960`)
 
 ### When opening booster (`INPUT_FOCUSED_ZONE_BOOSTER_ITEMS`)
 

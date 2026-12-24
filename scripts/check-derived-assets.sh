@@ -86,6 +86,11 @@ cat >&2 <<'EOF'
 
       make assets-from-game
 
+  In a fresh linked worktree, you can copy the already-derived set from the
+  primary checkout instead (or derive from the usual local archive):
+
+      make worktree-assets
+
   If your archive is somewhere else:
 
       make assets-from-game LOVE_ARCHIVE=/path/to/game.love

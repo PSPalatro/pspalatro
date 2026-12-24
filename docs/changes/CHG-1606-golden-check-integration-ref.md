@@ -28,7 +28,7 @@ created: |
 make[1]: *** [check-golden-fixtures] Error 1
 ```
 
-Reproduced here rather than taken on report, in a clone of this tree whose only remote is `origin` pointing at `https://github.com/PSPalatro/pspalatro.git`:
+Reproduced here rather than taken on report, in a clone of this tree whose only remote is `origin` pointing at `https://github.com/scotthawes/PSP-latro.git`:
 
 ```
 $ python3 tests/unit/old_checker.py            # tests/unit/check_golden_fixtures.py @ 7faaf672
@@ -46,7 +46,7 @@ Two things made this the wrong default rather than an unlucky one:
 
 Three changes, all in `tests/unit/check_golden_fixtures.py`, plus the self-test that pins them:
 
-- **The integration ref is resolved, not assumed.** `--integration` now defaults to `None`. With no ref named, the check tries, in order: every remote whose URL is the canonical repository (`github.com/PSPalatro/pspalatro`, https or ssh form) as `<remote>/main` — the URL is the fact — then the names the repo documents (`github/main`, `origin/main`), each resolved through `mainline_full_ref` so a shadowed name is never judged (#1470). A candidate whose remote is *not* the canonical repository is still usable but says so on the line, the same caution `scripts/check-mainline-checkout.sh` prints.
+- **The integration ref is resolved, not assumed.** `--integration` now defaults to `None`. With no ref named, the check tries, in order: every remote whose URL is the canonical repository (`github.com/scotthawes/PSP-latro`, https or ssh form) as `<remote>/main` — the URL is the fact — then the names the repo documents (`github/main`, `origin/main`), each resolved through `mainline_full_ref` so a shadowed name is never judged (#1470). A candidate whose remote is *not* the canonical repository is still usable but says so on the line, the same caution `scripts/check-mainline-checkout.sh` prints.
 - **No ref at all is a skip, not a failure.** When nothing was named and nothing resolves, the check prints a `WARN ... SKIPPING the anchor comparison`, names the refs it tried, and exits 0. The runtime-free checks that do not need the line (sweep coverage, the recorded tolerance/ratio, the seed) still run. The final `NOTE` says outright that no anchor was judged, so an empty anchor section in a CI log cannot be mistaken for a pass.
 - **A ref the caller *named* that does not resolve is still a failure.** That is a caller error and silence there would hide a typo'd gate; the distinction is deliberate and the self-test pins both halves. What changed is the *default*, which is what `make test` takes.
 - **The self-test stopped reading a remote's name too, which the first attempt did not.** It computed `TIP`/`OLD` from `github/main` and passed `--integration github/main` to five of its own cases, so in an origin-only checkout those fixtures came out empty and nine of its cases failed: `make test` was red in a *second* place, and only running the acceptance case end to end showed it. It now resolves the line the way the checker does (`github/main`, then `origin/main`), runs those cases through the default path, and builds each scratch checkout with `git clone --shared --no-checkout` so the anchor commits are present whatever the branch is based on — a `fetch HEAD` silently omits `github/main` on a branch that is behind it, and every case would then fail for the wrong reason.
@@ -73,18 +73,18 @@ All measured on this branch (worktree `t_57699ae3`, base `7faaf672`).
 
 ```
 $ python3 tests/unit/check_golden_fixtures.py
-  integration: github/main (refs/remotes/github/main) @ 7faaf672 — github -> https://github.com/PSPalatro/pspalatro.git (the canonical repository, by URL)
+  integration: github/main (refs/remotes/github/main) @ 7faaf672 — github -> https://github.com/scotthawes/PSP-latro.git (the canonical repository, by URL)
   ok   title: anchor 6bd0c898 (git-describe string, distance from the last tag) — 370 commits behind
   ...
   NOTE fixtures verified, anchors judged, and no frame was compared against a build here.
 RC=0
 ```
 
-**The acceptance case: a clone whose only remote is `origin`.** A clone of this tree with its single remote re-pointed at the canonical URL and `refs/remotes/origin/main` placed at the tip (`git clone` + `git remote set-url origin https://github.com/PSPalatro/pspalatro.git` + `git update-ref refs/remotes/origin/main <tip>`) — the shape of the board's default checkout, real record and real fixtures:
+**The acceptance case: a clone whose only remote is `origin`.** A clone of this tree with its single remote re-pointed at the canonical URL and `refs/remotes/origin/main` placed at the tip (`git clone` + `git remote set-url origin https://github.com/scotthawes/PSP-latro.git` + `git update-ref refs/remotes/origin/main <tip>`) — the shape of the board's default checkout, real record and real fixtures:
 
 ```
 $ make -C tests/unit check-golden-fixtures
-  integration: origin/main (refs/remotes/origin/main) @ 7faaf672 — origin -> https://github.com/PSPalatro/pspalatro.git (the canonical repository, by URL)
+  integration: origin/main (refs/remotes/origin/main) @ 7faaf672 — origin -> https://github.com/scotthawes/PSP-latro.git (the canonical repository, by URL)
   ok   title: anchor 6bd0c898 ... — 370 commits behind
 RC=0
 ```
@@ -122,7 +122,7 @@ GOLDEN_RUNTIME="..." bash scripts/golden-update.sh --screens "menu:0"
 | this worktree (`github` remote at the canonical URL) | `github/main` @ `61eefd54` | **rc 0** |
 | a clone of this branch whose only remote is `origin` at the canonical URL | `origin/main` @ `61eefd54` | **rc 0** |
 
-Each log prints the checker's own resolution line — `integration: github/main (refs/remotes/github/main) @ 61eefd54 — github -> https://github.com/PSPalatro/pspalatro.git (the canonical repository, by URL)`, and `origin/main … origin -> …` in the clone — together with `integration line here: …` from the self-test. The same two trees resolve *different* refs and both reach `=== 28 checks: 28 passed, 0 failed ===`.
+Each log prints the checker's own resolution line — `integration: github/main (refs/remotes/github/main) @ 61eefd54 — github -> https://github.com/scotthawes/PSP-latro.git (the canonical repository, by URL)`, and `origin/main … origin -> …` in the clone — together with `integration line here: …` from the self-test. The same two trees resolve *different* refs and both reach `=== 28 checks: 28 passed, 0 failed ===`.
 
 ## Context sync
 

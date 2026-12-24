@@ -49,6 +49,7 @@ re-verified: where a document cites its own verification date, it says so itself
 | Document | What it is |
 |---|---|
 | [`feature-parity.md`](feature-parity.md) | What the port has against the reference, plus the register of deliberate deviations |
+| [`card-effect-audit-matrix.md`](card-effect-audit-matrix.md) | Per-card mechanics parity audit matrix: reference citation, expected mechanism, verdict and evidence (#2925) |
 
 ### Architecture and the game loop
 
@@ -192,6 +193,7 @@ One document per screen and one per game system. `_template.md` is where a new o
 |---|---|
 | [`UI_RESEARCH.md`](UI_RESEARCH.md) | Indie-UI patterns and library assessment behind the PSP UI choices |
 | [`font_test_research.md`](font_test_research.md) | Font and size research for the sidebar labels |
+| [`research/small-text-rendering.md`](research/small-text-rendering.md) | **Current** — small-text rendering research for #2951: m6x11plus native grid, cutoff vs AA, LÖVE/Balatro pipeline, recommendation |
 | [`porting/lua-to-c-psp.md`](porting/lua-to-c-psp.md) | LOVE/Lua to C porting decisions and the API mapping |
 | [`project/RUNTIME_PNG_RELOAD.md`](project/RUNTIME_PNG_RELOAD.md) | Runtime PNG hot-reload cheat-sheet |
 | [`qa/bench-log-template.md`](qa/bench-log-template.md) | The template a hardware bench log entry starts from |
@@ -260,9 +262,51 @@ when.
 | [`plans/2566-record-scope.md`](plans/2566-record-scope.md) | A golden record derives its scope, and `--all` is explicit (#2566) |
 | [`plans/2565-golden-source-map.md`](plans/2565-golden-source-map.md) | Complete the golden source map, and make the check say when it is not (#2565) |
 | [`plans/2850-stats-tabs.md`](plans/2850-stats-tabs.md) | The stats screen's four tabs, in the settings strip's containers and type (#2850) |
-| [`plans/2877-deck-preview.md`](plans/2877-deck-preview.md) | The deck preview page: 440×250 panel, 13-to-a-row cards, focus ring, tooltip and paging (#2877) |
+| [`plans/2877-deck-preview.md`](plans/2877-deck-preview.md) | The deck preview page: 440×250 panel with four hand-overlap suit rows, header counts, footer detail and focus ring (#2877) |
 | [`plans/2880-runinfo.md`](plans/2880-runinfo.md) | The run-info page: one focusable node, the scroll window and the banded rows (#2880) |
 | [`plans/2886-booster-count.md`](plans/2886-booster-count.md) | The shelf's capacity and its live count are different numbers; the pack buy must only shrink the second (#2886) |
+| [`plans/2876-shop-pack-survivor.md`](plans/2876-shop-pack-survivor.md) | Compaction cancels shelf animation events and re-centres the surviving pack; the remaining pack no longer draws with alpha 0 after opening the other (#2876) |
+| [`plans/2926-card-audit-matrix-foundation.md`](plans/2926-card-audit-matrix-foundation.md) | Audit matrix foundation, shared host-test fixtures and the Crafty Joker pilot for the card-effect sweep (#2926) |
+| [`plans/2927-table-joker-sweep.md`](plans/2927-table-joker-sweep.md) | Reference-driven audit of all 94 table-driven joker rows, fixes for confirmed mismatches and regression tests (#2927) |
+| [`plans/2928-custom-joker-parity-sweep.md`](plans/2928-custom-joker-parity-sweep.md) | Reference-driven audit of all 56 custom-case joker handlers, fixes for confirmed mismatches and regression tests (#2928) |
+| [`plans/2929-tarot-parity-sweep.md`](plans/2929-tarot-parity-sweep.md) | Reference-driven audit of all 22 tarot cards, gates, pools and pricing, fixes for confirmed mismatches and regression tests (#2929) |
+| [`plans/2930-planet-parity-sweep.md`](plans/2930-planet-parity-sweep.md) | Reference-driven audit of all 12 planets, hand-level formula, pool/usage wiring and regression tests (#2930) |
+| [`plans/2931-spectral-parity-sweep.md`](plans/2931-spectral-parity-sweep.md) | Reference-driven audit of all 18 spectral cards, hand/deck mechanics, seals/editions, Joker pools, Ectoplasm persistence and gates (#2931) |
+| [`plans/2932-voucher-parity-sweep.md`](plans/2932-voucher-parity-sweep.md) | Reference-driven audit of all 32 vouchers, costs/rounding, shop pool and unlocks, pack/scoring wiring, Magic Trick/Illusion cards and Profile v8 (#2932) |
+| [`plans/2933-boss-blind-parity-sweep.md`](plans/2933-boss-blind-parity-sweep.md) | Reference-driven audit of all 28 Boss Blinds and 5 custom deviations, selection/rewards, disable/lifecycle, score timing, Matador and SaveData v21 (#2933) |
+| [`plans/2934-enhancement-edition-seal-sweep.md`](plans/2934-enhancement-edition-seal-sweep.md) | Reference-driven audit of all 8 enhancements, 5 editions (Base/Foil/Holographic/Polychrome/Negative) and 4 seals, scoring order, held/end-of-round/discard triggers and regressions (#2934) |
+| [`plans/2935-deviation-register-reconciliation-sweep-closeout.md`](plans/2935-deviation-register-reconciliation-sweep-closeout.md) | Card-effect sweep closeout: audit-matrix completeness and evidence validation, deviation-register review, lost-round end_round fix and final verification (#2935) |
+| [`plans/2957-retro-environment-guards.md`](plans/2957-retro-environment-guards.md) | Retro environment guards: Python preflight, green pre-commit baseline, worktree derived-assets provisioning and gh-safe-close wrapper (#2957) |
+| [`plans/2960-tags-not-working.md`](plans/2960-tags-not-working.md) | Tag system reconciled with the reference: assignment timing, trigger dispatch, effects, shop integration and SaveData v22 (#2960) |
+| [`plans/2964-tag-ui.md`](plans/2964-tag-ui.md) | Tag UI follow-up: reference atlas cell mapping, one in-game display, descriptions and focusable tag tooltips (#2964) |
+| [`plans/2961-diagnostic-save-isolation.md`](plans/2961-diagnostic-save-isolation.md) | Diagnostic/capture builds never persist synthetic saves; MEM_MEASURE's all-discovered collection can no longer unlock decks or overwrite `collection.dat` (#2961) |
+| [`plans/2682-landing-gate-scope.md`](plans/2682-landing-gate-scope.md) | Landing gate defaults to four capture workers and only escalates benign `src/main.c` edits when they touch unity includes or draw/text code (#2682) |
+| [`plans/2855-locked-deck-preview.md`](plans/2855-locked-deck-preview.md) | Locked decks preview the locked card back in run setup, on initial build and on deck change (#2855) |
+| [`plans/2569-new-file-scope.md`](plans/2569-new-file-scope.md) | New source files inherit screens declaring same-stem module siblings; orphans still sweep all screens (#2569) |
+| [`plans/2567-build-number-golden-scope.md`](plans/2567-build-number-golden-scope.md) | A changed build number claims the golden.json build-number screens (menu and title) in scope and staleness (#2567) |
+| [`plans/2559-golden-update-args.md`](plans/2559-golden-update-args.md) | Reject repeated `--screens`, `--all` conflicts and wrong `name:id` pairs in golden-update (#2559) |
+| [`plans/2857-discovery-predicate.md`](plans/2857-discovery-predicate.md) | Make `game_item_is_undiscovered` a thin delegate to `game_collection_item_known` and link the owner in affected host suites (#2857) |
+| [`plans/2856-wireframe-self-contained.md`](plans/2856-wireframe-self-contained.md) | Define wireframe self-contained default and declare collections-d1 external data/sprite exception (#2856) |
+| [`plans/2593-unmapped-allowlist.md`](plans/2593-unmapped-allowlist.md) | Reasoned allowlist for known-uncovered sources, printed by edit-gate; unmapped count visible and new gaps stay exit 3 (#2593) |
+| [`plans/2592-retired-targets.md`](plans/2592-retired-targets.md) | Check live docs for retired pre-merge target names and update them to the current gate tiers (#2592) |
+| [`plans/2595-agents-classifier.md`](plans/2595-agents-classifier.md) | Move optional JEV/Laya classifier API reference out of AGENTS.md into one docs pointer, cutting 80 always-loaded lines (#2595) |
+| [`plans/2527-gamespeed-pause.md`](plans/2527-gamespeed-pause.md) | Pin pause-overlay Settings Game Speed forwarding and existing sequence-clock scaling tests (#2527) |
+| [`plans/2588-edit-gate-base.md`](plans/2588-edit-gate-base.md) | Pin edit-gate base resolution: refuse missing/shadowed integration refs, report changed paths on a clean commit-bearing branch (#2588) |
+| [`plans/2594-lease-claim-no-verify.md`](plans/2594-lease-claim-no-verify.md) | Lease claim/release ref pushes use `--no-verify` so a dirty code tree cannot mask a claim as a transport failure (#2594) |
+| [`plans/2568-steering-scoped-golden.md`](plans/2568-steering-scoped-golden.md) | Versioning steering names menu:0/title:4 and the scoped golden-update command, pointing at the golden README map/scope (#2568) |
+| [`plans/2680-memory-log-total-kb.md`](plans/2680-memory-log-total-kb.md) | Remove the hardcoded `total_kb` memory log field; keep only measured `free_kb` / `max_block_kb` and pin the absence (#2680) |
+| [`plans/2602-shared-infra-closure.md`](plans/2602-shared-infra-closure.md) | Scope `shared_infra` golden widening by the fixture frame-source closure; global headers keep all 25, unreachable shared files claim none (#2602) |
+| [`plans/2734-edit-gate-suite-rc.md`](plans/2734-edit-gate-suite-rc.md) | Pin the edit-gate per-suite rc reset with a regression test: one failed suite must not mark later suites failed (#2734) |
+| [`plans/2585-golden-baseline-status.md`](plans/2585-golden-baseline-status.md) | Freeze the stale 25-screen pixel golden baseline as known-red, add `make golden-status` and `landing-gate --no-pixels` until a deliberate all-25 refresh (#2585) |
+| [`plans/2658-disc-id-sfo-wiring.md`](plans/2658-disc-id-sfo-wiring.md) | Reject reordering `-s DISC_ID=`/`-s DISC_VERSION=` SFOFLAGS and guard the `DISC_ID=` override/rebuild inputs (#2658) |
+| [`plans/2875-negative-edition-shop-row.md`](plans/2875-negative-edition-shop-row.md) | Joker/consumable editions (including Ectoplasm's Negative inversion) render through shared helpers in the shop and in-run direct-drawn rows (#2875) |
+| [`plans/2854-seal-collection-cell.md`](plans/2854-seal-collection-cell.md) | Collection seals draw at 26px centred over a card face instead of stretching to the cell (#2854) |
+| [`plans/2937-resume-card-positions.md`](plans/2937-resume-card-positions.md) | Restore owned joker/consumable draw positions and initialise their draw state on resume (#2937) |
+| [`plans/2938-hand-card-selection.md`](plans/2938-hand-card-selection.md) | Hand card selection uses actual selected flags, repeat navigation and replayed releases (#2938) |
+| [`plans/2941-collection-card-mapping.md`](plans/2941-collection-card-mapping.md) | Card atlas coordinates and discovery timing: collection unlocks match the reference (#2941) |
+| [`plans/2976-collection-mapping.md`](plans/2976-collection-mapping.md) | Collection cell order, locked/undiscovered assets by set, 32 booster variants and edition Base cell (#2976) |
+| [`plans/2943-sticker-visibility.md`](plans/2943-sticker-visibility.md) | Sticker modifiers no longer leak into challenge/non-sticker runs; ability stickers draw when present and the setting gates in-run win stickers (#2943) |
+| [`plans/2859-title-golden-re-record.md`](plans/2859-title-golden-re-record.md) | Re-record the stale title golden against the deployed baked splash backdrop; document the runtime-asset requirement for recording (#2859) |
 | [`roadmaps/v1.5.md`](roadmaps/v1.5.md) | The v1.5 plan, 34/34 closed — the record of what was planned, not a to-do list |
 | [`roadmaps/v1.6.md`](roadmaps/v1.6.md) | The v1.6 plan, 16/17 closed — the open exception is #1063 |
 | [`round_flow_audit.md`](archive/round_flow_audit.md) | Round and ante progression flow audit |
@@ -305,7 +349,7 @@ an index that lists its contents, and each is append-only.
    path and is left alone. A path
    that is deliberately absent (generated, a build output, or a retired name a document records on
    purpose) is listed in the checker's `ABSENT` list *and* the line naming it must say so. It runs
-   in the commit lane and as a step of `make pre-merge-check`.
+   in the commit lane and as a step of `make release-gate`.
 
 ## See Also
 

@@ -7,7 +7,7 @@ tags: [cleanup,release]
 
 # CHG-2916-unreachable-files
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2916
+Issue: https://github.com/scotthawes/PSP-latro/issues/2916
 
 | Field | Value |
 |-------|-------|

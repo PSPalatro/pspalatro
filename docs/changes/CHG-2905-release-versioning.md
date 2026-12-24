@@ -7,7 +7,7 @@ tags: [release,versioning]
 
 # CHG-2905-release-versioning
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2905
+Issue: https://github.com/scotthawes/PSP-latro/issues/2905
 Doc: `docs/project/RELEASING.md`
 
 | Field | Value |

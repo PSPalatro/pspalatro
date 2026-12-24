@@ -1,8 +1,8 @@
 # Plan: #2550 — the owned row and the deck · #2553 — blind select, three panels
 
 **Current** — the plan being implemented for #2550 and #2553; once merged it is the record of the decision.
-**Issues:** [#2550](https://github.com/PSPalatro/pspalatro/issues/2550) · [#2553](https://github.com/PSPalatro/pspalatro/issues/2553)
-**Parent:** [#2546](https://github.com/PSPalatro/pspalatro/issues/2546) (the in-run panel system)
+**Issues:** [#2550](https://github.com/scotthawes/PSP-latro/issues/2550) · [#2553](https://github.com/scotthawes/PSP-latro/issues/2553)
+**Parent:** [#2546](https://github.com/scotthawes/PSP-latro/issues/2546) (the in-run panel system)
 
 Both tickets are regions of the same panel, and they are landed together because they share the
 `blind_select` golden: the owned row and the deck are visible in every run phase, so #2550 moves

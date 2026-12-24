@@ -382,7 +382,7 @@ game_update()
   ├─ automated_event_run()            — advance coroutine scoring/draw/discard
   ├─ game_update_ingame_hand()        — hand fan targets + hover/select springs (#2473)
   ├─ event_run()                      — tick active events → lerp card positions
-  └─ game_draw()                      draw_core.c:976]
+  └─ game_draw()                      draw_core.c:1028]
        ├─ graphics_begin_draw()
        ├─ Animated background
        └─ stage switch
@@ -393,7 +393,7 @@ game_update()
             │         ├─ Read the layout-driven x/y/angle/scale (no writes)
             │         ├─ For each card:
             │         │    └─ draw_card(card)               card_render.c:234]
-            │         │         ├─ card_get_draw_rect()      card_render.c:11]
+            │         │         ├─ card_get_draw_rect()      card_render.c:12]
             │         │         │    ├─ game_draw_get_oscillating_position()
             │         │         │    ├─ Apply spring scale
             │         │         │    └─ Center for scale
@@ -402,7 +402,7 @@ game_update()
             │         │         │    ├─ Face art (8BitDeck or card back)
             │         │         │    ├─ Edition overlay (foil/holo/poly shine)
             │         │         │    └─ White_factor overlay (debuff reveal)
-            │         │         └─ card_draw_overlays()      card_render.c:210]
+            │         │         └─ card_draw_overlays()      card_render.c:294]
             │         │              ├─ Selected gold border
             │         │              └─ Debuffed red overlay
             │         └─ game_draw_card_hint() / hand buttons
@@ -425,7 +425,7 @@ void draw_card(const struct Card *card) {
 }
 ```
 
-### `card_get_draw_rect()` — Screen Rectangle (`src/card_render.c:11`)
+### `card_get_draw_rect()` — Screen Rectangle (`src/card_render.c:12`)
 
 Computes the final screen rectangle from DrawObject state:
 
@@ -473,8 +473,14 @@ Renders the card face in up to 4 layers:
 - Stone cards don't show face art (they're solid stone appearance).
 - White_factor is used by boss effects (Amber Acorn shuffles jokers with white flash) and debuff reveals.
 - Foil/holo/poly editions overlay a semi-transparent shine pattern.
+- **Owned rows are direct draws (#2875).** `src/screen/shop.c` and
+  `src/screen/ingame.c` draw owned jokers/consumables from `game_item_tile()`.
+  They bracket the base sprite with `card_draw_edition_begin/end()` (Negative
+  inversion) and call `card_draw_edition_overlay()` (Foil/Holo/Poly) — the same
+  helpers `game_draw_joker()` now uses — so editions do not disappear outside
+  the legacy joker draw path.
 
-### `card_draw_overlays()` — Post-Render Overlays (`src/card_render.c:210`)
+### `card_draw_overlays()` — Post-Render Overlays (`src/card_render.c:294`)
 
 | Overlay | Condition | Visual |
 |---------|-----------|--------|
@@ -483,7 +489,7 @@ Renders the card face in up to 4 layers:
 
 ### Other Card-Type Draw Functions (`src/draw_gameplay.c`)
 
-- `game_draw_joker()` — calls `game_draw_item_sprite()`, adds edition overlay, handles NEGATIVE (inverted colors via `GU_COPY_INVERTED`)
+- `game_draw_joker()` — calls `game_draw_item_sprite()`, brackets the base with `card_draw_edition_begin/end()` for NEGATIVE (`GU_COPY_INVERTED`), then `card_draw_edition_overlay()` for Foil/Holo/Poly
 - `game_draw_tarot()` / `game_draw_planet()` / `game_draw_spectral()` — calls `game_draw_item_sprite()` with tile lookup
 - `game_draw_voucher()` — draws with `g_vouchers_texture` or voucher tile
 - `game_draw_booster()` — draws with `g_boosters_texture` or booster tile

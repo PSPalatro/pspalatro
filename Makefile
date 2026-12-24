@@ -224,6 +224,13 @@ check-reachability:
 assets-from-game:
 	@python3 tools/derive_assets.py --archive "$(LOVE_ARCHIVE)"
 
+# Provision the gitignored derived art into a linked worktree: copy it from the
+# primary checkout when available, else derive from ~/.balatro-ref/game.love or
+# $LOVE_ARCHIVE. Same files as assets-from-game, no archive needed for a copy.
+.PHONY: worktree-assets
+worktree-assets:
+	@bash scripts/worktree-assets.sh
+
 # #2858/#2906: the design wireframes (docs/design/wireframes/*.html) load their sprite
 # sheets from tools/prototype/assets/, which is GITIGNORED. It used to be tracked, and
 # one of its files was byte-identical to the game's atlas — the guard's path table has
@@ -418,6 +425,8 @@ CFLAGS = -Isrc -Ibuild $(WARNFLAGS) -march=allegrex -G0 -O3 -fno-tree-vectorize 
 # malloc tracking + debug overlay, so it defaults to DEBUG=1 (override with
 # DEBUG=0 for a release-config measurement). Usage:
 #   make DEBUG=1 MEM_MEASURE=1 FRAMEBUFFER_DUMP=1 deploy PSP_GAME_DIR=...
+#   Save writes are disabled in this build (#2961): the walk fabricates an
+#   all-discovered collection, which must never reach the player's SAVEDATA.
 ifdef MEM_MEASURE
 DEBUG=1
 CFLAGS += -DMEM_MEASURE
@@ -851,6 +860,16 @@ $(PSP_EBOOT_SFO): $(SFO_STAMP)
 # "the hardware only has 32 MB" chase and a night of wrong conclusions (#2658). Fail instead.
 ifeq ($(findstring -d MEMSIZE=,$(SFOFLAGS)),)
 $(error SFOFLAGS has no -d MEMSIZE=: a command-line SFOFLAGS= drops build.mak's partition request (#2658). Override DISC_ID=, DISC_VERSION= or PSP_EBOOT_TITLE= instead.)
+endif
+
+# #2658: after #2673 both fields are patched in place, and any `-s DISC_ID=`/`-s DISC_VERSION=`
+# in SFOFLAGS makes mksfoex write that key first — reordering the key table the console refuses
+# (#2670) and splitting the SFO value from -DDISC_ID. The variables are the only override channel.
+ifneq ($(findstring -s DISC_ID=,$(SFOFLAGS)),)
+$(error SFOFLAGS carries -s DISC_ID=: that reorders PARAM.SFO and bypasses the in-place patch (#2670). Use DISC_ID= instead; it reaches both the SFO patch and -DDISC_ID (#2658).)
+endif
+ifneq ($(findstring -s DISC_VERSION=,$(SFOFLAGS)),)
+$(error SFOFLAGS carries -s DISC_VERSION=: that reorders PARAM.SFO and bypasses the in-place patch (#2670). Use DISC_VERSION= instead (#2658).)
 endif
 
 # ccache must be wired AFTER build.mak is included — build.mak sets CC = psp-gcc
@@ -1321,10 +1340,12 @@ run: deploy-ppsspp
 # ============================================================================
 # Test seam for scripts/check-disc-id-isolation.sh: print both consumers of DISC_ID so a
 # guard can assert the derived value reaches the PARAM.SFO field and the C macro, not just
-# the DISC_ID variable.
+# the DISC_ID variable. SFO_WANTED and STAMP_CFLAGS expose the two rebuild inputs (#2658).
 disc-id-wiring:
 	@echo "SFOFLAGS=$(SFOFLAGS)"
+	@echo "SFO_WANTED=$(SFO_WANTED)"
 	@echo "CFLAGS=$(CFLAGS)"
+	@echo "STAMP_CFLAGS=$(STAMP_CFLAGS)"
 
 # Print the DISC_ID this checkout resolves to. `DISC_BRANCH=<branch>` answers for
 # another branch without creating a worktree (scripts/check-disc-id-isolation.sh);
@@ -1378,7 +1399,7 @@ watch:
 watch-restart:
 	./scripts/dev-watch.sh --restart
 
-.PHONY: version bump pre-merge-check pre-merge-fast edit-gate landing-gate release-gate path-map check-path-map check-mainline-checkout check-stale-worktrees check-detached-head-work check-free-space check-hooks-path check-asset-geometry check-host-tests-no-art verify-push check-citation-guard test test-visual verify lint-lua fmt-lua deploy deploy-assets deploy-ppsspp bake generate-assets regen-ui-assets run check-manifest check-textures check-ui-asset-drift check-reachability verify-assets assets-from-game check-derived-assets check-assets-reproducible check-no-game-assets check-warnings build-info clean-old-builds watch watch-restart golden-test golden-update golden-sweep golden-fast golden-record playthrough qa-case
+.PHONY: version bump pre-merge-check pre-merge-fast edit-gate landing-gate release-gate path-map check-path-map check-mainline-checkout check-stale-worktrees check-detached-head-work check-free-space check-hooks-path check-asset-geometry check-host-tests-no-art verify-push check-citation-guard test test-visual verify lint-lua fmt-lua deploy deploy-assets deploy-ppsspp bake generate-assets regen-ui-assets run check-manifest check-textures check-ui-asset-drift check-reachability verify-assets assets-from-game check-derived-assets check-assets-reproducible check-no-game-assets check-warnings build-info clean-old-builds watch watch-restart golden-test golden-update golden-sweep golden-fast golden-record golden-scope golden-status playthrough qa-case
 
 # ============================================================================
 # VERIFICATION TIERS (#2573)
@@ -1389,7 +1410,10 @@ watch-restart:
 # the same and the cheap question was never asked cheaply.
 #
 #   make edit-gate      after an edit        <60s   build + the suites this diff links
-#   make landing-gate   on handoff           ~3-5m  diff-scoped pixels + cold-boot markers
+#   make landing-gate   on handoff           ~3-7m  diff-scoped pixels + cold-boot markers
+#                                            (4 workers by default; full sweep ~6-7m;
+#                                             add LANDING_GATE_ARGS=--no-pixels while
+#                                             pixel golden baseline is frozen, #2585)
 #   make release-gate   per distributed PBP  ~25m+  today's pre-merge-check, unchanged
 #
 # ADR-0005 records why the full suite is release-only rather than per change.
@@ -1419,7 +1443,7 @@ check-path-map:
 pre-merge-check:
 	@echo "make pre-merge-check was retired in #2573 — the expensive surfaces run once per release now." >&2
 	@echo "  after an edit  : make edit-gate      (<60s)" >&2
-	@echo "  on handoff     : make landing-gate   (pixels + boot markers)" >&2
+	@echo "  on handoff     : make landing-gate LANDING_GATE_ARGS=--no-pixels (boot + CI; pixel baseline frozen #2585)" >&2
 	@echo "  per release    : make release-gate   (clean build, cppcheck, full golden)" >&2
 	@exit 1
 
@@ -1724,6 +1748,14 @@ GOLDEN_SCOPE_ARGS ?=
 
 golden-scope:
 	@bash scripts/golden-scope.sh $(GOLDEN_SCOPE_ARGS)
+
+# golden-status: the runtime-free golden-baseline health check (#2585). Run it
+# before any golden-sweep or golden-update: it reports every screen whose
+# declared sources moved since its anchor (exit 5 = at least one stale, 0 =
+# clean). The committed 25-screen baseline is currently frozen/known-red; a
+# full sweep is not a meaningful verdict until a deliberate all-25 refresh.
+golden-status:
+	@python3 scripts/check-golden-stale.py --all
 
 # golden-update: re-record the goldens and VERIFY each new anchor before keeping it
 # (scripts/golden-update.sh, #1542). A capture is not deterministic across runs, and the raw

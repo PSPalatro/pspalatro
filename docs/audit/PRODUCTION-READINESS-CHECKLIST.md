@@ -8,7 +8,7 @@ status: reviewed
 ## Blocking for release
 - [ ] Host tests pass on Linux with ASan/UBSan (`make -C tests/unit run`)
 - [ ] PSP native build passes (`make clean && make`)
-- [ ] Memory budget met (`make pre-merge-check` step 2b)
+- [ ] Memory budget met (`make release-gate` step 2b)
 - [ ] Hardware bench #1063 rows R1–R7 recorded
 - [ ] Golden frames reproducible (#2294 resolved)
 - [ ] Save-path integrity verified (gap audit #851/#852)

@@ -47,7 +47,7 @@ It is the only screen that does so, and that is a decision, not an oversight.
 | phase | 32 | 47 contents | 53 (play area) | sidebar band 3 |
 |---|---|---|---|---|
 | blind select | invisible | 55–57 blind panels | — | empty, reserved |
-| in game, choosing | invisible | — | hand at 184, **rail** at 248 | blind header |
+| in game, choosing | invisible | — | hand at 171, **rail** at 178.713,223.504 166.574×37.928 | blind header |
 | in game, scoring | invisible | — | **scored row** at 150, hand at 217, rail hidden | blind header |
 | shop | visible, red border | — (58 covers it) | six cards + shelves | shop sign |
 | cash-out | visible, red border | — (59 covers it) | breakdown + Continue | blind header |
@@ -81,7 +81,7 @@ Three zones. The sidebar is never one — Run Info and Options are SELECT and ST
 | zone | members | entered by |
 |---|---|---|
 | `TABLE` | the hand cards | first card on entry |
-| `DOCK` | Play, Rank, Suit, Discard | **UP/DOWN** from the table |
+| `RAIL` | Play Hand, Rank, Suit, Discard (left → right, #2744) | **DOWN** from the hand; UP returns to the hand |
 | `DECK` | one card back | **RIGHT** from the rightmost table card |
 
 - **No wrap**: LEFT/RIGHT stops at the ends of a row in both the rail and the shop.
@@ -92,7 +92,7 @@ Three zones. The sidebar is never one — Run Info and Options are SELECT and ST
 
 | transition | length | curve | skippable |
 |---|---|---|---|
-| the hand's travel — 184 ↔ 217 | **18 frames** | ease-out | no |
+| the hand's travel — 171 ↔ 217 | **18 frames** | ease-out | no |
 | shop overlay entry — slide up inside 32 | **20 frames** | ease-out | no |
 | cash-out overlay entry — same mechanism | **20 frames** | ease-out | no |
 

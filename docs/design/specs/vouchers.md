@@ -10,7 +10,9 @@ tags: [vouchers]
 **Current** — Vouchers — Specification.
 **Purpose:** Defines all 32 vouchers (16 base + 16 upgraded), their effects, unlock conditions, spawn mechanics, data tables, and interaction with the shop system.
 
-**Source:** `src/game_types.h`, `src/input/input_shop.c`, `src/events_actions_shop_buy.c` (the buy effects), `src/game_data.c`, `src/game_shop.c`, `src/screen/shop.c`, `src/util_shop.c` and `src/game_util.c` (voucher effect checks, dispersed — there is no single modifiers file), `src/save.c`, `src/joker_independent.c`, `src/events_actions.c`
+**Source:** `src/game_types.h`, `src/input/input_shop.c`, `src/events_actions_shop_buy.c` (the buy effects), `src/game_data.c`, `src/game_shop.c`, `src/screen/shop.c`, `src/util_shop.c`, `src/game_util.c` (voucher unlock checks and counters), `src/events_score.c` (Observatory), `src/save_profile.c` (profile v8), `src/joker_independent.c`, `src/events_actions.c`
+
+**Reference:** local licensed Balatro 1.0.1n extraction — `game.lua:597-629`, `card.lua:369-384`, `1815-1973`, `1732-1757`, `2295-2303`, `functions/UI_definitions.lua:755-788`, `functions/common_events.lua:1097-1117`, `1901-2080`, `functions/button_callbacks.lua:2367-2373`, `2727-2765`, `functions/state_events.lua:877-905`, `1191-1203`, `functions/misc_functions.lua:1235-1247`, `1430`.
 
 **Wiki reference:** https://balatrowiki.org/w/Vouchers
 
@@ -19,14 +21,14 @@ tags: [vouchers]
 ## 1. Voucher Basics
 
 - **32 vouchers total** — 16 base vouchers (types 0–15) + 16 upgraded / "Plus" variants (types 16–31)
-- **Cost:** $10 for all base vouchers and all upgraded vouchers (constant, unaffected by Clearance Sale discount in the base game, though code applies the discount)
-- **Upgrade path:** Upgraded voucher requires base version purchased first *and* an unlock condition met (profiled, cross-run achievement)
-- **Appearance:** One voucher slot per shop, restocks immediately on purchase and after boss blind defeat
-- **Probability:** Equal weight among eligible (unlocked + not-yet-purchased-this-run) vouchers
-- **Fully bought out:** When every unlocked voucher has been purchased in the current run, Blank fills the slot. If Blank itself is purchased and Antimatter is unlocked, Antimatter appears next. If all 16 pairs exhausted, the voucher slot stays empty.
-- **No repeats:** Same voucher cannot be purchased twice in one run (patrolled by `voucher_flags` bitmask)
+- **Cost:** **$10 for all base and upgraded vouchers** (`game.lua:597-629`). The Clearance Sale / Liquidation discount flows through the generic `Card:set_cost` path (`card.lua:369-384`), so a $10 voucher costs $7 under Clearance Sale and $5 under Liquidation in the reference as well.
+- **Upgrade path:** a Plus voucher requires its base voucher used this run **and** its profile unlock condition met (see §6).
+- **Appearance:** one voucher slot per shop; the slot restocks immediately after purchase and after each Boss Blind.
+- **Probability:** uniform among eligible (not used this run, base requirement satisfied, unlocked, not challenge-banned) voucher keys.
+- **Empty pool:** the reference `get_current_pool('Voucher')` fallback is `v_blank` (Blank), not an empty slot. Blank does nothing and can keep counting toward Antimatter.
+- **No repeats:** used keys are recorded in `voucher_flags` (base) and `upgraded_voucher_flags` (Plus).
 
-### 1a. Enum (`src/game_types.h:367-401`)
+### 1a. Enum (`src/game_types.h`)
 
 ```c
 #define VOUCHER_TYPE_OVERSTOCK        0
@@ -66,41 +68,40 @@ tags: [vouchers]
 #define VOUCHER_TYPE_COUNT           32
 ```
 
-### 1b. Flag system (`src/game_types.h:980-981, 1006, 1347`)
+### 1b. Flag system
 
 ```c
-// ── Run-state flags ──
-uint32_t voucher_flags;             // bitmask: bit = VOUCHER_TYPE_* base (0–15), 1 = owned this run
-uint32_t upgraded_voucher_flags;    // bits 0–15 = Plus version owned
+uint32_t voucher_flags;          // bits 0–15: base voucher owned this run
+uint32_t upgraded_voucher_flags; // bits 0–15: Plus form owned this run
 
-// ── Macros ──
 #define VOUCHER_FLAG(vt) (1U << (vt))
 #define VOUCHER_HAS_PLUS(vt) ((g_game_state.modifiers.upgraded_voucher_flags & (1U << (vt))) != 0)
 ```
 
-### 1c. Data struct (`src/game_types.h:408-423`)
+The voucher key (`vt` 0–15 base, 16–31 Plus) is what the buy handler sees. Plus ownership is stored in `upgraded_voucher_flags` at the **base** bit (0–15).
+
+### 1c. Data struct (`src/game_types.h`)
 
 ```c
-#define HINT_VOUCHER_TYPE_LENGTH     4
+#define HINT_VOUCHER_TYPE_LENGTH 4
 
 struct VoucherType {
-    uint8_t type;                                  // VOUCHER_TYPE_* enum
-    const char *name;                              // Display name
-    int cost;                                      // Price (note: actual wiki price is $10 for all, code uses varied placeholder costs)
-    int u, v;                                      // Atlas tile coordinates
-    const char *hint_lines[HINT_VOUCHER_TYPE_LENGTH]; // Hint text lines (color-tagged)
+    uint8_t type;
+    const char *name;
+    int cost;          // all 32 rows are 10
+    int u, v;          // atlas tile coordinates
+    const char *hint_lines[HINT_VOUCHER_TYPE_LENGTH];
 };
-
-extern struct VoucherType g_voucher_types[VOUCHER_TYPE_COUNT];
 ```
 
-### 1d. Shop state (`src/game_types.h:1102-1119`)
+The table in `src/game_data.c` carries the reference names and en-us hint text; all 32 costs are $10.
+
+### 1d. Shop state
 
 ```c
 struct ShopState {
-    // ...
-    int voucher_type;           // 0–15 = base, 16–31 = Plus, -1 = none
-    bool voucher_available;     // whether voucher slot is populated
+    int voucher_type;       // 0–15 base, 16–31 Plus, -1 none
+    bool voucher_available;
 };
 ```
 
@@ -108,72 +109,24 @@ struct ShopState {
 
 ## 2. Full Voucher Table
 
-### Enum order (0–15 base, 16–31 Plus)
-
 | # | Base Voucher | Cost | Effect | # | Upgraded Voucher | Cost | Unlock Condition | Effect |
 |---|-------------|------|--------|---|-----------------|------|-----------------|--------|
-| 0 | Overstock | $10 | +1 card slot in shop (to 3) | 16 | Overstock Plus | $10 | Spend $2500 total at shop across all runs | +1 slot (to 4) |
-| 1 | Clearance Sale | $10 | 25% off all items and packs in shop | 17 | Liquidation | $10 | Redeem 10 vouchers total across all runs | 50% off, banker's rounding (half down) |
-| 2 | Hone | $10 | Foil / Holographic / Polychrome cards appear 2× more often | 18 | Glow Up | $10 | Have 5+ Foil / Holographic / Polychrome / Negative Jokers total across all runs | Foil/Holo 4×, Polychrome 7× (not 4×) |
-| 3 | Reroll Surplus | $10 | Rerolls cost $2 less | 19 | Reroll Glut | $10 | Reroll shop 100 times total across all runs | Additional $2 less ($4 total off) |
-| 4 | Crystal Ball | $10 | +1 consumable slot | 20 | Omen Globe | $10 | Use 25 Tarot cards from packs across all runs | +1 consumable slot; Spectral may appear in Arcana Packs (20% per card) |
-| 5 | Telescope | $10 | Celestial Packs always contain Planet card for most-played hand | 21 | Observatory | $10 | Use 25 Planet cards from packs across all runs | Planet cards in consumable area give X1.5 Mult (multiplicative per card) |
-| 6 | Grabber | $10 | +1 hand per round | 22 | Nacho Tong | $10 | Play 2500 cards total across all runs | Additional +1 hand per round |
-| 7 | Wasteful | $10 | +1 discard per round | 23 | Recyclomancy | $10 | Discard 2500 cards total across all runs | Additional +1 discard per round |
-| 8 | Tarot Merchant | $10 | Tarot cards appear 2× more often in shop | 24 | Tarot Tycoon | $10 | Buy 50 Tarot cards from shop across all runs | Tarot 4× more often in shop |
-| 9 | Planet Merchant | $10 | Planet cards appear 2× more often in shop | 25 | Planet Tycoon | $10 | Buy 50 Planet cards from shop across all runs | Planet 4× more often in shop |
-| 10 | Seed Money | $10 | Interest cap raised to $10 | 26 | Money Tree | $10 | Earn max interest for 10 consecutive rounds across all runs | Interest cap raised to $20 |
-| 11 | Blank | $10 | Does nothing (placeholder for fully-bought-out state) | 27 | Antimatter | $10 | Redeem Blank 10 total times across all runs | +1 Joker slot |
-| 12 | Magic Trick | $10 | Playing cards can be purchased from shop | 28 | Illusion | $10 | Buy 20 playing cards from shop across all runs | Shop playing cards may have Enhancement / Edition / Seal |
-| 13 | Hieroglyph | $10 | -1 Ante, -1 hand per round | 29 | Petroglyph | $10 | Reach Ante 12 | -1 Ante again, -1 discard per round (replaces -1 hand) |
-| 14 | Director's Cut | $10 | Reroll Boss Blind 1 time per ante, $10 per reroll | 30 | Retcon | $10 | Discover 25 Blinds total across all runs | Reroll Boss Blind unlimited times per ante, still $10 |
-| 15 | Paint Brush | $10 | +1 hand size | 31 | Palette | $10 | Reduce hand size to 5 cards at any point across all runs | +1 hand size again |
-
-### VoucherType data table (`src/game_data.c:303-336`)
-
-Current code-registered names and hints (some hints are inaccurate vs wiki — see Implementation Notes):
-
-```c
-struct VoucherType g_voucher_types[VOUCHER_TYPE_COUNT] = {
-    // Base vouchers (0–15)
-    { VOUCHER_TYPE_OVERSTOCK,       "Overstock",       4, 0, 0, { "+1 shop slot", "", "", "" } },
-    { VOUCHER_TYPE_CLEARANCE_SALE,  "Clearance Sale",  4, 3, 0, { "All shop items are", "25% off!", "", "" } },
-    { VOUCHER_TYPE_HONE,            "Hone",            4, 4, 0, { "Foil, Holographic,", "and Polychrome cards", "appear 2x more often", "" } },
-    { VOUCHER_TYPE_REROLL_SURPLUS,  "Reroll Surplus",  4, 0, 2, { "Rerolls cost $2 less", "", "", "" } },
-    { VOUCHER_TYPE_CRYSTAL_BALL,    "Crystal Ball",    6, 2, 2, { "+1 consumable slot", "", "", "" } },
-    { VOUCHER_TYPE_TELESCOPE,       "Telescope",        4, 3, 2, { "Planet cards appear", "2x more frequently", "in the shop", "" } },        // **bug: wrong hint**
-    { VOUCHER_TYPE_GRABBER,         "Grabber",          6, 5, 0, { "+1 hand every round", "", "", "" } },
-    { VOUCHER_TYPE_WASTEFUL,        "Wasteful",         6, 6, 0, { "+1 discard every round", "", "", "" } },
-    { VOUCHER_TYPE_TAROT_MERCHANT,  "Tarot Merchant",   4, 1, 0, { "Tarot cards appear", "2x more frequently", "in the shop", "" } },
-    { VOUCHER_TYPE_PLANET_MERCHANT, "Planet Merchant",  4, 2, 0, { "Planet cards appear", "2x more frequently", "in the shop", "" } },
-    { VOUCHER_TYPE_SEED_MONEY,      "Seed Money",       10, 1, 2, { "Raise the interest cap", "to $10 per $5 held", "", "" } },
-    { VOUCHER_TYPE_BLANK,           "Blank",            5, 7, 0, { "Does nothing?", "", "", "" } },                                               // **bug: wrong cost**
-    { VOUCHER_TYPE_MAGIC_TRICK,     "Magic Trick",      4, 4, 2, { "Playing cards in shop", "may have an Edition", "", "" } },                  // **bug: wrong hint**
-    { VOUCHER_TYPE_HIEROGLYPH,      "Hieroglyph",       4, 5, 2, { "-1 Ante, -1 hand", "every round", "", "" } },
-    { VOUCHER_TYPE_DIRECTORS_CUT,   "Director's Cut",   4, 6, 2, { "Reroll boss blind", "1 time per ante", "($10 per reroll)", "" } },
-    { VOUCHER_TYPE_PAINT_BRUSH,     "Paint Brush",      4, 7, 2, { "+1 hand size", "", "", "" } },
-
-    // Upgraded vouchers (16–31)
-    { VOUCHER_TYPE_OVERSTOCK_PLUS,       "Overstock Plus",       8, 0, 0, { "+2 shop slots", "", "", "" } },
-    { VOUCHER_TYPE_CLEARANCE_SALE_PLUS,  "Liquidation",          8, 3, 0, { "All shop items are", "50% off!", "", "" } },
-    { VOUCHER_TYPE_HONE_PLUS,            "Glow Up",              8, 4, 0, { "Foil, Holographic,", "Polychrome appear", "4x more often", "" } },    // **bug: wrong mult**
-    { VOUCHER_TYPE_REROLL_SURPLUS_PLUS,  "Reroll Glut",          8, 0, 2, { "Rerolls cost $4 less", "", "", "" } },
-    { VOUCHER_TYPE_CRYSTAL_BALL_PLUS,    "Crystal Ball Plus",   10, 2, 2, { "+2 consumable slot", "", "", "" } },                                  // **bug: wrong name**
-    { VOUCHER_TYPE_TELESCOPE_PLUS,       "Observatory",          8, 3, 2, { "Planet cards appear", "4x more frequently", "in the shop", "" } },    // **bug: wrong hint**
-    { VOUCHER_TYPE_GRABBER_PLUS,         "Grabber Plus",        10, 5, 0, { "+2 hands every round", "", "", "" } },                                // **bug: wrong name**
-    { VOUCHER_TYPE_WASTEFUL_PLUS,        "Wasteful Plus",       10, 6, 0, { "+2 discards every round", "", "", "" } },                            // **bug: wrong name**
-    { VOUCHER_TYPE_TAROT_MERCHANT_PLUS,  "Tarot Tycoon",         8, 1, 0, { "Tarot cards appear", "4x more frequently", "in the shop", "" } },
-    { VOUCHER_TYPE_PLANET_MERCHANT_PLUS, "Planet Tycoon",        8, 2, 0, { "Planet cards appear", "4x more frequently", "in the shop", "" } },
-    { VOUCHER_TYPE_SEED_MONEY_PLUS,      "Money Tree",          12, 1, 2, { "Raise the interest cap", "to $20 per $5 held", "", "" } },
-    { VOUCHER_TYPE_BLANK_PLUS,           "Antimatter",          12, 7, 0, { "+1 joker slot", "", "", "" } },                                      // **bug: wrong cost**
-    { VOUCHER_TYPE_MAGIC_TRICK_PLUS,     "Omen Globe",           8, 4, 2, { "Plus: Tarot cards", "always appear in", "Celestial Packs", "" } },   // **bug: wrong hint, wrong name**
-    { VOUCHER_TYPE_HIEROGLYPH_PLUS,      "Petroglyph",           8, 5, 2, { "-1 Ante, -2 hands", "every round", "", "" } },                        // **bug: wrong hint**
-    { VOUCHER_TYPE_DIRECTORS_CUT_PLUS,   "Retcon",               8, 6, 2, { "Reroll boss blind", "unlimited per ante", "($10 per reroll)", "" } },
-    { VOUCHER_TYPE_PAINT_BRUSH_PLUS,     "Paint Brush Plus",     8, 7, 2, { "+2 hand size", "", "", "" } },                                        // **bug: wrong name**
-};
-```
-
-> **Note:** The data table above reflects *current code* ($4–$12 placeholder costs, some wrong names/hints). The spec / wiki says *all* vouchers cost **$10**. Hints tagged `**bug**` need correction. See §7 Implementation Notes.
+| 0 | Overstock | $10 | +1 shop card slot (`change_shop_size(1)`) | 16 | Overstock Plus | $10 | Spend $2500 total at shop across all runs | +1 shop slot again (total +2 across both) |
+| 1 | Clearance Sale | $10 | All shop cards and packs 25% off (`floor((price + 0.5) * 0.75)`, min $1) | 17 | Liquidation | $10 | Redeem 10 vouchers in one run | All shop cards and packs 50% off, same rounding |
+| 2 | Hone | $10 | `edition_rate = 2`: Polychrome 0.9%, Holo 2.8%, Foil 4.0%; Negative stays 0.3% | 18 | Glow Up | $10 | Hold 5 Jokers with any edition | `edition_rate = 4`: Polychrome 2.1% (7× base), Holo 5.6%, Foil 8.0%; Negative stays 0.3% |
+| 3 | Reroll Surplus | $10 | Rerolls cost $2 less (subtract 2, clamp 0) | 19 | Reroll Glut | $10 | Reroll the shop 100 times total | Rerolls cost another $2 less (stacking −$4 total) |
+| 4 | Crystal Ball | $10 | +1 consumable slot | 20 | Omen Globe | $10 | Use 25 Tarot cards from Arcana Packs | No extra slot; each Arcana Pack card has a 20% chance to be Spectral instead of Tarot |
+| 5 | Telescope | $10 | First Celestial Pack card is the Planet for the most-played visible poker hand (ties → higher hand tier) | 21 | Observatory | $10 | Use 25 Planet cards from Celestial Packs | Each held Planet matching the scoring hand gives X1.5 Mult during `joker_main` |
+| 6 | Grabber | $10 | +1 hand per round | 22 | Nacho Tong | $10 | Play 2500 cards total | +1 hand per round again (total +2) |
+| 7 | Wasteful | $10 | +1 discard per round | 23 | Recyclomancy | $10 | Discard 2500 cards total | +1 discard per round again (total +2) |
+| 8 | Tarot Merchant | $10 | `tarot_rate = 9.6` (28.57% shop share) | 24 | Tarot Tycoon | $10 | Buy 50 Tarot cards | `tarot_rate = 32` (57.14% shop share) |
+| 9 | Planet Merchant | $10 | `planet_rate = 9.6` (28.57% shop share) | 25 | Planet Tycoon | $10 | Buy 50 Planet cards | `planet_rate = 32` (57.14% shop share) |
+| 10 | Seed Money | $10 | Interest cap $50 ($10 per $5 held) | 26 | Money Tree | $10 | 10 consecutive capped-interest rounds | Interest cap $100 ($20 per $5 held) |
+| 11 | Blank | $10 | Does nothing; counts `v_blank` redeems | 27 | Antimatter | $10 | Redeem Blank 10 total times | +1 Joker slot |
+| 12 | Magic Trick | $10 | Shop playing cards appear (`playing_card_rate = 4`, 14.29% share) | 28 | Illusion | $10 | Buy 20 playing cards from the shop | 40% Enhanced; 20% edition (Foil 50%, Holo 35%, Poly 15%, no Negative); reference adds no seal |
+| 13 | Hieroglyph | $10 | −1 Ante, −1 hand per round | 29 | Petroglyph | $10 | Reach Ante 12 | −1 Ante, −1 discard per round (no hand penalty) |
+| 14 | Director's Cut | $10 | Reroll Boss Blind once per Ante, $10 per roll | 30 | Retcon | $10 | Discover 25 Blinds | Unlimited Boss Blind rerolls per Ante, $10 per roll |
+| 15 | Paint Brush | $10 | +1 hand size (`G.hand:change_size(1)`) | 31 | Palette | $10 | Reduce hand size to 5 | +1 hand size again (total +2) |
 
 ---
 
@@ -181,393 +134,240 @@ struct VoucherType g_voucher_types[VOUCHER_TYPE_COUNT] = {
 
 ### 3a. Blank / Antimatter
 
-- **Blank** (VOUCHER_TYPE_BLANK = 11): When purchased, sets `voucher_flags` bit but produces no gameplay effect. It *does* increment the profile-wide unlock counter.
-- **Antimatter unlock:** Redeem Blank **10 times total** across all runs (profile counter `vouchers_bought` tracked across run state — Blank purchases increment this).
-- Once Antimatter is unlocked and the base Blank has been purchased in the current run, Antimatter appears in the voucher slot.
-- **Antimatter effect:** `g_game_state.economy.joker_slots++` (+1 Joker slot permanently for the run).
-- After all 16 voucher pairs are exhausted in a run, Blank fills the voucher slot. If Blank itself is also bought out, no voucher appears.
+- **Blank** (`v_blank`, key 11): no gameplay effect. Redeeming increments `voucher_usage['v_blank'].count` (C: `Profile.blank_redeems`) and marks the base key used.
+- **Empty-pool fallback:** when no base/Plus voucher is eligible, `get_current_pool('Voucher')` returns `v_blank` (`common_events.lua:2038-2047`). A repeated fallback Blank remains a no-op, sets the used key again and increments the Blank counter; it is not treated as Antimatter.
+- **Antimatter** (`v_antimatter`, key 27): requires `v_blank` used and 10 total Blank redeems; adds +1 Joker slot.
 
 ### 3b. Clearance Sale / Liquidation
 
-- **Clearance Sale:** All items in the shop (including vouchers themselves) have their price multiplied by 0.75, rounded using **banker's rounding (half down)** — i.e., `floor(price * 0.75 + 0.5)` but `.5` rounds toward even.
-- **Liquidation:** All items at 50% off: `floor(price * 0.5 + 0.5)` with banker's rounding half-down.
-- **Interaction:** Liquidation replaces Clearance Sale (the upgraded flag sets the base flag too). Liquidation does NOT stack with Clearance Sale.
-- **Voucher cost affected?** The Balatro wiki states "Voucher prices themselves are *not* affected" — but in practice the code applies `game_util_get_voucher_price()`, which checks `VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE)` and applies the discount. The shop display `shop.c:290-296` shows `game_util_get_voucher_price()` for the price label. **Current code applies the discount to voucher prices** — confirm desired behavior.
+- `Card:set_cost` (`card.lua:369-384`): `max(1, floor((base_cost + extra_cost + 0.5) * (100 - discount_percent) / 100))`, where `extra_cost` is edition extra + challenge inflation.
+- Clearance Sale sets `discount_percent = 25`; Liquidation sets `50`. Liquidation replaces Clearance Sale (it does not stack).
+- The discount applies to every shop purchase path — Jokers, Tarots, Planets, Spectrals, playing cards, Booster Packs and **vouchers themselves** (`shop.c` price labels and every `game_util_get_*_buy_price` call `shop_card_cost`). Examples: $5 Joker → $4 (25%) / $2 (50%); $10 voucher → $7 / $5; $6 Jumbo pack → $4 / $3.
 
 ### 3c. Telescope / Observatory
 
-- **Telescope:** Celestial Packs generate the Planet card for the player's **most-played poker hand** (tracked by `round_hand_play_count[]` in BossState, accumulated during scoring in `events_score.c`). When multiple hands are tied for most-played, picks the **higher-tier hand** (e.g., Flush over Pair).
-- **Observatory:** Any Planet card sitting in the consumable slot area applies **X1.5 Mult** during scoring. This is **multiplicative per Planet card** — two Planet cards in consumables = X2.25 Mult. Does not consume the card.
-- **Code current bug:** The data table hints for Telescope and Observatory say "Planet cards appear Xx more in the shop" — this is incorrect. The actual effects are Celestial Pack manipulation and consumable Multi, not shop rates.
+- **Telescope** (`card.lua:1739-1757`): in a Celestial Pack, card 1 is forced to the Planet matching the most-played visible hand. The reference scans `G.handlist` (highest tier first: Flush Five, Flush House, Five of a Kind, Straight Flush, Four of a Kind, Full House, Flush, Straight, Three of a Kind, Two Pair, Pair, High Card) and takes a strict `played > tally`, so a tie goes to the higher-tier hand. With no played hand the pack is unguided. It does not change shop Planet rates.
+- **Observatory** (`card.lua:2295-2303`, `state_events.lua:877-905`): after all Jokers in the `joker_main` pass, every held Planet whose `hand_type` matches the scoring hand gives X1.5 Mult (multiplicative per copy: two matching Planets = X2.25). Nonmatching Planets and a missing Observatory do nothing. It does not change shop rates or consume the Planet.
 
 ### 3d. Hone / Glow Up
 
-- **Hone:** Foil, Holographic, and Polychrome editions appear at **2×** their normal rates on cards generated in the shop and booster packs (code: weighted rate multiplier).
-- **Glow Up:** Foil and Holographic at **4×**, Polychrome at **7×** (not 4× — Polychrome is rarer and gets a higher multiplier).
-- **Unlock condition:** Have 5+ edition Jokers **total** in the collection (Foil, Holographic, Polychrome, or Negative — any combination) across all runs.
+- `apply_to_run` sets `G.GAME.edition_rate = extra` (`card.lua:1902-1906`): Hone 2, Glow Up 4.
+- `poll_edition` (`common_events.lua:2055-2080`) applies `edition_rate` only to the Polychrome / Holographic / Foil thresholds; Negative's threshold is `0.003 * mod` with no `edition_rate` factor. Effective per-card bands (including the Negative slice ahead of Polychrome):
+  - Base: Negative 0.3%, Polychrome 0.3%, Holographic 1.4%, Foil 2.0%.
+  - Hone: Negative 0.3%, Polychrome 0.9%, Holographic 2.8%, Foil 4.0%.
+  - Glow Up: Negative 0.3%, Polychrome 2.1%, Holographic 5.6%, Foil 8.0%.
+- Glow Up's Polychrome is therefore 7× the base rate even though the reference hint/localization says "4x more often"; the localization text is retained verbatim in `g_voucher_types`.
+- Illusion's shop-card edition poll is a separate fixed ladder (`UI_definitions.lua:776-784`) and is **not** scaled by Hone/Glow Up.
 
 ### 3e. Omen Globe
 
-- **Omen Globe** (upgraded Crystal Ball): Gives +1 consumable slot (same as base). Additionally, each individual card slot in an opened Arcana Pack has a **20% chance** to be replaced with a Spectral card instead of a Tarot.
-  - For a Normal Arcana Pack (3 cards): ~51% chance at least one Spectral appears.
-  - For a Jumbo Arcana Pack (5 cards): ~67% chance.
-  - For a Mega Arcana Pack (5 cards × 2 picks): each of the 5 generated cards independently.
-- **Unlock condition:** Use 25 total Tarot cards that came *from packs* (across all runs). Cards bought directly from the shop do not count.
+- Base **Crystal Ball** adds +1 consumable slot (`card.lua:1914-1918`). **Omen Globe's** `apply_to_run` has no slot branch, so it adds **no** slot.
+- While `v_omen_globe` is used, each generated Arcana Pack card checks `pseudorandom('omen_globe') > 0.8` (20%) and creates a Spectral card instead of a Tarot (`card.lua:1732-1737`). Normal Arcana 3 cards → ~48.8% chance of at least one Spectral; Jumbo/Mega 5 cards → ~67.2%; each card independent.
+- Counter for its unlock is `c_tarot_reading_used`, incremented when an Arcana Pack run closes after its picks (`button_callbacks.lua:2224`).
 
 ### 3f. Magic Trick / Illusion
 
-- **Magic Trick:** Playing cards appear as purchasable items in the shop (alongside jokers/tarots/planets). The shop slot generation includes `ITEM_TYPE_PLAYING_CARD` when this voucher is owned.
-- **Illusion:** In addition to base playing cards from Magic Trick, shop playing cards may spawn with a random Enhancement, Edition, or Seal (each rolled independently).
+- `apply_to_run` sets `G.GAME.playing_card_rate = 4` for both Magic Trick and Illusion (`card.lua:1907-1911`). In the default rate table (joker 20 / tarot 4 / planet 4 / playing 0 / spectral 0, total 28) the shop playing-card share is 4/28 = **14.29%**.
+- Shop playing cards (`functions/UI_definitions.lua:762-784`):
+  - Without Illusion: Base card only, no enhancement/edition/seal.
+  - With Illusion: `pseudorandom('illusion') > 0.6` → Enhanced (40%), else Base; independently `> 0.8` → edition (20%), then `edition_poll` gives Polychrome > 0.85 (15%), Holographic > 0.5 (35%), else Foil (50%) — no Negative. The reference code does **not** add a seal; its hint text mentions a Seal, but the port follows the code and the matrix records the discrepancy.
+- Buying a shop playing card (`button_callbacks.lua:2367-2373`) has no slot limit, costs base $1 + edition extra ($2 Foil / $3 Holo / $5 Poly), is added to the deck/full deck, fires `playing_card_joker_effects` (Hologram +0.25×), and records `c_playing_cards_bought` / `cards_purchased`. It does not go to the consumables tray.
+- The old port forced slot 0 to Tarot (Magic Trick) or Planet (Hieroglyph); that forcing is removed.
 
 ### 3g. Hieroglyph / Petroglyph
 
-- **Hieroglyph:** `-1 Ante` (regresses to previous Ante, minimum Ante 1), `-1 hand per round` (permanent reduction).
-- **Petroglyph:** `-1 Ante` (additional regression), **-1 discard per round** (NOT -1 hand — replaces the hand penalty with a discard penalty). `automated_event_buy_voucher()` in `src/events_actions_shop_buy.c` shows Hieroglyph applying `-1 hand` (`case VOUCHER_TYPE_HIEROGLYPH:`) then Petroglyph applying another `-1 hand` (`case VOUCHER_TYPE_HIEROGLYPH_PLUS:`) — this is **incorrect per wiki**; Petroglyph should be `-1 discard`.
-- **"Free" retrigger bug:** Hieroglyph gives `-1 hand` on purchase; Petroglyph then gives `-2 hands` — its purchase routes through `case VOUCHER_TYPE_HIEROGLYPH:` as an upgrade, where the `is_upgrade` branch applies the hand penalty a second time (the dedicated `case VOUCHER_TYPE_HIEROGLYPH_PLUS:` is unreachable, as the switch is on `base_type`). Buying both therefore removes 3 hands in total, not the wiki's -1 hand (Hieroglyph) + -1 discard (Petroglyph).
+- **Hieroglyph:** `ease_ante(-1)` (C: `run.ante` floor 1) and `G.GAME.round_resets.hands -= 1` / `ease_hands_played(-1)` → C `run.total_hands--`.
+- **Petroglyph:** `ease_ante(-1)` and `G.GAME.round_resets.discards -= 1` / `ease_discard(-1)` → C `run.total_discards--`. It does **not** subtract a hand and does not re-run Hieroglyph's hand penalty.
+- The reference also carries `round_resets.blind_ante` alongside `ante`; the port's single `run.ante` drives blind scaling and ante progression.
 
 ### 3h. Director's Cut / Retcon
 
-- See `boss-blinds.md` §9 for reroll system details.
-- **Director's Cut:** `boss_rerolls_remaining = 1` per ante (one reroll).
-- **Retcon:** `boss_rerolls_remaining = 99` (effectively unlimited).
-- **Cost:** Always $10 per reroll for both vouchers.
-- **Interaction:** Rerolling on Ante 8+ always rolls the Showdown pool; rerolling on other antes rolls the regular pool.
+- **Director's Cut:** one Boss Blind reroll per Ante (`boss_rerolled = false` resets with `reset_blinds`, `common_events.lua:2326-2334`); buying it mid-Ante makes the current Ante's reroll available immediately (C sets `boss_rerolls_remaining = 1`).
+- **Retcon:** `used_vouchers.v_retcon` bypasses the once-per-Ante flag (C uses the `boss_rerolls_remaining = 99` unlimited sentinel).
+- Each reroll costs **$10** for both (`button_callbacks.lua:2727-2765`; C `input_game.c` deducts $10).
+- Rerolling on Ante 8+ uses the Showdown pool; earlier Antes use the regular pool.
 
 ### 3i. Seed Money / Money Tree
 
-- Interest formula: `MIN(wealth / 5, cap)` where cap is 25 (default), 50 (Seed Money = $10 cap), or 100 (Money Tree = $20 cap).
-  - Code at `joker_independent.c:36` and `events_actions.c:470`:
-    ```c
-    int icap = VOUCHER_HAS_PLUS(VOUCHER_TYPE_SEED_MONEY) ? 100
-             : (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_SEED_MONEY)) ? 50
-             : 25;
-    ```
-- **Seed Money:** $10 cap = 50 interest max (at $250 held).
-- **Money Tree:** $20 cap = 100 interest max (at $500 held).
-- Money Tree requires **10 consecutive rounds** across all runs where interest was capped (i.e., you held enough money to hit the current cap each round).
+- Interest formula: `interest_amount * min(floor(dollars / 5), interest_cap / 5)` with `interest_cap` = 25 default, 50 Seed Money, 100 Money Tree (`card.lua:1933-1936`; `state_events.lua:1191-1203`).
+- Seed Money = $10 cap; Money Tree = $20 cap. To the Moon shares the same cap.
+- Money Tree's unlock streak (`Profile.interest_cap_streak`) increments on a round with dollars ≥ $5 whose interest reaches the cap and resets to 0 on a sub-cap round (only unseeded, non-challenge runs track it).
+
+### 3j. Tarot/Planet Merchant & Tycoon rates
+
+- Base rates (`game.lua:1889-1893`): joker 20 / tarot 4 / planet 4 / playing card 0 / spectral 0; Ghost Deck sets spectral 2.
+- Merchant sets the category rate to `4 * (9.6 / 4) = 9.6`; Tycoon sets `4 * (32 / 4) = 32`. Because the denominator grows too, the share is Tarot/Planet 9.6 / 33.6 = 28.57% (Merchant) and 32 / 56 = 57.14% (Tycoon). C scales all rates by 5 (joker 100, tarot/planet/playing 20, spectral 10; Merchant 48, Tycoon 160) so the integer shares are exact.
 
 ---
 
 ## 4. Voucher Spawn Mechanics
 
-### 4a. Generation algorithm (`game_shop.c:527-551`)
+### 4a. Generation (`game_shop_set_voucher`)
 
 ```
-game_shop_set_voucher():
-  1. Set voucher_available = true
-  2. Pick random base voucher vt from 0..15
-  3. If challenge_active:
-       Skip banned vouchers (linear scan, tries 16 slots)
-  4. If base already owned (voucher_flags has bit vt):
-       a. If Plus already owned too (upgraded_voucher_flags has bit vt):
-            → voucher_available = false, voucher_type = -1 (fully bought out)
-            → Return (no voucher this shop)
-       b. Else:
-            → vt += 16 (show Plus version)
-  5. Set voucher_type = vt
+1. Build the eligible list over base 0..15:
+   - skip if challenge_is_banned(1, base)
+   - if base bit not in voucher_flags: add base (base vouchers unlocked=true)
+   - else if base bit set and Plus bit not in upgraded_voucher_flags
+            and game_voucher_unlocked(base + 16): add base + 16
+2. Set voucher_available = true.
+3. If the list is empty: voucher_type = v_blank (reference pool fallback).
+   Else: pick one uniformly.
 ```
+
+This matches `get_next_voucher_key` + `get_current_pool('Voucher')` (`common_events.lua:1901-2049`): used keys are culled, Plus requires its `requires` base key used, locked Plus forms are excluded, and eligible keys are equal weight.
 
 ### 4b. Restock events
 
 | Event | Action |
 |-------|--------|
-| Voucher purchased | `voucher_available = false` immediately. Next `game_shop_set_voucher()` call picks new voucher. |
-| Boss blind defeated (shop transition) | `game_start_shop()` → `game_shop_set_voucher()` called. Voucher slot refreshes. |
-| Voucher Tag (tag trigger) | `extra_voucher_slot = true` — second voucher slot populated after main voucher. |
-| Reroll | Does NOT reroll voucher — only shop items are rerolled. |
-| End of run | `voucher_flags` and `upgraded_voucher_flags` reset to 0 for new run. |
+| Voucher purchased | `voucher_available = false` immediately; next shop restock draws a new eligible voucher (or Blank fallback). |
+| Boss Blind defeated / next shop | `game_start_shop()` calls `game_shop_set_voucher()`. |
+| Voucher Tag | After the normal voucher is picked, queues a second purchasable voucher (`voucher_type2`/`voucher_available2`); buying the first promotes the second into the voucher slot (`#2960`). |
+| Reroll | Does not restock the voucher slot. |
+| End of run | `voucher_flags` / `upgraded_voucher_flags` reset for the new run. |
 
-### 4c. Eligibility rules
+### 4c. Challenge bans
 
-- Only vouchers whose base (0–15) has **not** been purchased this run are eligible for the random pick.
-- If a base has been purchased but the upgraded version is unlocked, the upgraded version is eligible.
-- If both base and upgraded have been purchased, the pair is fully bought out and skipped.
-- If all unlocked vouchers are fully bought out, Blank appears (or nothing if Blank itself is bought out).
-- **Equal weight** among eligible types. No rarity tiers, no behind-the-scenes weighted pools.
-
-### 4d. Challenge mode banning
-
-Challenges can ban specific voucher types via `challenge_is_banned(1, vt)` (second parameter group 1 = voucher bans). The algorithm still picks randomly from 0..15 but linear-seeks to the next unbanned voucher if the initial pick is banned.
+Challenges ban voucher base types via `challenge_is_banned(1, base)`; the base and its Plus form are excluded from the pool when banned.
 
 ---
 
 ## 5. Purchase Flow
 
-### 5a. Buy handler (`input/input_shop.c:272-535`)
+`game_shop_buy_voucher()` (`src/game_shop.c`) checks `0 <= voucher_type < 32`, checks `game_util_can_buy(price)`, deducts price, records shop spend, clears availability, marks the voucher discovered, dispatches `AUTOMATED_EVENT_BUY_VOUCHER`; `automated_event_buy_voucher()` (`src/events_actions_shop_buy.c`) applies the effect:
 
 ```
-On R-trigger press with focus on voucher slot:
-  1. Check vt >= 0 && vt < VOUCHER_TYPE_COUNT
-  2. Check game_util_can_buy(price) — enough money
-  3. Deduct price from wealth
-  4. Increment money_spent stat
-  5. Play SFX_COIN sound
-  6. Set voucher_available = false (slot consumed)
-
-  7. Resolve base type:
-     base_type = vt >= 16 ? vt - 16 : vt
-     flag_bit = VOUCHER_FLAG(base_type)
-
-  8. If upgraded_voucher_flags already has it:
-       → Already fully upgraded. Refund price. Skip effects. (edge case guard)
-
-  9. Determine upgrade vs first purchase:
-     If voucher_flags has base_type || vt >= 16:
-       → Upgrade: set upgraded_voucher_flags |= flag_bit
-                     voucher_flags |= flag_bit (ensure base)
-     Else:
-       → First buy: voucher_flags |= flag_bit
-
-  10. Apply effects (switch on base_type):
-      (See §2 table for per-voucher effects)
-
-  11. Increment profile vouchers_bought counter
+base_type = vt >= 16 ? vt - 16 : vt
+flag_bit  = VOUCHER_FLAG(base_type)
+already-fully-upgraded refund guard (except repeated fallback Blank)
+is_upgrade = vt >= 16
+if is_upgrade: upgraded_voucher_flags |= bit; voucher_flags |= bit
+else:          voucher_flags |= bit
+apply the base_type effect once (reference apply_to_run)
+stats.cards_purchased++; profile.vouchers_bought++
 ```
+
+Effect notes:
+- Overstock / Overstock Plus each add one shop slot (`total_items++`, `item_count++`, generate the new slot).
+- Reroll Surplus / Reroll Glut subtract 2 from live `shop.reroll_cost` (clamped 0).
+- Crystal Ball adds +1 consumable slot only on the base purchase when not already deck-granted; Omen Globe adds none.
+- Grabber/Nacho Tong each `total_hands++`; Wasteful/Recyclomancy each `total_discards++`; Paint Brush/Palette each `base_hand_size++`.
+- Hieroglyph: `ante = max(1, ante-1)`, `total_hands--`; Petroglyph: `ante--`, `total_discards--`.
+- Director's Cut / Retcon set `boss_rerolls_remaining` to 1 / 99 immediately.
+- Blank increments `Profile.blank_redeems`; Antimatter `economy.joker_slots++`.
+- Flag-driven effects (Clearance/Hone/Tarot/Planet/Seed/Magic/Telescope) are read at their use sites.
 
 ### 5b. Price calculation
 
-```c
-int game_util_get_voucher_price() {
-    int base_price = g_voucher_types[g_game_state.shop.voucher_type].cost;
-    // TODO: wiki says all vouchers are $10 — data table costs are placeholders
-    if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        return apply_discount(base_price, ...); // 25% or 50%
-    return base_price;
-}
-```
-
-> **Note:** Currently the data table has varied costs ($4–$12). The wiki specifies $10 for *all* vouchers. The `game_util_get_voucher_price()` function should return a fixed $10, optionally discounted by Clearance Sale/Liquidation.
+`game_util_get_voucher_price()` = `shop_card_cost(g_voucher_types[voucher_type].cost, CARD_EDITION_BASE, false)`, i.e. `max(1, floor((10 + 0.5) * (100 - discount) / 100))`: $10 normal, $7 Clearance Sale, $5 Liquidation (plus challenge inflation before the discount).
 
 ---
 
 ## 6. Profile Tracking / Unlock Conditions
 
-### 6a. Profile counters (`save.h` / `save.c`)
+### 6a. Profile format v8 (`src/save_profile.c`, `struct Profile`)
 
-The save file tracks profile-level unlock progress. Relevant fields from `struct SaveData`:
-
-```c
-struct Profile {
-    // ...
-    int vouchers_bought;             // Total vouchers bought across all runs (Blank unlock counter)
-};
-```
-
-### 6b. Unlock condition matrix
-
-| Upgraded Voucher | Unlock Condition | Tracker Type | Tracking Method |
-|-----------------|-----------------|-------------|-----------------|
-| Overstock Plus | Spend $2500 at shop | Profile stat | `money_spent` accumulator |
-| Liquidation | Redeem 10 vouchers in one run | Profile stat | `vouchers_bought` per run (or lifetime) |
-| Glow Up | Have 5+ edition Jokers | Profile collection | `edition_joker_count` in collection |
-| Reroll Glut | Reroll shop 100 times | Profile stat | `times_rerolled` accumulator |
-| Omen Globe | Use 25 Tarot cards from packs | Profile stat | `tarots_used_from_packs` |
-| Observatory | Use 25 Planet cards from packs | Profile stat | `planets_used_from_packs` |
-| Nacho Tong | Play 2500 cards | Profile stat | `cards_played` accumulator |
-| Recyclomancy | Discard 2500 cards | Profile stat | `cards_discarded` accumulator |
-| Tarot Tycoon | Buy 50 Tarot cards from shop | Profile stat | `tarots_bought` accumulator |
-| Planet Tycoon | Buy 50 Planet cards from shop | Profile stat | `planets_bought` accumulator |
-| Money Tree | Max interest 10 consecutive rounds | Run tracking | `consecutive_max_interest_rounds` |
-| Antimatter | Redeem Blank 10 total times | Profile stat | `vouchers_bought[Blank]` or lifetime blank count |
-| Illusion | Buy 20 playing cards from shop | Profile stat | `playing_cards_bought` |
-| Petroglyph | Reach Ante 12 | Profile stat | `max_ante_reached >= 12` |
-| Retcon | Discover 25 Blinds | Profile stat | `blinds_discovered` |
-| Palette | Reduce hand size to 5 cards | Profile stat | `min_hand_size_reached <= 5` |
-
-> **Note:** Most unlock conditions are **not yet implemented** in the current codebase. The shop spawn logic (`game_shop_set_voucher()`) does not filter by unlock state — all upgrades are equally eligible if the base is owned. See §8 Gaps.
-
-### 6c. Upgrade tracking (`src/game_types.h:985-986`, `:1674-1677`)
-
-Both flags are bitsets on the run's modifier state and are persisted by the generic
-`save_blob()` payload rather than by field-wise save code, so there is no per-voucher
-read/write site to cite:
+Vouchers append their counters and unlock bitmask at the end of `struct Profile` (profile format **v8**, append-only; v7 payloads zero-fill the block via the `offsetof` migration trick):
 
 ```c
-// src/game_types.h:985-986 — the live run state
-uint32_t voucher_flags;          // ponytail: bitmask, bit = VOUCHER_TYPE_* value
-uint32_t upgraded_voucher_flags; // bits 0-15 = Plus version owned
-
-// src/game_types.h:1674-1677 — the same fields as the save payload carries them
-// v7 fields
-uint32_t voucher_flags;
-// v11 fields
-uint32_t upgraded_voucher_flags;
+int shop_dollars_spent;   // c_shop_dollars_spent
+int shop_rerolls;         // c_shop_rerolls
+int tarot_reading_used;   // c_tarot_reading_used (Arcana pack completed)
+int planetarium_used;     // c_planetarium_used (Celestial pack completed)
+int playing_cards_bought; // c_playing_cards_bought
+int interest_cap_streak;  // c_round_interest_cap_streak
+int blank_redeems;        // voucher_usage['v_blank'].count
+int min_hand_size;        // lowest effective hand size seen (0 = unset)
+uint32_t voucher_unlocks; // bit i = Plus form of base voucher i unlocked
 ```
 
-`VOUCHER_HAS_PLUS(vt)` (`src/game_types.h:1455`) reads the upgraded mask.
+Existing profile fields `cards_played`, `cards_discarded`, `tarots_bought`, `planets_bought`, `high_score_ante`, and `discovered_blinds` also feed their conditions. Career counters follow `inc_career_stat` (`misc_functions.lua:1430`): seeded and challenge runs do not unlock new vouchers (`unlock_card` returns early for them).
+
+### 6b. Unlock condition matrix (`game_voucher_unlocked`, `src/game_util.c`)
+
+| Upgraded Voucher | Condition (reference `game.lua:614-629`) | C counter |
+|---|---|---|
+| Overstock Plus | Spend $2500 total at the shop | `Profile.shop_dollars_spent >= 2500` |
+| Liquidation | Redeem 10 vouchers in one run | run `voucher_flags` + `upgraded_voucher_flags` popcount >= 10 |
+| Glow Up | Hold 5 Jokers with any edition | held Jokers with `edition != BASE` >= 5 |
+| Reroll Glut | Reroll the shop 100 times | `Profile.shop_rerolls >= 100` |
+| Omen Globe | Use 25 Tarot cards from Arcana Packs | `Profile.tarot_reading_used >= 25` |
+| Observatory | Use 25 Planet cards from Celestial Packs | `Profile.planetarium_used >= 25` |
+| Nacho Tong | Play 2500 cards | `Profile.cards_played + stats.cards_played >= 2500` |
+| Recyclomancy | Discard 2500 cards | `Profile.cards_discarded + stats.cards_discarded >= 2500` |
+| Tarot Tycoon | Buy 50 Tarot cards | `Profile.tarots_bought >= 50` |
+| Planet Tycoon | Buy 50 Planet cards | `Profile.planets_bought >= 50` |
+| Money Tree | 10 consecutive capped-interest rounds | `Profile.interest_cap_streak >= 10` |
+| Antimatter | Redeem Blank 10 times | `Profile.blank_redeems >= 10` |
+| Illusion | Buy 20 playing cards from shop | `Profile.playing_cards_bought >= 20` |
+| Petroglyph | Reach Ante 12 | `run.ante >= 12 || Profile.high_score_ante >= 12` |
+| Retcon | Discover 25 Blinds | `count(Profile.discovered_blinds) >= 25` |
+| Palette | Reduce hand size to 5 | `min_hand_size <= 5` (updated when checked) |
+
+When a condition is met on an unseeded/non-challenge run, bit `1 << base` is set in `voucher_unlocks` and the profile is saved. Base vouchers are always unlocked (`unlocked = true` in `game.lua`).
 
 ---
 
 ## 7. Implementation Notes
 
-### 7a. Source file map
+### 7a. Source map
 
 | Concern | File |
-|---------|------|
-| VoucherType enum and struct | `src/game_types.h:367-423` |
-| VoucherType data table | `src/game_data.c:303-336` |
-| Modifier flags struct | `src/game_types.h:980-981` |
-| Shop voucher slot generation | `src/game_shop.c:527-551` |
-| Voucher buy + effect application | `game_input_update_shop_voucher()` in `src/input/input_shop.c` (the input), `game_shop_buy_voucher()` in `src/game_shop.c` (charges and dispatches `AUTOMATED_EVENT_BUY_VOUCHER`), `automated_event_buy_voucher()` in `src/events_actions_shop_buy.c` (every effect) |
-| Voucher price | `src/screen/shop.c:290-296` via `game_util_get_voucher_price()` |
-| Voucher hint drawing | `src/draw_hints.c:185-191` |
-| Voucher tile/draw | `src/draw_gameplay.c:195-213` |
-| Voucher save/load | `src/save.c:110-111, 369-379` |
-| Interest cap check (Seed Money) | `src/joker_independent.c:36`, `src/events_actions.c:470` |
-| Shop item generation (Tarot/Planet merchant) | `src/game_shop.c:385-387` |
-| Boss reroll (Director's Cut/Retcon) | `src/util_boss.c`, `src/screen/blinds.c:329` |
-| Challenge bans | `src/challenge.c` |
+|---|---|
+| VoucherType enum / struct / flags | `src/game_types.h` |
+| Voucher names, costs ($10), hints | `src/game_data.c` |
+| Pricing + discount rounding (`shop_card_cost`) | `src/util_shop.c` |
+| Voucher pool + shop singles/playing cards | `src/game_shop.c` |
+| Buy effects + unlock counters | `src/events_actions_shop_buy.c` |
+| Unlock conditions + profile counters | `src/game_util.c` |
+| Profile v8 persistence/migration | `src/save_profile.c` |
+| Observatory scoring | `src/events_score.c` (`SCORE_CONSUMABLE`) |
+| Arcana Omen Globe / Celestial Telescope | `src/game_shop.c` (`game_init_booster_items`) |
+| Interest cap + streak | `src/events_actions.c`, `src/joker_independent.c` |
+| Boss reroll | `src/game.c`, `src/input/input_game.c`, `src/screen/blinds.c` |
+| Hints / draw | `src/draw_hints.c`, `src/draw_gameplay.c` |
 
-### 7b. Known code bugs vs wiki
+### 7b. Reference ambiguity notes
 
-| Bug | File | Current Code | Wiki Spec |
-|-----|------|-------------|-----------|
-| Wrong voucher costs | `game_data.c:303-336` | $4–$6 for base, $8–$12 for upgraded | All $10 |
-| Telescope hint wrong | `game_data.c:309` | "Planet cards appear 2x more..." | "Celestial Packs contain Planet for most-played hand" |
-| Observatory hint wrong | `game_data.c:325` | "Planet cards appear 4x more..." | "Planets in consumables give X1.5 Mult" |
-| Crystal Ball Plus name | `game_data.c:324` | "Crystal Ball Plus" | Should be "Omen Globe" |
-| Grabber Plus name | `game_data.c:326` | "Grabber Plus" | Should be "Nacho Tong" |
-| Wasteful Plus name | `game_data.c:327` | "Wasteful Plus" | Should be "Recyclomancy" |
-| Paint Brush Plus name | `game_data.c:335` | "Paint Brush Plus" | Should be "Palette" |
-| Magic Trick Plus name | `game_data.c:332` | "Omen Globe" (wrong name here) | Should be "Illusion" |
-| Crystal Ball name | `game_data.c:308` | (correct) | — |
-| Crystal Ball Plus hint | `game_data.c:324` | "Plus: Tarot cards always appear in Celestial Packs" | "+1 consumable slot; Spectral may appear in Arcana Packs (20%)" |
-| Magic Trick Plus hint | `game_data.c:332` | "Plus: Tarot cards always appear in Celestial Packs" | "Shop cards may have Enhancement/Edition/Seal" |
-| Petroglyph effect | `src/events_actions_shop_buy.c` (`automated_event_buy_voucher()`) | -2 hands (not -1 discard; see §3g) | Should be -1 discard (not -1 hand) |
-| Glow Up multiplier | `game_data.c:322` hint | "4x more often" | Foil/Holo 4x, Polychrome 7x |
-| Blank cost | `game_data.c:315` | $5 | $10 |
-| Antimatter cost | `game_data.c:331` | $12 | $10 |
-| Unlock conditions | Not implemented | All upgrades equally available | Per-condition profile tracking required |
-
-### 7c. VOUCHER_FLAG macro (`game_types.h:1006`)
-
-```c
-#define VOUCHER_FLAG(vt) (1U << (vt))
-```
-
-For base voucher types (0–15): bit position = VOUCHER_TYPE_* value.
-For Plus types (16–31): `VOUCHER_FLAG(base_type)` is used (indexed by the base, not the Plus enum value).
-
-Example:
-- `VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK)` → `1U << 0` → bit 0 in `voucher_flags`
-- `VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK_PLUS)` → `1U << 16` → **(does this work?)** — No, `VOUCHER_FLAG` uses a 32-bit mask but `voucher_flags` only uses bits 0–15. Plus ownership uses `upgraded_voucher_flags` with the *base type bit* (0–15), not the Plus enum value.
-
-**The codebase uses both fields consistently:**
-- `voucher_flags`: bits 0–15 = base voucher owned
-- `upgraded_voucher_flags`: bits 0–15 = Plus version of base voucher owned
-
-So `VOUCHER_HAS_PLUS(VOUCHER_TYPE_OVERSTOCK)` checks bit 0 of `upgraded_voucher_flags`, correctly.
+- **Illusion Seal:** the reference hint says "Enhancement, Edition, and/or a Seal" but `create_card_for_shop` only rolls enhancement and edition; the port follows the code (no seal) and records this in the audit matrix.
+- **Glow Up hint vs bands:** reference hint says 4×; `poll_edition` leaves Negative unscaled, so Polychrome ends at 2.1% (7× base) while Holo/Foil are 4× base. The port matches the code.
+- **Voucher Tag second slot:** the reference shows both vouchers side by side; the port keeps one voucher UI slot and surfaces the second after the first is bought (`#2960`). Both voucher fields persist in SaveData v22.
 
 ---
 
-## 8. Gaps (Not Yet Implemented)
+## 8. Testing Checklist
 
-### Gap 1: Unlock conditions
-
-Voucher unlock conditions (e.g., "Spend $2500 at shop" for Overstock Plus) are **not tracked or enforced** in the current codebase. `game_shop_set_voucher()` at `game_shop.c:527-551` does not filter by unlock state — if base voucher is owned, the upgraded version is equally eligible regardless of whether the unlock condition has been met.
-
-**Required:** Profile-level achievement counters, and a lookup function `voucher_is_unlocked(int base_type)` that checks the corresponding profile stat against the threshold.
-
-### Gap 2: Telescope effect (most-played hand) — missing
-
-The Telescope voucher flag is set on purchase, but the effect (`game_shop.c:247`) references a `bool telescope_active` check that only affects Planet rate in shop, not the Celestial Pack content override. The actual logic to determine the most-played hand and force that Planet into Celestial Packs is **not implemented**.
-
-**Required:** In `game_util_generate_planet_from_pack()` (or equivalent), query `round_hand_play_count[]` to find most-played hand (with higher-tier tiebreaker).
-
-### Gap 3: Observatory effect (X1.5 Mult per planet in consumables)
-
-The Observatory flag is set but the scoring pipeline does **not** check for Planet cards in the consumable area for the X1.5 Mult bonus.
-
-**Required:** In the `SCORE_*` calculation pipeline, iterate consumable slots; for each Planet card found, multiply chips/mult by 1.5.
-
-### Gap 4: Omen Globe — Spectral replacement in Arcana Packs
-
-The 20%-per-card replacement of Tarot → Spectral in Arcana Packs is **not implemented**. The `VOUCHER_TYPE_CRYSTAL_BALL_PLUS` case only adds a consumable slot.
-
-**Required:** In the Arcana Pack generation code, when `upgraded_voucher_flags` has the Crystal Ball bit, each generated card has a 20% chance to be Spectral-type instead of Tarot.
-
-### Gap 5: Reroll Glut — the cost is right, the `*_PLUS` case is dead code
-
-The cost is applied on both paths: `automated_event_buy_voucher()` in `src/events_actions_shop_buy.c` sets
-`reroll_cost = is_upgrade ? 5 - 4 : 5 - 2` in `case VOUCHER_TYPE_REROLL_SURPLUS:`, so buying Reroll Surplus
-leaves rerolls at $3 and the upgrade to Reroll Glut drops them to $1 — the wiki's two figures. What is left
-is dead code. The switch is on `base_type = vt >= 16 ? vt - 16 : vt`, so a Plus enum value (16–31) can never
-select a `*_PLUS` case: `case VOUCHER_TYPE_REROLL_SURPLUS_PLUS:` in the same function is unreachable, and a
-direct purchase of Reroll Glut (`vt` 19) lands on `case VOUCHER_TYPE_REROLL_SURPLUS:` exactly as an upgrade
-does. It repeats the same assignment and re-sets `voucher_flags`/`upgraded_voucher_flags`, which the generic
-upgrade block above the switch already set.
-
-**No functional bug — the case can be deleted.**
-
-### Gap 6: Magic Trick + Illusion — playing card shop generation missing
-
-The flags for `VOUCHER_TYPE_MAGIC_TRICK` are checked in `game_shop.c:399-402` but only to force tarot/planet generation in slot 0, not to actually generate playing cards as purchasable items. The playing card shop type (`ITEM_TYPE_PLAYING_CARD`) may not exist in the item type enum.
-
-**Required:** Add `ITEM_TYPE_PLAYING_CARD` handling in shop generation and buy flow.
-
-### Gap 7: Hieroglyph + Petroglyph — Petroglyph applies wrong penalty
-
-As noted in §3g, `automated_event_buy_voucher()` in `src/events_actions_shop_buy.c` applies `-1 hand` for Petroglyph (should be `-1 discard`) — and, because the purchase routes through `case VOUCHER_TYPE_HIEROGLYPH:` with `is_upgrade` set, `-2 hands` rather than one. The wiki effect: Hieroglyph = -1 hand, Petroglyph = -1 discard.
-
-### Gap 8: Hone/Glow Up — edition rate multiplier incomplete
-
-The flags are set but the edition generation code (`game_util_get_shop_joker_edition()`, `game_util_get_edition()`) does not check `VOUCHER_FLAG(VOUCHER_TYPE_HONE)` or `VOUCHER_HAS_PLUS(VOUCHER_TYPE_HONE)` to adjust rates. The edition rates are static.
-
-**Required:** In edition roll functions, multiply Foil/Holo/Polychrome weights by 2× / 4× / 7× based on voucher flags.
-
----
-
-## 9. Testing Checklist
-
-### Core Mechanics
-- [ ] All 16 base vouchers appear in the shop slot at $10
-- [ ] All 16 upgraded vouchers appear after purchasing the base (if unlocked)
-- [ ] Purchasing a base voucher restocks the slot (immediately new voucher)
-- [ ] Voucher slot refreshes after boss blind defeat
-- [ ] Cannot buy the same voucher twice
-- [ ] Blank appears when all unlocked vouchers are bought
-- [ ] Blank does nothing (no effect on game state)
-- [ ] Blank + Antimatter unlock track across runs
-
-### Individual Voucher Effects
-- [ ] Overstock / Overstock Plus: increases shop item count
-- [ ] Clearance Sale / Liquidation: discounts apply correctly with banker's rounding
-- [ ] Hone / Glow Up: edition rates scale correctly (2×/4×/7×)
-- [ ] Reroll Surplus / Reroll Glut: reroll cost reduced ($3/$1)
-- [ ] Crystal Ball / Omen Globe: +1/+2 consumable slots
-- [ ] Telescope: most-played hand Planet forced in Celestial Packs
-- [ ] Observatory: Planet cards in consumables give X1.5 Mult
-- [ ] Grabber / Nacho Tong: +1/+2 hands per round
-- [ ] Wasteful / Recyclomancy: +1/+2 discards per round
-- [ ] Tarot Merchant / Tarot Tycoon: Tarot cards 2×/4× shop frequency
-- [ ] Planet Merchant / Planet Tycoon: Planet cards 2×/4× shop frequency
-- [ ] Seed Money / Money Tree: interest cap 50/100
-- [ ] Blank / Antimatter: does nothing / +1 joker slot
-- [ ] Magic Trick / Illusion: playing cards in shop with/without enhancements
-- [ ] Hieroglyph / Petroglyph: -1 ante, -1 hand / -1 ante, -1 discard
-- [ ] Director's Cut / Retcon: 1 / unlimited boss rerolls at $10
-- [ ] Paint Brush / Palette: +1/+2 hand size
-
-### Edge Cases
-- [ ] Maximum interest cap interaction (Seed Money + Money Tree)
-- [ ] Voucher discount applied to vouchers themselves (Clearance Sale + Liquidation)
-- [ ] Challenge mode voucher bans enforced
-- [ ] Save/load preserves voucher_flags and upgraded_voucher_flags
-- [ ] Profile vouchers_bought counter persists across saves
-- [ ] Re-buying a fully upgraded pair refunds money
-- [ ] Empty voucher slot when all 16 pairs fully bought out
+- [x] All 32 voucher costs $10 and reference names/hints (`test_game_shop.c` — `test_voucher_costs_and_hints`).
+- [x] All 16 base / 16 Plus pool eligibility, plus base-requirement, plus unlock culling, challenge bans, Blank fallback (`test_game_shop.c` — `test_voucher_pool_and_fallback`, `test_voucher_unlock_thresholds`).
+- [x] Clearance Sale / Liquidation rounding across Jokers, packs, cards, vouchers (`test_game_shop.c` — `test_voucher_discount_rounding`).
+- [x] Hone / Glow Up bands including unchanged Negative (`test_game_shop.c` — `test_joker_edition_bands`).
+- [x] Reroll Surplus / Reroll Glut decrement and clamp (`test_events_actions_shop_buy.c` — `test_reroll_voucher_decrements`).
+- [x] Crystal Ball +1 slot / Omen Globe no slot + 20% Arcana Spectral (`test_events_actions_shop_buy.c` — `test_crystal_ball_omen_globe_slots`; `test_game_shop.c` — `test_omen_globe_and_telescope_packs`).
+- [x] Telescope first Celestial card + tie hierarchy (`test_game_shop.c` — `test_omen_globe_and_telescope_packs`).
+- [x] Observatory X1.5 per matching held Planet (`test_events_score.c` — `test_observatory_planets_xmult`).
+- [x] Grabber/Nacho Tong, Wasteful/Recyclomancy, Paint Brush/Palette per-purchase increments (`test_events_actions_shop_buy.c` — `test_hand_discard_and_size_vouchers`).
+- [x] Tarot/Planet Merchant 9.6 and Tycoon 32 shares (`test_game_shop.c` — `test_merchant_and_tycoon_rates`).
+- [x] Seed Money / Money Tree caps and interest streak (`test_events_cashout.c`).
+- [x] Blank / Antimatter including repeated fallback (`test_events_actions_shop_buy.c` — `test_blank_antimatter_and_flags`).
+- [x] Magic Trick / Illusion shop cards, rates, buy path, Hologram, coupon (`test_game_shop.c` — `test_magic_trick_illusion_shop_cards`).
+- [x] Hieroglyph / Petroglyph ante, hand and discard effects (`test_events_actions_shop_buy.c` — `test_hand_discard_and_size_vouchers`).
+- [x] Director's Cut / Retcon one vs unlimited boss rerolls and immediate availability (`test_events_actions_shop_buy.c` — `test_blank_antimatter_and_flags`).
+- [x] Profile v8 migration and round-trip (`test_stats.c` — `test_v7_profile_migration`).
+- [x] Voucher flags save/load (`test_save_load.c`).
 
 ---
 
 ## 10. Related Specs
 
 - [`shop.md`](shop.md) — Shop layout and slot system
-- [`boss-blinds.md`](boss-blinds.md) — Director's Cut / Retcon reroll interaction (§9)
+- [`shop-pricing.md`](shop-pricing.md) — Pricing, rates and discount formulas
+- [`boss-blinds.md`](boss-blinds.md) — Director's Cut / Retcon reroll interaction
 - [`booster-open.md`](booster-open.md) — Arcana/Celestial pack generation (Telescope, Omen Globe)
 
 ---
 
-*Generated 2026-07-27. Wiki reference: https://balatrowiki.org/w/Vouchers*
+*Updated 2026-12-21 for #2932 (voucher parity sweep). Reference: local licensed Balatro 1.0.1n extraction.*
 
 ## See Also
 - [[docs/design/specs/_template|Spec Template]]

@@ -52,8 +52,8 @@ proposal whose status this file shares is [`issue-tracker.md`](issue-tracker.md)
 
 
 ```sh
-PUB=PSPalatro/PSPalatro
-PRIV=PSPalatro/pspalatro
+PUB=scotthawes/PSPalatro
+PRIV=scotthawes/PSP-latro
 W="${TMPDIR:-/tmp}/tracker-migration"; mkdir -p "$W"
 ```
 
@@ -207,7 +207,7 @@ the public copy is judged by the public repository's own docs gate. What remains
 
 ```sh
 # nothing in the public tracker points at the private one
-gh issue list -R "$PUB" --state all --search 'PSPalatro/pspalatro in:body' --json number,title
+gh issue list -R "$PUB" --state all --search 'scotthawes/PSP-latro in:body' --json number,title
 
 # the claim label is not pre-populated on the copy
 gh issue list -R "$PUB" --label in-progress --json number,title

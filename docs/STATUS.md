@@ -12,14 +12,14 @@ part a player notices has moved slowly. It points at the documents that own the 
 restating them.
 
 <!-- BEGIN generated: make status -->
-**Verified:** 2026-12-10, `origin/main` at `da69d94f` (build `v4270`). Generated — `make status` rewrites this block; the commands are in the appendix.
+**Verified:** 2026-12-12, `origin/main` at `1f2c2f4` (build `v1`). Generated — `make status` rewrites this block; the commands are in the appendix.
 
 | | |
 |---|---|
-| Build | `v4270` — `git rev-list --count`, not a semver release |
-| History | 4270 commits, 1415 merges, since 2025-09-27 |
-| Queue | 56 open issues, 1416 closed, 1265 merged PRs |
-| Code | 61k lines of C in `src/`, 51k in `tests/`, 29k shell, 107k docs |
+| Build | `v1` — `git rev-list --count`, not a semver release |
+| History | 1 commits, 0 merges, since 2026-12-12 |
+| Queue | 0 open issues, 0 closed, 0 merged PRs |
+| Code | 63k lines of C in `src/`, 53k in `tests/`, 28k shell, 111k docs |
 <!-- END generated: make status -->
 
 ---
@@ -44,7 +44,7 @@ judgements.
 |---|---|
 | Content parity | 150/150 jokers, 22/22 tarots, 12/12 planets, 18/18 spectrals, 32/32 vouchers, 5×3 boosters, 20 challenges, 24/24 tags, 28 boss blinds — *"No verified parity gaps remain as of 2026-08-14"* — superseded by #2138, which found and fixed four joker predicate defects the claim did not cover — plus a named register of deliberate deviations. Detail: `docs/feature-parity.md` |
 | Roadmaps | `docs/roadmaps/v1.5.md` — 34/34 stories closed. `docs/roadmaps/v1.6.md` — 23/24 closed; the exception is #1063 (hardware) |
-| Verification | frame sequences per animated flow (`make golden-seq`) alongside the per-screen sweep (`make golden-sweep`), `make pre-merge-check`, a scripted-input QA driver with stage markers (`docs/qa/README.md`), a Docker Linux mirror for the sanitizer run |
+| Verification | frame sequences per animated flow (`make golden-seq`) alongside the per-screen sweep (`make golden-sweep`), `make release-gate`, a scripted-input QA driver with stage markers (`docs/qa/README.md`), a Docker Linux mirror for the sanitizer run. The committed pixel golden baseline is frozen/known-red (#2585): run `make golden-status` before any sweep and use `LANDING_GATE_ARGS=--no-pixels` for handoff until a deliberate all-25 refresh |
 | Hardware | **never run on a real PSP.** Every verdict the project holds is PPSSPP plus host tests (#1063) |
 
 Both roadmaps still read as live plans although their stories are closed — treat them as the
@@ -58,10 +58,8 @@ than typed:
 
 <!-- BEGIN generated: make status issues -->
 
-- **[ui]** — #2739
-- **untagged** — #1063, #2433, #2451, #2452, #2491, #2492, #2493, #2495, #2519, #2520, #2521, #2526, #2527, #2530, #2532, #2533, #2538, #2546, #2552, #2555, #2559, #2567, #2568, #2569, #2585, #2588, #2592, #2593, #2594, #2595, #2596, #2602, #2606, #2613, #2618, #2656, #2658, #2661, #2666, #2670, #2671, #2675, #2676, #2680, #2682, #2684, #2689, #2734, #2736, #2737, #2744, #2746, #2748, #2770, #2793
 
-56 open issues, grouped by the tag on each title; `gh issue list --state open` has the titles.
+0 open issues, grouped by the tag on each title; `gh issue list --state open` has the titles.
 <!-- END generated: make status issues -->
 
 The framing of each area is a judgement and is argued below:
@@ -195,7 +193,7 @@ Steps 2 and 4 still stand.
   run list is a no-log refusal run from 2026-09-21. A PR head is at least one merge ahead of
   `main` by definition, so CI verifies the branch and never the integration line. That gap is
   open (#1966), it is a runner-minutes decision rather than a defect, and until it is closed the
-  local `make pre-merge-check` remains the authority for what is on `main` — with the evidence
+  local `make release-gate` remains the authority for what is on `main` — with the evidence
   stated in the PR body, as before.
 
   **Telling "skipped" from "failing" (#1966).** A third state exists, and it is the one the

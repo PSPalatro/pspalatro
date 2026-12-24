@@ -7,7 +7,7 @@ tags: [rename,release]
 
 # CHG-2920-rename-pspalatro
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2920
+Issue: https://github.com/scotthawes/PSP-latro/issues/2920
 
 | Field | Value |
 |-------|-------|
@@ -28,7 +28,7 @@ Rename the branding in live files only, and protect the things that are not bran
 
 | Kept as-is | Why |
 |---|---|
-| `PSPalatro/pspalatro` in docs, hooks, scripts | the private repo's slug; the public repository is meant to take `PSPalatro` (#2613), and renaming the private one first would take the name the public one needs |
+| `scotthawes/PSP-latro` in docs, hooks, scripts | the private repo's slug; the public repository is meant to take `PSPalatro` (#2613), and renaming the private one first would take the name the public one needs |
 | `<local>/projects/psp-latro`, `PSP-latro-1`, `PSP-latro-clean`, the worktree ignore rules | real checkout directories, not being moved |
 | `docs/changes/`, `docs/audit/`, `docs/archive/` | dated records describe the tree as it was; the corpus's own rule exempts them |
 | `PSPALATRO` as a legacy save path or DISC_ID | a technical identifier, not a name |

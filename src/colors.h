@@ -207,6 +207,22 @@
 // main menu (#2455/#2732) and the in-game bottom rail.
 #define COLOR_TRAY_L_BLACK RGBA_TO_PSP(79, 99, 103, 255)
 
+// ── In-game bottom rail, reference source construction (prototype B) ──────
+// The reference's create_UIBox_buttons() (UI_definitions.lua:976-1014) reads its
+// fills straight from G.C: Play Hand = BLUE, Discard = RED, Rank/Suit = ORANGE;
+// disabled verbs = UI.BACKGROUND_INACTIVE; shadows = 0.3 black; the Sort Hand
+// container = UI.TRANSPARENT_DARK fill with a 1.5u outline mixed white/JOKER_GREY.
+// Kept as named rail constants so the screen never spells a literal and the
+// semantic G.C. aliases can move without moving the rail.
+#define COLOR_RAIL_PLAY RGBA_TO_PSP(0, 157, 255, 255)           // #009DFF G.C.BLUE
+#define COLOR_RAIL_DISCARD RGBA_TO_PSP(254, 95, 85, 255)        // #FE5F55 G.C.RED
+#define COLOR_RAIL_SORT RGBA_TO_PSP(253, 162, 0, 255)           // #FDA200 G.C.ORANGE
+#define COLOR_RAIL_INACTIVE RGBA_TO_PSP(102, 102, 102, 255)     // #666666 G.C.UI.BACKGROUND_INACTIVE
+#define COLOR_RAIL_SORT_FILL RGBA_TO_PSP(34, 34, 34, 34)        // #22222222 G.C.UI.TRANSPARENT_DARK
+#define COLOR_RAIL_SORT_OUTLINE RGBA_TO_PSP(236, 238, 242, 255) // #ECEEF2 mix(WHITE, JOKER_GREY, 0.7)
+#define COLOR_RAIL_SORT_EMBOSS RGBA_TO_PSP(165, 167, 169, 255)  // #A5A7A9 darken(outline, 0.3) — line_emboss=1
+#define COLOR_RAIL_SHADOW RGBA_TO_PSP(0, 0, 0, 77)              // 30% black shadow
+
 // ── Sidebar spec §6.3 accents (the palette that supersedes §4's text hexes) ──
 // §4 described the build before the 21 Oct palette was agreed; where the two
 // disagree, §6.3 is the design. Chips, mult and money are the three accents the

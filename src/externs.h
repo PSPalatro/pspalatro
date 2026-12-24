@@ -38,21 +38,33 @@ struct Texture {
     uint32_t *palette; // T8 CLUT (NULL unless format == GU_PSM_T8)
     int format;
 };
+#define TTF_MAX_CP 512
 struct Font {
     bool in_use;
     bool is_bmfont; /* true = BMFont format, false = legacy grid font */
+    bool is_ttf;    /* true = runtime stb_truetype 1-bit atlas */
     int texture;
     int width, height;      /* Cell width/height in atlas (for UV mapping) */
     int length_x, length_y; /* Grid dimensions (columns x rows) */
     float advances[256];    /* Per-character horizontal advance in pixels */
 
-    /* BMFont-specific fields */
+    /* BMFont-specific fields (kept for host tests / legacy path) */
     int bm_x[256], bm_y[256];       /* Position in atlas */
     int bm_w[256], bm_h[256];       /* Glyph size */
     int bm_xoff[256], bm_yoff[256]; /* Render offset */
     int bm_line_height;             /* Line height in pixels */
     int bm_base;                    /* Baseline offset from top */
     int bm_scale_w, bm_scale_h;     /* Atlas dimensions */
+
+    /* TTF-specific fields: one native-pixel atlas, ASCII or full mapped cmap */
+    int ttf_px;                                         /* Native rasterised pixel size */
+    int ttf_y_adjust;                                   /* Vertical offset to match old BMFont cap top */
+    float ttf_scale;                                    /* stbtt scale used to build the atlas */
+    float ttf_asc, ttf_desc, ttf_linegap;               /* Pixel metrics at ttf_px */
+    int16_t ttf_x[TTF_MAX_CP], ttf_y[TTF_MAX_CP];       /* Atlas position */
+    int16_t ttf_xoff[TTF_MAX_CP], ttf_yoff[TTF_MAX_CP]; /* Offset from pen/baseline */
+    uint8_t ttf_w[TTF_MAX_CP], ttf_h[TTF_MAX_CP];       /* Glyph size */
+    float ttf_adv[TTF_MAX_CP];                          /* Advance in pixels */
 };
 extern struct Texture g_textures[MAX_TEXTURES];
 extern int g_texture_count;        // load-minus-destroy tally (GH #1329)
@@ -167,6 +179,7 @@ uint64_t game_debug_tick_phase_ticks(int phase);
 void swizzle_fast(uint8_t *out, const uint8_t *in, unsigned int width, unsigned int height);
 void swizzle_fast_16bit(uint8_t *out, const uint8_t *in, unsigned int width, unsigned int height);
 int graphics_load_bmfont_from_file(const char *fnt_file, const char *tex_file);
+int graphics_load_ttf_font_from_archive(const char *archive_path, int px, int cutoff, int full_cmap);
 int graphics_create_missing_texture(void);
 
 void game_draw_card(struct Card *card, struct DrawObject *draw_override);
@@ -182,6 +195,7 @@ void game_draw_spectral(struct Spectral *spectral);
 void game_draw_spectral_hint(struct Spectral *spectral);
 void game_draw_voucher_hint(struct Voucher *voucher);
 void game_draw_booster_hint(struct BoosterPack *booster);
+void game_draw_tag_hint_at(float icon_x, float icon_y, int tag_type);
 void game_draw_booster_frame(struct DrawObject *draw, float frame_w, float frame_h);
 void game_draw_booster_hand(void);
 void game_draw_booster_hand_selected_card(void);

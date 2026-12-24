@@ -12,6 +12,18 @@ void card_draw_overlays(const struct Card *card, float x, float y, float w, floa
 // Return ABGR32 color for a seal type, or 0 if no seal.
 uint32_t seal_dot_color(int seal);
 
+// ── Edition appearance (#920/#2875) ─────────────────────────────────────
+// Card/joker editions are not drawn by every screen through draw_card():
+// the owned joker rows and shop rails are direct draws. These helpers are
+// the one edition rule those paths share with game_draw_joker().
+// `begin`/`end` bracket the base card quad(s): Negative inverts the sprite
+// through the PSP GE copy-inverted logic op (no-op on the host), while every
+// other edition is handled by `overlay` after the base sprite.
+void card_draw_edition_begin(int edition);
+void card_draw_edition_end(int edition);
+void card_draw_edition_overlay(const struct DrawObject *draw, int edition, float x, float y, float w, float h,
+                               float angle);
+
 // ── Standard card overlay helpers (#374 spec) ─────────────────────────
 // Enhancement badge: 14×10 colored rect + abbreviation letter at top-right
 void card_draw_enhancement_badge(float x, float y, float w, float h, int enhancement);
@@ -33,9 +45,16 @@ void joker_draw_rarity_dots(float x, float y, float w, float h, int rarity);
 void joker_draw_rarity_badge(float x, float y, float w, float h, int rarity);
 // Sell price "$X" at bottom of card
 void joker_draw_sell_price(float x, float y, float w, float h, int price);
-// #999: static sticker badges (eternal/perishable/rental) over a joker card.
-// Draws every sticker present (jokers can carry multiple, card-modifiers.md:250).
+// #999: static ability sticker badges (eternal/perishable/rental) over a joker
+// card. Draws every sticker present (jokers can carry multiple,
+// card-modifiers.md:250); reference draws these unconditionally when present
+// (card.lua:4480-4498).
 void joker_draw_stickers(const struct Joker *joker, float x, float y, float w, float h, float angle, float alpha);
+// #2943: earned win-stake sticker cell (0 = none) and its in-run draw
+// (reference `sticker_run`, card.lua:4152-4154, 4499-4502). Gated by
+// g_settings.run_stake_stickers.
+int joker_win_sticker_cell(int joker_type);
+void joker_draw_win_sticker(const struct Joker *joker, float x, float y, float w, float h, float angle, float alpha);
 
 // Atlas-backed card body render (used by draw_card and scoring overlay).
 // Renders enhancement, face/back, edition border, white-factor overlay.

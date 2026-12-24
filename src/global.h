@@ -22,6 +22,7 @@
 // ═════════════════════════════════════════════════════════════════════════════
 
 #include "types.h"
+#include "project_info.h"
 #include "ease.h"
 #include "anim_track.h"
 #include "game_constants.h"

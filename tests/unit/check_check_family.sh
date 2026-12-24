@@ -111,7 +111,7 @@ esac
 # 1d. the precedence has ONE home: a canonical remote under another NAME still
 # answers (#1606), and no caller has to know its name.
 d=$(new_repo resolver-upstream)
-git -C "$d" remote add upstream https://github.com/PSPalatro/pspalatro.git
+git -C "$d" remote add upstream https://github.com/scotthawes/PSP-latro.git
 git -C "$d" update-ref refs/remotes/upstream/main refs/heads/main
 REC="$(record "$d")"; RC=$?
 [ "$RC" -eq 0 ] || problem "a canonical remote named 'upstream' did not resolve the line (rc=$RC) — the precedence is not asking by URL (#1606)"
@@ -141,8 +141,10 @@ done
 # 2a. the golden path (scripts/golden-fast.sh, pick_mainline).
 golden_fixture() { # <name> → path
   local d; d=$(new_repo "$1")
-  mkdir -p "$d/scripts/lib" "$d/tests/integration/golden"
+  mkdir -p "$d/scripts/lib" "$d/tests/integration/golden" "$d/tests/unit"
   cp "$GOLDEN_FAST" "$d/scripts/golden-fast.sh"
+  cp "$ROOT/scripts/golden-scope.sh" "$d/scripts/golden-scope.sh"
+  cp "$ROOT/tests/unit/check_golden_fixtures.py" "$d/tests/unit/check_golden_fixtures.py"
   cp "$LIB" "$d/scripts/lib/mainline.sh"
   cp "$VERDICT" "$d/scripts/lib/verdict.sh"
   # #2617: golden-fast sources the record predicate. Without the lib the fixture
@@ -177,6 +179,38 @@ OUT="$(cd "$d" && bash scripts/golden-fast.sh --print-only 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] || { problem "golden-fast scoped the golden tier through a shadow and returned a verdict (rc=0) — the #1470 defect is back on the golden path"; show "$OUT"; }
 printf '%s\n' "$OUT" | grep -qi 'shadow' \
   || problem "golden-fast refused without saying the name was shadowed"
+
+# 2a-bis. #2682: src/main.c is shared infra, but a logging/exit-only main.c edit
+# keeps the diff-scoped set; a unity-include or draw/text edit still runs the
+# FULL sweep.
+d=$(golden_fixture golden-main-scope)
+printf '{"screens": {"menu": {"sources": []}}, "shared_infra": ["src/main.c"]}\n' \
+  > "$d/tests/integration/golden/golden.json"
+mkdir -p "$d/src"
+printf 'int main(void) { return 0; }\n' > "$d/src/main.c"
+commit "$d" "add main.c to scoping fixture"
+as_mainline "$d"
+printf 'int main(void) { printf("log path\\n"); return 0; }\n' > "$d/src/main.c"
+commit "$d" "logging plumbing in main.c"
+OUT="$(cd "$d" && bash scripts/golden-fast.sh --print-only 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] || { problem "golden-fast refused a logging-only main.c change (rc=$RC)"; show "$OUT"; }
+printf '%s\n' "$OUT" | grep -q 'golden-fast: menu:0' \
+  || { problem "a logging-only main.c change was escalated to the full sweep (#2682)"; show "$OUT"; }
+printf '%s\n' "$OUT" | grep -q 'FULL sweep' \
+  && { problem "a logging-only main.c change still runs the FULL sweep (#2682)"; show "$OUT"; }
+
+as_mainline "$d"
+printf '#include "extra.c"\nint main(void) { return 0; }\n' > "$d/src/main.c"
+commit "$d" "unity include change in main.c"
+OUT="$(cd "$d" && bash scripts/golden-fast.sh --print-only 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] || { problem "golden-fast refused a unity-include main.c change (rc=$RC)"; show "$OUT"; }
+printf '%s\n' "$OUT" | grep -q 'FULL sweep' \
+  || { problem "a unity-include main.c change did not escalate to the FULL sweep (#2682)"; show "$OUT"; }
+printf '%s\n' "$OUT" | grep -q 'golden-fast-scope: all screens' \
+  || { problem "the unity-include main.c escalation did not name all screens"; show "$OUT"; }
+
+grep -q 'JOBS="${LANDING_GATE_JOBS:-4}"' "$ROOT/scripts/gates/landing-gate.sh" \
+  || problem "landing-gate no longer defaults the capture pool to 4 (#2682)"
 
 # 2b. the reclaim sweep (scripts/branch_reclamation_sweep.py).
 sweep_fixture() { # <name> → path

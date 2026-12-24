@@ -1,7 +1,7 @@
 # Plan: #2562 — re-parent the in-game content into the table and dock
 
 **Current** — the plan being implemented for #2562; once merged it is the record of the decision.
-**Issue:** https://github.com/PSPalatro/pspalatro/issues/2562
+**Issue:** https://github.com/scotthawes/PSP-latro/issues/2562
 
 ## Goal
 

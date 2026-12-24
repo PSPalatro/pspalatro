@@ -88,16 +88,11 @@ double game_get_current_blind_score() {
     double score = game_get_ante_base_score();
     double mult = 1.0 + (double)g_game_state.run.blind * 0.5;
 
-    // Chicot disables most Boss Blind abilities, but The Needle's 1x mult
-    // is a reduction from the 2x default — keep it at 1x.
-    if (g_game_state.run.blind == GAME_BLIND_BOSS && g_game_state.boss.current_boss >= 0) {
-        if (game_util_has_joker_type(JOKER_TYPE_CHICOT)) {
-            if (g_game_state.boss.current_boss == BOSS_TYPE_THE_NEEDLE)
-                mult = 1.0;
-        } else {
-            mult = game_util_get_boss_mult(g_game_state.boss.current_boss);
-        }
-    }
+    // #2933: Blind:disable() (Chicot, Luchador, Verdant Leaf sale) halves
+    // The Wall's chips (4x -> 2x), divides Violet Vessel's by 3 (6x -> 2x),
+    // and leaves The Needle at 1x (blind.lua:356-415).
+    if (g_game_state.run.blind == GAME_BLIND_BOSS && g_game_state.boss.current_boss >= 0)
+        mult = game_util_get_effective_boss_mult(g_game_state.boss.current_boss);
 
     return score * mult;
 }
@@ -177,9 +172,9 @@ void game_set_hand_y(float y) {
 }
 
 float game_get_hand_y() {
-    // #2744: a hand has two bands inside the play area — 184 while choosing,
-    // 217 while it scores — and the panel owns the y while it is in either or
-    // travelling between them. A negative answer means "the choosing band's base
+    // #2744: a hand has two bands inside the play area — 171 while
+    // choosing, 217 while it scores — and the panel owns the y while it is in
+    // either or travelling between them. A negative answer means "the choosing band's base
     // y", which is the caller's (the booster pack sets its own).
     float band = panel_hand_y();
     return band >= 0.0f ? band : g_hand_y;
@@ -263,7 +258,11 @@ void game_ingame_discard_played_hand() {
 }
 
 void game_discard_selected_cards() {
+    // #2933: reference discard_cards_from_highlighted clears forced_selection
+    // on every playing card at discard start (state_events.lua:384-386).
     if (g_game_state.scoring.selected_cards_count > 0 && g_game_state.scoring.current_discards > 0) {
+        for (int i = 0; i < g_game_state.full_deck.card_count; i++)
+            g_game_state.full_deck.cards[i]->forced_selection = false;
         g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_NONE;
         g_game_state.scoring.current_base_chips = 0;
         g_game_state.scoring.current_base_mult = 0;
@@ -469,6 +468,10 @@ void game_set_card_scored_row_positions() {
 }
 
 void game_move_selected_cards_to_played_cards() {
+    // #2933: reference play_cards_from_highlighted clears forced_selection on
+    // every playing card at play start (state_events.lua:459-461).
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
+        g_game_state.full_deck.cards[i]->forced_selection = false;
     struct Card *new_hand[MAX_CARDS];
     int count = 0;
     g_game_state.played_hand.card_count = 0;
@@ -515,6 +518,8 @@ void game_set_scoring_cards_in_played_hand() {
 
     g_game_state.scoring.current_poker_hand =
         game_get_selected_poker_hand(cards, card_count, scoring_cards, &scoring_card_count);
+    if (g_game_state.scoring.current_poker_hand != GAME_POKER_HAND_NONE)
+        g_game_state.scoring.last_poker_hand = g_game_state.scoring.current_poker_hand;
     if (game_util_has_joker_type(JOKER_TYPE_SPLASH)) {
         for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
             g_game_state.played_hand.cards[i]->selected = true;
@@ -523,6 +528,15 @@ void game_set_scoring_cards_in_played_hand() {
     } else {
         for (int i = 0; i < scoring_card_count; i++) {
             g_game_state.played_hand.cards[scoring_cards[i]]->selected = true;
+        }
+        // #2934: Stone cards are pure bonus cards — every Stone in the played
+        // hand is appended to the scoring hand (state_events.lua:580-599).
+        for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
+            struct Card *card = g_game_state.played_hand.cards[i];
+            if (card_is_stone(card) && !card->selected && scoring_card_count < 5) {
+                card->selected = true;
+                scoring_card_count++;
+            }
         }
         g_game_state.scoring.scoring_card_count = scoring_card_count;
     }
@@ -594,8 +608,9 @@ void game_start_ingame() {
     // bypassed prev-stage save when called standalone. Now the caller owns
     // stage mutation.
 
-    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
-        g_game_state.full_deck.cards[i]->played_this_ante = false;
+    // #2933: The Pillar reads `played_this_ante`, which the reference keeps
+    // across Small/Big into the Boss blind and clears only after defeating the
+    // Boss (state_events.lua:265-267). Do not clear it here.
     g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
     g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
     game_util_copy_deck(&g_game_state.full_deck, &g_game_state.current_deck);
@@ -632,6 +647,7 @@ void game_start_ingame() {
     g_game_state.run.discards_used_in_round = 0;
     g_game_state.run.hands_played_in_round = 0;
     game_reset_round_hand_play_counts();
+    game_util_reset_round_card_targets();
     g_game_state.score_number.show_score_number = false;
     g_game_state.score_number.y_offset = 0.0f;
     g_game_state.score_number.x_offset = 0.0f;
@@ -646,11 +662,49 @@ void game_start_ingame() {
     g_game_state.scoring.current_hands = game_util_get_hands();
     g_game_state.scoring.current_discards = game_util_get_discards();
 
-    // #2754: only on the boss's own blind — current_boss is the ante's boss.
-    if (game_util_active_boss() == BOSS_TYPE_THE_NEEDLE)
-        g_game_state.scoring.current_hands = 1;
-    if (game_util_active_boss() == BOSS_TYPE_THE_WATER)
-        g_game_state.scoring.current_discards = 0;
+    // #2933: reference new_round -> Blind:set_blind (state_events.lua:290-337).
+    // Boss start-of-blind rules run here, after the counters are reset and
+    // before setting_blind jokers (Burglar below). Applying them at blind
+    // selection was wrong for rerolls and for Chicot's disable/restore.
+    if (game_util_active_boss() >= 0)
+        game_apply_boss_effect(game_util_active_boss());
+
+    // #2927: Burglar triggers at setting_blind (reference card.lua:2524-2529):
+    // +3 hands and clear discards. This must run AFTER the round reset above,
+    // which used to overwrite automated_event_select_blind's +3. Reference
+    // order: new_round resets counters + blind effects, then setting_blind
+    // jokers apply (state_events.lua:290-337). Each copy stacks +3.
+    for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+        if (game_util_get_joker_type(j) == JOKER_TYPE_BURGLAR && !game_util_is_joker_debuffed(&g_game_state.boss, j)) {
+            g_game_state.scoring.current_hands += 3;
+            g_game_state.scoring.current_discards = 0;
+        }
+    }
+
+    // #2927: Castle's per-round suit (reference reset_castle_card,
+    // common_events.lua:2312-2323, called from new_round): a random non-Stone
+    // card's suit from the full deck, Spades if none.
+    {
+        int valid = 0;
+        for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+            if (g_game_state.full_deck.cards[i]->enhancement != CARD_ENHANCEMENT_STONE)
+                valid++;
+        }
+        int suit = CARD_SUIT_SPADES;
+        if (valid > 0) {
+            int pick = game_util_rand(0, valid - 1);
+            for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+                struct Card *c = g_game_state.full_deck.cards[i];
+                if (c->enhancement == CARD_ENHANCEMENT_STONE)
+                    continue;
+                if (pick-- == 0) {
+                    suit = c->suit;
+                    break;
+                }
+            }
+        }
+        g_game_state.modifiers.castle_suit = suit;
+    }
 
     // #2562: the hand's rest position is the table region's band, not DRAW_HAND_Y.
     game_set_hand_y(PANEL_HAND_Y_CHOOSING);
@@ -671,7 +725,11 @@ void game_start_ingame() {
         }
     }
 
-    int draw_count = game_util_get_hand_size();
+    // Reference update_draw_to_hand fires round_start_bonus tags (Juggle).
+    tag_process_trigger(TAG_TRIGGER_ROUND_START);
+    int draw_count = game_util_get_hand_size() - g_game_state.hand.card_count;
+    if (draw_count < 0)
+        draw_count = 0;
 
     // Challenge: minus hand size per X dollars
     if (g_game_state.modifiers.challenge_active) {
@@ -760,16 +818,23 @@ void game_reset_round_hand_play_counts() {
 }
 
 void game_clear_boss_effects() {
-    if (g_game_state.boss.current_boss < 0)
+    int boss = g_game_state.boss.current_boss;
+    if (boss < 0)
         return;
 
-    int boss = g_game_state.boss.current_boss;
-
-    if (boss == BOSS_TYPE_THE_MANACLE) {
+    // #2933: Blind:defeat / set_blind(nil) cleanup. The Manacle's hand-size
+    // delta is restored at defeat (blind.lua:341-343), unless Blind:disable
+    // already restored it. Water/Needle only restored on disable; their normal
+    // counters are reinitialised by the next new_round.
+    if (boss == BOSS_TYPE_THE_MANACLE && g_game_state.boss_manacle_applied) {
         g_game_state.run.base_hand_size++;
+        g_game_state.boss_manacle_applied = false;
     }
+    g_game_state.boss_needle_hands_saved = 0;
+    g_game_state.boss_water_discards_saved = 0;
 
     g_game_state.boss.current_boss = BOSS_TYPE_NONE;
+    g_game_state.boss_disabled = false;
     g_game_state.boss.boss_triggered = false;
     g_game_state.boss.boss_last_hand_played = GAME_POKER_HAND_NONE;
     g_game_state.boss.boss_mouth_hand = -1;
@@ -786,57 +851,86 @@ void game_clear_boss_effects() {
     {
         struct Joker *j = &g_game_state.jokers.jokers[g_game_state.boss.boss_crimson_debuffed_joker];
         j->draw.white_factor = 0.0f;
-        g_game_state.boss.boss_crimson_debuffed_joker = -1;
     }
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
 
-    // Clean up Eclipse debuffed jokers
     if (g_game_state.boss.boss_eclipse_debuffed_1 >= 0 &&
         g_game_state.boss.boss_eclipse_debuffed_1 < g_game_state.jokers.joker_count) // #2111
-    {
-        struct Joker *j1 = &g_game_state.jokers.jokers[g_game_state.boss.boss_eclipse_debuffed_1];
-        j1->draw.white_factor = 0.0f;
-        g_game_state.boss.boss_eclipse_debuffed_1 = -1;
-    }
+        g_game_state.jokers.jokers[g_game_state.boss.boss_eclipse_debuffed_1].draw.white_factor = 0.0f;
     if (g_game_state.boss.boss_eclipse_debuffed_2 >= 0 &&
         g_game_state.boss.boss_eclipse_debuffed_2 < g_game_state.jokers.joker_count) // #2111
-    {
-        struct Joker *j2 = &g_game_state.jokers.jokers[g_game_state.boss.boss_eclipse_debuffed_2];
-        j2->draw.white_factor = 0.0f;
-        g_game_state.boss.boss_eclipse_debuffed_2 = -1;
-    }
+        g_game_state.jokers.jokers[g_game_state.boss.boss_eclipse_debuffed_2].draw.white_factor = 0.0f;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
 
-    // Reset Amber Acorn face-down jokers
     for (int i = 0; i < g_game_state.jokers.joker_count; i++)
         g_game_state.jokers.jokers[i].draw.white_factor = 0.0f;
 
     for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
-        g_game_state.full_deck.cards[i]->debuffed = false;
-        g_game_state.full_deck.cards[i]->forced_selection = false;
-        g_game_state.full_deck.cards[i]->facing = false;
+        struct Card *c = g_game_state.full_deck.cards[i];
+        c->debuffed = false;
+        c->forced_selection = false;
+        c->facing = false;
+        c->played_this_ante = false; // #2933: reference clears after Boss defeat
     }
-    for (int i = 0; i < g_game_state.jokers.joker_count; i++)
-        g_game_state.jokers.jokers[i].draw.white_factor = 0.0f;
+}
+
+void game_boss_round_defeated(void) {
+    if (g_game_state.run.blind != GAME_BLIND_BOSS || g_game_state.boss.current_boss < 0)
+        return;
+    game_util_update_most_played_poker_hand();
+    game_clear_boss_effects();
 }
 
 void game_apply_boss_effect(int boss_type) {
     g_game_state.boss.current_boss = boss_type;
+    g_game_state.boss_disabled = false;
+    g_game_state.boss_manacle_applied = false;
+    g_game_state.boss_needle_hands_saved = 0;
+    g_game_state.boss_water_discards_saved = 0;
+    g_game_state.boss.boss_triggered = false;
+    g_game_state.boss.boss_verdant_disabled = false;
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
+    g_game_state.boss.boss_crimson_prepped = (boss_type == BOSS_TYPE_CRIMSON_HEART);
+    g_game_state.boss.boss_fish_prepped = false;
+    g_game_state.boss.boss_eclipse_prepped = false;
+    if (g_game_state.boss.boss_most_played_hand <= GAME_POKER_HAND_NONE ||
+        g_game_state.boss.boss_most_played_hand >= GAME_POKER_HAND_COUNT)
+        g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    if (boss_type < 0)
+        return;
 
+    // #2933: Blind:set_blind (blind.lua:78-216) state effects.
     switch (boss_type) {
     case BOSS_TYPE_THE_MANACLE:
         g_game_state.run.base_hand_size--;
+        g_game_state.boss_manacle_applied = true;
         break;
-    case BOSS_TYPE_THE_NEEDLE:
+    case BOSS_TYPE_THE_NEEDLE: {
+        int total = game_util_get_hands();
+        int sub = total > 1 ? total - 1 : 0;
+        g_game_state.boss_needle_hands_saved = sub;
+        g_game_state.scoring.current_hands = 1;
         break;
+    }
     case BOSS_TYPE_THE_WATER:
+        g_game_state.boss_water_discards_saved = g_game_state.scoring.current_discards;
+        g_game_state.scoring.current_discards = 0;
         break;
     case BOSS_TYPE_AMBER_ACORN: {
-        if (g_game_state.jokers.joker_count > 1) {
-            for (int s = 0; s < 3; s++) {
-                for (int i = g_game_state.jokers.joker_count - 1; i > 0; i--) {
-                    int j = game_util_rand(0, i);
-                    struct Joker tmp = g_game_state.jokers.jokers[i];
-                    g_game_state.jokers.jokers[i] = g_game_state.jokers.jokers[j];
-                    g_game_state.jokers.jokers[j] = tmp;
+        // blind.lua:190-205: if any Joker exists, flip ALL Jokers face down,
+        // even a single one; shuffle 3x only when more than one.
+        if (g_game_state.jokers.joker_count > 0) {
+            if (g_game_state.jokers.joker_count > 1) {
+                for (int s = 0; s < 3; s++) {
+                    for (int i = g_game_state.jokers.joker_count - 1; i > 0; i--) {
+                        int j = game_util_rand(0, i);
+                        struct Joker tmp = g_game_state.jokers.jokers[i];
+                        g_game_state.jokers.jokers[i] = g_game_state.jokers.jokers[j];
+                        g_game_state.jokers.jokers[j] = tmp;
+                    }
                 }
             }
             for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
@@ -845,19 +939,52 @@ void game_apply_boss_effect(int boss_type) {
                 j->draw.initial_y = j->draw.y;
                 j->draw.white_factor = 1.0f; // face-down until hovered
             }
-            event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, 10);
+            if (g_game_state.jokers.joker_count > 1)
+                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, 10);
         }
         break;
     }
+    default:
+        break;
     }
 
+    // blind.lua:207-213: debuff_card every playing card and joker.
     for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
         struct Card *card = g_game_state.full_deck.cards[i];
         card->debuffed = game_util_is_card_debuffed_by_boss(card, boss_type);
     }
+    // Chicot's setting_blind / add_to_deck disables the boss after set_blind;
+    // run Blind:disable() here so Water/Needle/Manacle restore and debuffs clear.
+    if (game_util_boss_is_disabled())
+        game_util_disable_boss();
 
     debug_log_boss("apply", g_game_state.boss.current_boss, game_util_get_boss_name(g_game_state.boss.current_boss),
                    g_game_state.run.blind);
+}
+
+// Open the next queued tag booster pack, if any. Returns true when it took
+// over the stage (the caller must return without changing it).
+static bool game_open_pending_tag_booster(void) {
+    if (!g_game_state.modifiers.tag_booster_pending)
+        return false;
+    g_game_state.modifiers.tag_booster_pending = false;
+
+    // Set up booster pack
+    g_game_state.shop.opened_booster.type = g_game_state.modifiers.tag_booster_type;
+    g_game_state.shop.opened_booster.size = g_game_state.modifiers.tag_booster_size;
+
+    // Go to shop booster substage (UI builds lazily in screen/shop.c)
+    // After booster completes, tag_booster_return_to_blinds flag routes back to BLINDS
+    // ponytail: was direct g_game_state write; now goes through game_go_to_stage
+    // so old UI tree is cleaned up and screen_layer is computed.
+    if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA ||
+        g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL) {
+        game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
+    } else {
+        game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND);
+    }
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BOOSTER_ITEMS;
+    return true;
 }
 
 void game_go_to_next_blind() {
@@ -882,10 +1009,9 @@ void game_go_to_next_blind() {
         else
             g_game_state.boss.boss_rerolls_remaining =
                 (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_DIRECTORS_CUT)) ? 1 : 0;
-    } else if (g_game_state.run.blind == GAME_BLIND_BOSS) {
-        // Apply boss effects when the player reaches the boss blind
-        if (g_game_state.boss.current_boss >= 0)
-            game_apply_boss_effect(g_game_state.boss.current_boss);
+        // Reference: Small/Big tags are chosen once per ante (after the boss
+        // is defeated), not re-rolled on every blind advance.
+        tag_assign_blind_tags();
     }
 
     // #2751: the row's states follow the advance. Called after the increment
@@ -894,37 +1020,23 @@ void game_go_to_next_blind() {
     // it, and a new ante's row starts clean.
     game_blind_states_refresh();
 
-    // Check for pending tag booster (NEW_BLIND trigger)
-    if (g_game_state.modifiers.tag_booster_pending) {
-        g_game_state.modifiers.tag_booster_pending = false;
-
-        // Set up booster pack
-        g_game_state.shop.opened_booster.type = g_game_state.modifiers.tag_booster_type;
-        g_game_state.shop.opened_booster.size = g_game_state.modifiers.tag_booster_size;
-
-        // Go to shop booster substage (UI builds lazily in screen/shop.c)
-        // After booster completes, tag_booster_return_to_blinds flag routes back to BLINDS
-        // ponytail: was direct g_game_state write; now goes through game_go_to_stage
-        // so old UI tree is cleaned up and screen_layer is computed.
-        if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA ||
-            g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL) {
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
-        } else {
-            game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND);
-        }
-        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BOOSTER_ITEMS;
-
-        // Assign tags now — they'll be visible after booster completes
-        tag_assign_blind_tags();
+    // Check for pending tag booster (NEW_BLIND trigger). A skip already fired
+    // its tag triggers, so check this first to avoid re-processing peers.
+    if (game_open_pending_tag_booster())
         return;
-    }
+
+    // Reference update_blind_select fires immediate and new_blind_choice tags
+    // whenever blind select is entered (button_callbacks.lua:2715-2720,
+    // game.lua:3276-3281).
+    tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
+    tag_process_trigger(TAG_TRIGGER_NEW_BLIND);
+    if (game_open_pending_tag_booster())
+        return;
 
     // No pending booster — go to blind select
     // ponytail: was direct g_game_state write; now goes through game_go_to_stage.
     game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
     g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND;
-    // Assign tags to blind slots for upcoming blind select screen
-    tag_assign_blind_tags();
     // game_go_to_stage handles stage_change logging; only log boss here.
     debug_log_boss("blind_advance", g_game_state.boss.current_boss,
                    game_util_get_boss_name(g_game_state.boss.current_boss), g_game_state.run.blind);
@@ -965,6 +1077,73 @@ void game_remove_card_from_full_deck(struct Card *card) {
             g_game_state.modifiers.full_deck_stone_count--;
         if (card_is_steel(card))
             g_game_state.modifiers.full_deck_steel_count--;
+    }
+}
+
+// #2929: reference Card:new sets G.GAME.used_jokers for every created card
+// and Card:remove clears it once no owned Joker/Consumable holds that center.
+// The used set is therefore the live ownership + active shop/pack set, not a
+// permanent ever-seen history: derive the masks from active locations so a
+// sold/used/rerolled card immediately returns to the pool (Showman bypasses
+// the cull inside the pool selection).
+void game_refresh_used_masks(void) {
+    g_game_state.used_tarot_mask = 0;
+    g_game_state.used_planet_mask = 0;
+    memset(g_game_state.used_joker_mask, 0, sizeof(g_game_state.used_joker_mask));
+
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        int jt = g_game_state.jokers.jokers[i].type;
+        if (jt >= 0 && jt < JOKER_TYPE_COUNT)
+            g_game_state.used_joker_mask[jt / 32] |= (1u << (jt % 32));
+    }
+    for (int i = 0; i < g_game_state.consumables.item_count; i++) {
+        struct ConsumableItem *it = &g_game_state.consumables.items[i];
+        if (it->type == ITEM_TYPE_TAROT && it->tarot.type < TAROT_TYPE_COUNT)
+            g_game_state.used_tarot_mask |= (1u << it->tarot.type);
+        else if (it->type == ITEM_TYPE_PLANET && it->planet.type < PLANET_TYPE_COUNT)
+            g_game_state.used_planet_mask |= (1u << it->planet.type);
+    }
+
+    bool in_shop_stage = (g_game_state.stage_state.stage == GAME_STAGE_SHOP);
+    bool pack_open = in_shop_stage && (g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_HAND ||
+                                       g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_NO_HAND);
+    for (int pass = 0; pass < 2; pass++) {
+        if ((pass == 0 && !in_shop_stage) || (pass == 1 && !pack_open))
+            continue;
+        struct Item *items = (pass == 0) ? g_game_state.shop.items : g_game_state.shop.booster_items;
+        for (int i = 0; i < MAX_ITEM_TYPES; i++) {
+            struct Item *it = &items[i];
+            if (!it->available)
+                continue;
+            if (it->type == ITEM_TYPE_JOKER) {
+                int jt = it->info.joker.type;
+                if (jt >= 0 && jt < JOKER_TYPE_COUNT)
+                    g_game_state.used_joker_mask[jt / 32] |= (1u << (jt % 32));
+            } else if (it->type == ITEM_TYPE_TAROT) {
+                int tt = it->info.tarot.type;
+                if (tt >= 0 && tt < TAROT_TYPE_COUNT)
+                    g_game_state.used_tarot_mask |= (1u << tt);
+            } else if (it->type == ITEM_TYPE_PLANET) {
+                int pt = it->info.planet.type;
+                if (pt >= 0 && pt < PLANET_TYPE_COUNT)
+                    g_game_state.used_planet_mask |= (1u << pt);
+            }
+        }
+    }
+}
+
+void game_refresh_full_deck_counts(void) {
+    g_game_state.modifiers.full_deck_nine_count = 0;
+    g_game_state.modifiers.full_deck_stone_count = 0;
+    g_game_state.modifiers.full_deck_steel_count = 0;
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+        struct Card *c = g_game_state.full_deck.cards[i];
+        if (c->rank == CARD_RANK_9 && c->enhancement != CARD_ENHANCEMENT_STONE)
+            g_game_state.modifiers.full_deck_nine_count++;
+        if (card_is_stone(c))
+            g_game_state.modifiers.full_deck_stone_count++;
+        if (card_is_steel(c))
+            g_game_state.modifiers.full_deck_steel_count++;
     }
 }
 
@@ -1021,13 +1200,16 @@ void game_add_card_to_full_deck(struct Card *card) {
         g_game_state.modifiers.full_deck_stone_count++;
     if (card_is_steel(card))
         g_game_state.modifiers.full_deck_steel_count++;
-    // Hologram: gain +0.25x mult per card added
+    // Hologram: gain +0.25x mult per card added to the deck.
+    // #2927 reference card.lua:2458-2463 / playing_card_joker_effects: every
+    // copy triggers (and debuffed jokers do nothing); the loop used to stop
+    // after the first Hologram.
     if (game_util_has_joker_type(JOKER_TYPE_HOLOGRAM)) {
         for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
-            if (g_game_state.jokers.jokers[i].type == JOKER_TYPE_HOLOGRAM) {
+            if (game_util_get_real_joker_type(i) == JOKER_TYPE_HOLOGRAM &&
+                !game_util_is_joker_debuffed(&g_game_state.boss, i)) {
                 int p = game_util_get_joker_param(i);
                 game_util_set_joker_param(i, p + 25); // +0.25x stored as +25
-                break;
             }
         }
     }

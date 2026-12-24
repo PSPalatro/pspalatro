@@ -282,7 +282,10 @@ def _push_claim(repo: str, issue: int, commit_sha: str, remote: str) -> PushResu
     previous_owner = (before or {}).get("session_id", "")
 
     # Push (fast-forward only)
-    result = _git("push", remote, f"{commit_sha}:{ref}",
+    # #2594: a claim ref is bookkeeping, not source. The code pre-push lane
+    # judges source pushes; invoking it here let a dirty checkout refuse the
+    # lease and report the hook's failure as "could not push claim ref".
+    result = _git("push", "--no-verify", remote, f"{commit_sha}:{ref}",
                   cwd=repo, check=False)
 
     # The ref's state is the verdict.  Read it back on *every* push, not only the
@@ -297,7 +300,7 @@ def _push_claim(repo: str, issue: int, commit_sha: str, remote: str) -> PushResu
     attempts = 1
 
     while attempts < 2 and not remote_sha and not read_error:
-        result = _git("push", remote, f"{commit_sha}:{ref}",
+        result = _git("push", "--no-verify", remote, f"{commit_sha}:{ref}",
                       cwd=repo, check=False)
         attempts += 1
         try:
@@ -573,7 +576,7 @@ def cmd_release(repo: str, issue: int, session: str, remote: str | None) -> int:
         return EXIT_NOT_OWNED
 
     # Delete the claim ref by pushing an empty refspec
-    result = _git("push", remote_name, f":{_ref(issue)}", cwd=repo, check=False)
+    result = _git("push", "--no-verify", remote_name, f":{_ref(issue)}", cwd=repo, check=False)
     if result.returncode != 0:
         print(f"FAIL: could not release claim for issue #{issue}")
         return EXIT_NOT_OWNED

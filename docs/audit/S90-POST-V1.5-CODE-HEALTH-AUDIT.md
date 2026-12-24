@@ -29,7 +29,7 @@ The prior audit (docs/audit/CODEBASE-GAP-2026-08-07.md, 2026-08-07,
 post v0.2-beta) is the baseline. Since then the tree has moved hard:
 
 - HEAD is 29cb9353 "Merge pull request #1268 from
-  PSPalatro/issue/1255-stale-docs" (2026-09-07). Tag v0.14 is the
+  scotthawes/issue/1255-stale-docs" (2026-09-07). Tag v0.14 is the
   last annotated release tag (the tag list shows v0.14.1, v0.14,
   v0.13, v0.12). There is NO v1.5 tag — "v1.5" in the task title
   refers to a milestone, not a tagged release; treat HEAD as the

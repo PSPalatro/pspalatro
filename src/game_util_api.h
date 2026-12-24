@@ -32,6 +32,7 @@ int game_util_get_joker_sell_price(struct Joker *joker);
 int game_util_get_booster_price(struct BoosterPack *booster);
 int game_util_get_first_shop_single_index();
 int game_util_get_new_joker_type(int excluded_joker_types[], int excluded_joker_types_count, bool only_commons);
+int game_util_get_new_joker_type_of_rarity(int rarity, int excluded_joker_types[], int excluded_joker_types_count);
 int game_util_get_new_tarot_type(int excluded_tarot_types[], int excluded_tarot_types_count);
 int game_util_get_new_planet_type(int excluded_planet_types[], int excluded_planet_types_count);
 int game_util_get_new_spectral_type(int excluded_spectral_types[], int excluded_spectral_types_count);
@@ -41,9 +42,20 @@ int game_util_get_planet_buy_price(struct Planet *planet);
 int game_util_get_planet_sell_price(struct Planet *planet);
 int game_util_get_tarot_buy_price(struct Tarot *tarot);
 int game_util_get_tarot_sell_price(struct Tarot *tarot);
+int game_util_get_card_buy_price(const struct Card *card);
 int game_util_get_reroll_cost();
 int game_util_get_voucher_price(void);
 int game_util_get_spectral_buy_price(void);
+// #2932: voucher pool eligibility and unlock progress (reference get_current_pool
+// Voucher arm + unlock_condition game.lua:614-629).
+bool game_voucher_unlocked(int vt);
+void game_check_voucher_unlocks(void);
+void game_profile_record_shop_spend(int amount);
+void game_profile_record_shop_reroll(void);
+void game_profile_record_pack_completed(int pack_type);
+void game_profile_record_playing_card_bought(void);
+void game_profile_record_blank_redeem(void);
+void game_profile_record_interest_cap(bool at_cap);
 bool game_util_can_buy(float price);
 // The default focus zone for the CURRENT global stage/sub-stage/layer. For
 // callers that mean "where am I now".
@@ -84,6 +96,8 @@ void game_util_get_new_booster_pack(int *type, int *size);
 void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size);
 void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst, size_t size);
 bool game_util_can_tarot_be_used(int type);
+bool game_util_can_tarot_be_used_from(int type, bool source_in_owned_consumables);
+int game_util_wheel_edition_for_roll(int roll);
 bool game_util_can_spectral_be_used(int type); // #2817: target range, like tarot
 bool game_util_has_room_in_consumables();
 bool game_util_has_room_in_jokers();
@@ -91,6 +105,8 @@ int game_util_get_card_original_chips(struct Card *card);
 int game_util_get_card_chips(struct Card *card);
 int game_util_get_card_chips(struct Card *card);
 int game_util_get_planet_type_of_poker_hand(int poker_hand);
+void game_util_sync_poker_hand_level(int hand);
+void game_util_level_up_hand(int hand, int amount);
 int game_util_get_first_scoring_face_card_index();
 int game_util_get_index_first_scoring_card();
 void game_util_get_first_deck_info_card(int *card_x, int *card_y);
@@ -99,6 +115,7 @@ bool game_util_are_2_cards_same_rank(struct Card *card1, struct Card *card2);
 bool game_util_are_cards_rank_consecutive(struct Card *card1, struct Card *card2);
 bool game_util_are_cards_rank_consecutive_shortcut(struct Card *card1, struct Card *card2);
 int game_util_get_random_poker_hand();
+void game_util_reset_round_card_targets();
 int game_util_get_hand_size();
 int game_util_get_draw_count();
 int game_util_get_hands();
@@ -118,11 +135,22 @@ void game_mark_edition_discovered(int edition);
 int game_discovery_total(void);              // DISCOVER_TALLIES.total.tally equivalent
 int game_discovery_count(int cat);           // per-collection-category discovered count
 bool game_collection_item_known(int cat, int idx); // #2851: is this collection cell discovered?
+// #2976: collection cells index the reference P_CENTER_POOLS display order, not
+// the C enum order. These accessors map a cell index to its item, unlocked or
+// undiscovered state, and per-set art/order data; the art, tooltip and input
+// guard all read the same mapping.
+int game_collection_item_id(int cat, int cell);
+bool game_collection_item_is_locked(int cat, int cell);
+bool game_collection_booster_at(int cell, int *type, int *size, int *image);
+int game_booster_valid_images(int type, int size);
+int game_collection_blind_id(int cell);        // 0 small, 1 big, 2 + BOSS_TYPE_* for a boss
+int game_collection_blind_atlas_row(int cell); // BlindChips.png row from reference pos.y
 int game_deck_win_stake_any(void);           // highest stake cleared on any deck (-1 = none)
 bool game_deck_unlocked(int deck);           // run-setup deck gate (reference back.lua)
 bool game_joker_unlocked(int type);          // shop joker gate (reference game.lua)
 void game_mark_voucher_discovered(int vt);
 void game_mark_booster_discovered(int type, int size);
+void game_mark_booster_variant_discovered(int type, int size, int image);
 void game_mark_tag_discovered(int type);
 void game_mark_blind_discovered(int blind, int boss_type);
 void game_mark_card_mods_discovered(const struct Card *c); // enhancement+seal+edition
@@ -138,12 +166,23 @@ const char *game_util_get_boss_name(int boss_type);
 // ABILITY site must ask this, not current_boss — otherwise The Psychic's
 // five-card rule applies on the Small blind.
 int game_util_active_boss(void);
+// #2933: Blind:disable() — one-way for the active blind; a disabled blind
+// stays named but its ability, debuffs, hand restrictions and score modifier
+// are off (blind.lua:356-415).
+bool game_util_boss_is_disabled(void);
+void game_util_disable_boss(void);
 uint32_t game_util_get_boss_colour(int boss_type);
 double game_util_get_boss_mult(int boss_type);
+double game_util_get_effective_boss_mult(int boss_type);
+bool game_util_is_showdown_boss(int boss_type);
+int game_util_get_boss_reward(int boss_type);
 int game_util_pick_boss_blind(int ante);
 bool game_util_is_card_debuffed_by_boss(struct Card *card, int boss_type);
 int game_util_get_boss_debuff_suit(int boss_type);
 bool game_util_can_play_hand();
+void game_util_apply_hand_start_boss_effects(void);
+void game_util_apply_hand_modify_boss_effects(void);
+void game_util_update_most_played_poker_hand(void);
 
 // #1539: pre-play warning that the boss will reject the hand being selected.
 // The reference warns while highlighting (cardarea.lua:162-171 arms

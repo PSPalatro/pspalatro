@@ -53,18 +53,89 @@ case " $OUT " in
     *) bad "--core did not add the core set: $OUT" ;;
 esac
 
-case_set "shared infra" "src/ui.h"
+case_set "shared infra global" "src/global.h"
 [ "$(printf '%s' "$OUT" | wc -w | tr -d ' ')" = "$TOTAL" ] \
-    && ok "a shared-infra change widens to all $TOTAL screens" \
-    || bad "src/ui.h selected $(printf '%s' "$OUT" | wc -w | tr -d ' ') screens"
+    && ok "a global shared-infra header still claims all $TOTAL screens" \
+    || bad "src/global.h selected $(printf '%s' "$OUT" | wc -w | tr -d ' ') screens"
+
+case_set "shared infra draw api" "src/draw_api.h"
+[ "$(printf '%s' "$OUT" | wc -w | tr -d ' ')" = "$TOTAL" ] \
+    && ok "draw_api.h still claims all $TOTAL screens" \
+    || bad "src/draw_api.h selected $(printf '%s' "$OUT" | wc -w | tr -d ' ') screens"
+
+case_set "shared infra partial closure" "src/automated_events.c"
+[ "$OUT" = "shop:3 runinfo:8 booster:9 booster_hand:14" ] \
+    && ok "a shared_infra file claims exactly the screens whose closure reaches it" \
+    || bad "src/automated_events.c selected '$OUT'"
+
+case_set "shared infra unreachable closure" "src/archive.c"
+[ -z "$OUT" ] && ok "a shared_infra file reached by no screen claims no screen" \
+    || bad "src/archive.c selected '$OUT'"
+
+printf 'src/archive.c\n' >"$WORK/changed"
+ZERO_REASON=$(bash "$SCOPE" --changed-file "$WORK/changed" 2>&1 >/dev/null)
+case "$ZERO_REASON" in
+    *"src/archive.c"*"no screen"*"frame closure"*|*"src/archive.c"*"frame closure"*"no screen"*)
+        ok "an unreachable shared_infra reason names the file and closure result" ;;
+    *) bad "unreachable shared_infra reason was: $ZERO_REASON" ;;
+esac
 
 case_set "docs only" "docs/README.md"
 [ -z "$OUT" ] && ok "a diff that touches no declared source derives an empty set" \
     || bad "docs-only derived '$OUT'"
 
+# #2567: a changed build number (HEAD's commit count differs from the base)
+# claims the screens golden.json names in `build_number_screens`, even when no
+# source path is in the diff. Unchanged build number adds nothing.
+printf '' > "$WORK/changed"
+OUT=$(bash "$SCOPE" --changed-file "$WORK/changed" --base HEAD --quiet)
+[ -z "$OUT" ] && ok "an unchanged build number adds no screens" \
+    || bad "unchanged build number added '$OUT'"
+OUT=$(bash "$SCOPE" --changed-file "$WORK/changed" --base HEAD~1 --quiet)
+[ "$OUT" = "menu:0 title:4" ] \
+    && ok "a changed build number selects the golden.json build-number screens" \
+    || bad "changed build number selected '$OUT'"
+printf 'docs/README.md\n' > "$WORK/changed"
+OUT=$(bash "$SCOPE" --changed-file "$WORK/changed" --base HEAD~1 --quiet)
+[ "$OUT" = "menu:0 title:4" ] \
+    && ok "a docs-only diff still selects menu and title when the build number changed" \
+    || bad "docs-only diff with changed build number selected '$OUT'"
+REASONS=$(bash "$SCOPE" --changed-file "$WORK/changed" --base HEAD~1 2>&1 >/dev/null)
+case "$REASONS" in
+    *"build number changed"*"menu:0"*|*"menu:0"*"build number changed"*)
+        ok "the changed-build-number reason names the screen and reason" ;;
+    *) bad "changed-build-number reason was: $REASONS" ;;
+esac
+
 case_set "undeclared file" "src/not_a_file_any_screen_declares.c"
 [ -z "$OUT" ] && ok "a source no screen declares derives nothing (the closure check names it)" \
     || bad "undeclared file derived '$OUT'"
+
+# #2569: an untracked new file inherits the screens declaring siblings in its
+# directory; with no declared sibling it still sweeps every screen.
+printf '' > "$WORK/changed"
+printf 'src/screen/shop.h\n' > "$WORK/untracked"
+OUT=$(bash "$SCOPE" --changed-file "$WORK/changed" --untracked-file "$WORK/untracked" --quiet)
+[ "$OUT" = "shop:3 runinfo:8 booster:9 booster_hand:14" ] \
+    && ok "a new header inherits its module siblings' screens" \
+    || bad "new sibling header selected '$OUT'"
+REASONS=$(bash "$SCOPE" --changed-file "$WORK/changed" --untracked-file "$WORK/untracked" 2>&1 >/dev/null)
+case "$REASONS" in
+    *"src/screen/shop.h"*"inherited"*"src/screen/shop.c"*)
+        ok "the new-file reason names the file, sibling and inheritance" ;;
+    *) bad "new-file reason did not name file/sibling: $REASONS" ;;
+esac
+
+printf 'src/new_module/new.c\n' > "$WORK/untracked"
+OUT=$(bash "$SCOPE" --changed-file "$WORK/changed" --untracked-file "$WORK/untracked" --quiet)
+[ "$(printf '%s' "$OUT" | wc -w | tr -d ' ')" = "$TOTAL" ] \
+    && ok "a new file with no declared sibling still sweeps all $TOTAL screens" \
+    || bad "new orphan file selected '$(printf '%s' "$OUT" | wc -w | tr -d ' ') screens'"
+REASONS=$(bash "$SCOPE" --changed-file "$WORK/changed" --untracked-file "$WORK/untracked" 2>&1 >/dev/null)
+case "$REASONS" in
+    *"src/new_module/new.c"*"no declared sibling"*) ok "the orphan sweep names why it widened" ;;
+    *) bad "orphan sweep reason missing: $REASONS" ;;
+esac
 
 # The reasons are the other half of the contract: a scoped run must say why.
 printf 'src/screen/shop.c\n' >"$WORK/changed"

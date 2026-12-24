@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-REPO="${PSP_LATRO_REPO:-PSPalatro/pspalatro}"
+REPO="${PSP_LATRO_REPO:-scotthawes/PSP-latro}"
 DAYS=3
 APPLY=0
 POOLS=both

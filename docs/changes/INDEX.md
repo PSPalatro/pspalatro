@@ -174,7 +174,7 @@ tags: [index]
 | 1581 | CHG-1581-orientation-retired-path.md | ORIENTATION-v1.6.md keeps its audit figures but stops pointing at the retired src/generated/, so check-context and make pre-merge-check can reach green on main | build agent | 2026-09-19 |
 | 1565 | CHG-1565-check-test-targets-rule.md | check-test-targets sees the third direction: a target wired and defined before all: but carrying no build rule, which make builds via its built-in pattern and links broken | build agent | 2026-09-19 |
 | 1559 | CHG-1559-mainline-checkout-guard.md | A checkout's `main` is a local branch: judge it against the integration tip, and report a missing integration ref as MISSING, never as a diverged one (#1559) | build agent | 2026-09-19 |
-| 012 | CHG-012-ci-gate-fixes.md | CI-gate fixes: dSYM gitignore + a branch-local change-record gate | PSPalatro | 2026-09-08 |
+| 012 | CHG-012-ci-gate-fixes.md | CI-gate fixes: dSYM gitignore + a branch-local change-record gate | scotthawes | 2026-09-08 |
 | 1025 | CHG-1025-ci-stay-disabled.md | Owner decision: GitHub Actions stays `disabled_manually` — all six jobs failed on dispatch | orchestrator | 2026-08-14 |
 | 1026 | CHG-1026-psp1000-debug-carve.md | DEBUG build stopped booting on PSP-1000 (24 MiB user partition) — carve the static image | work-horse | 2026-08-15 |
 | 1070 | CHG-1070-idle-motion-seconds-clock.md | Idle-tilt clock: frame count to seconds, per the reference spec | work-horse | 2026-08-15 |
@@ -322,7 +322,7 @@ tags: [index]
 | 1927 | CHG-1927-sfx-caller-return-address.md | Log the SFX caller's return address, so the eight SFX_CARD_FAN plays can be attributed with addr2line instead of nearest-symbol guessing | build agent | 2026-09-28 |
 | 1909 | CHG-1909-blind-guard-must-not-return.md | scope the #1819 blind guard; a bitmask input stub so the control bites | build agent | 2026-09-28 |
 | 1907 | CHG-1907-dotfile-path-blind-spot.md | Fix the dead .opencode/ pointer in AGENTS.md and the REPO_PATH prefix blind spot that hid it | build agent | 2026-09-28 |
-| 1758 | CHG-1758-macro-redefined-warnings.md | Remove duplicate COLOR_YELLOW and COLOR_DARK_GREY_2 macros from types.h — eliminates ~1500 -Wmacro-redefined warnings | PSPalatro | 2026-09-22 |
+| 1758 | CHG-1758-macro-redefined-warnings.md | Remove duplicate COLOR_YELLOW and COLOR_DARK_GREY_2 macros from types.h — eliminates ~1500 -Wmacro-redefined warnings | scotthawes | 2026-09-22 |
 | 1915 | CHG-1915-runinfo-golden-re-record.md | re-record the stale runinfo golden after three sidebar changes | build agent | 2026-09-28 |
 | 1904 | CHG-1904-blind-panel-position-and-state.md | seat the blind panel against the bottom edge, and tint the baked panel texture so the selectable blind reads in colour | build agent | 2026-09-28 |
 | 1887 | CHG-1887-repair-table-rows.md | Repair 44 malformed table rows in 5 documents | build agent | 2026-09-28 |

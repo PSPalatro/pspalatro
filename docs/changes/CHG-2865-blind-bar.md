@@ -7,7 +7,7 @@ tags: [ingame,panel,ui]
 
 # CHG-2865-blind-bar
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2865
+Issue: https://github.com/scotthawes/PSP-latro/issues/2865
 
 ## What was there
 

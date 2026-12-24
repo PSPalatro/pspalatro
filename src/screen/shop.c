@@ -556,9 +556,11 @@ void game_draw_shop(void) {
                 _cp[_cn] = game_util_get_voucher_price();
                 break;
             case ITEM_TYPE_CARD:
-                _cp[_cn] = 1;
+                _cp[_cn] = game_util_get_card_buy_price(&_it->info.card);
                 break;
             }
+            if (_it->couponed)
+                _cp[_cn] = 0;
             _cn++;
         }
 
@@ -607,7 +609,7 @@ void game_draw_shop(void) {
             _cu[_cn] = _u;
             _cuv[_cn] = _v;
             _sold[_cn] = !_bs->available;
-            _cp[_cn] = game_util_get_booster_price(&_bs->booster);
+            _cp[_cn] = _bs->booster.couponed ? 0 : game_util_get_booster_price(&_bs->booster);
             _kind[_cn] = 2; // #999: booster frame overlay
             _cn++;
         }
@@ -688,14 +690,17 @@ void game_draw_shop(void) {
 
             // ── Draw card art at adjusted position ──
             _DRAW(&_dummy, (int)(_cw[_i] * _tot), (int)(_ch[_i] * _tot), _ct[_i], _cu[_i], _cuv[_i]);
-            // #999: static stickers on shop-single jokers (eternal/perishable/rental)
-            // #1065: "Display Stickers in Run" toggle gates the in-run badges.
+            // #999: static ability stickers on shop-single jokers (eternal/
+            // perishable/rental) are unconditional; #2943: earned win sticker
+            // is gated by the Display Stickers setting (reference
+            // card.lua:4480-4502).
             if (_kind[_i] == 0 && _i < g_game_state.shop.total_items &&
                 g_game_state.shop.items[_i].type == ITEM_TYPE_JOKER) {
                 struct Joker *_sj = &g_game_state.shop.items[_i].info.joker;
-                if (g_settings.run_stake_stickers)
-                    joker_draw_stickers(_sj, _dummy.x, _dummy.y, _cw[_i] * _tot, _ch[_i] * _tot,
-                                        _dummy.angle + _dummy.juice_angle, _dummy.alpha);
+                joker_draw_stickers(_sj, _dummy.x, _dummy.y, _cw[_i] * _tot, _ch[_i] * _tot,
+                                    _dummy.angle + _dummy.juice_angle, _dummy.alpha);
+                joker_draw_win_sticker(_sj, _dummy.x, _dummy.y, _cw[_i] * _tot, _ch[_i] * _tot,
+                                       _dummy.angle + _dummy.juice_angle, _dummy.alpha);
             }
 
             // Rarity indicator dots (jokers only, not sold)
@@ -773,7 +778,7 @@ void game_draw_shop(void) {
                 int _lc = g_game_state.consumables.item_count > 0 ? g_game_state.consumables.item_count - 1 : -1;
                 if (_lc >= 0 && _lc < 2) {
                     struct ConsumableItem *_it = &g_game_state.consumables.items[_lc];
-                    struct DrawObject *_ld = (_it->type == ITEM_TYPE_PLANET) ? &_it->planet.draw : &_it->tarot.draw;
+                    struct DrawObject *_ld = game_consumable_draw(_it);
                     if (!move_spring_settled(_ld->x, _ld->spring_vx, _ld->final_x) ||
                         !move_spring_settled(_ld->y, _ld->spring_vy, _ld->final_y))
                         _buy_fly_active = true;
@@ -797,23 +802,31 @@ void game_draw_shop(void) {
                         _sx -= (_jw - 34.0f) / 2.0f;
                         _sy -= (_jh - 46.0f) / 2.0f;
                     }
-                    const struct JokerType *_jt = &g_joker_types[g_game_state.jokers.jokers[_ji].type];
+                    struct Joker *_oj = &g_game_state.jokers.jokers[_ji];
+                    const struct JokerType *_jt = &g_joker_types[_oj->type];
                     int _tex;
                     float _u, _v;
                     int _tw;
                     game_item_tile(ITEM_TYPE_JOKER, _jt, &_tex, &_u, &_v, &_tw);
                     if (_tex < 0)
                         continue;
+                    // #2875: draw the edition on the owned row too — shop targets
+                    // such as Ectoplasm used from a pack become Negative while the
+                    // player is looking at this row.
+                    int _jed = (int)_oj->edition;
+                    card_draw_edition_begin(_jed);
                     graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
                     graphics_draw_quad(_sx, _sy, (int)_jw, (int)_jh, _u, _v, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                        COLOR_RGBA_WHITE);
+                    card_draw_edition_end(_jed);
                     graphics_set_no_texture();
-                    // #999: static sticker badges + debuff X on owned shop jokers
-                    // #1065: "Display Stickers in Run" toggle gates in-run badges.
-                    if (g_settings.run_stake_stickers)
-                        joker_draw_stickers(&g_game_state.jokers.jokers[_ji], _sx, _sy, _jw, _jh, 0.0f,
-                                            g_game_state.jokers.jokers[_ji].draw.alpha);
-                    if (g_game_state.jokers.jokers[_ji].debuffed)
+                    card_draw_edition_overlay(&_oj->draw, _jed, _sx, _sy, _jw, _jh, 0.0f);
+                    // #999: static ability sticker badges + debuff X on owned
+                    // shop jokers; #2943: win sticker gated by the Display
+                    // Stickers setting (reference card.lua:4480-4502).
+                    joker_draw_stickers(_oj, _sx, _sy, _jw, _jh, 0.0f, _oj->draw.alpha);
+                    joker_draw_win_sticker(_oj, _sx, _sy, _jw, _jh, 0.0f, _oj->draw.alpha);
+                    if (_oj->debuffed)
                         card_draw_debuff_overlay(_sx, _sy, _jw, _jh);
                 }
             }
@@ -840,10 +853,14 @@ void game_draw_shop(void) {
                     int _tw;
                     game_item_tile(ITEM_TYPE_JOKER, _jt, &_tex, &_u, &_v, &_tw);
                     if (_tex >= 0) {
+                        int _fed = (int)_fj->edition;
+                        card_draw_edition_begin(_fed);
                         graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
                         graphics_draw_quad(_fx, _fy, _fw, CARD_HEIGHT, _u, _v, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                            COLOR_RGBA_WHITE);
+                        card_draw_edition_end(_fed);
                         graphics_set_no_texture();
+                        card_draw_edition_overlay(&_fj->draw, _fed, _fx, _fy, _fw, CARD_HEIGHT, 0.0f);
                     }
                 }
                 shop_draw_flying_tag(_fx, _fy);
@@ -860,7 +877,7 @@ void game_draw_shop(void) {
                 int _lc = g_game_state.consumables.item_count > 0 ? g_game_state.consumables.item_count - 1 : -1;
                 if (_lc >= 0 && _lc < 2) {
                     struct ConsumableItem *_it = &g_game_state.consumables.items[_lc];
-                    struct DrawObject *_ld = (_it->type == ITEM_TYPE_PLANET) ? &_it->planet.draw : &_it->tarot.draw;
+                    struct DrawObject *_ld = game_consumable_draw(_it);
                     if (!move_spring_settled(_ld->x, _ld->spring_vx, _ld->final_x) ||
                         !move_spring_settled(_ld->y, _ld->spring_vy, _ld->final_y))
                         _cons_fly_active = true;
@@ -897,10 +914,14 @@ void game_draw_shop(void) {
                         continue;
                     if (_tex < 0)
                         continue;
+                    int _ced = game_consumable_edition(_con);
+                    card_draw_edition_begin(_ced);
                     graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
                     graphics_draw_quad(_sx, _sy, (int)_cw2, (int)_ch2, _u, _v, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                        COLOR_RGBA_WHITE);
+                    card_draw_edition_end(_ced);
                     graphics_set_no_texture();
+                    card_draw_edition_overlay(game_consumable_draw(_con), _ced, _sx, _sy, _cw2, _ch2, 0.0f);
                 }
             }
 
@@ -911,7 +932,7 @@ void game_draw_shop(void) {
             if (_cons_fly_active && g_game_state.consumables.item_count > 0 &&
                 g_game_state.consumables.item_count - 1 < 2) {
                 struct ConsumableItem *_fc = &g_game_state.consumables.items[g_game_state.consumables.item_count - 1];
-                struct DrawObject *_fd = (_fc->type == ITEM_TYPE_PLANET) ? &_fc->planet.draw : &_fc->tarot.draw;
+                struct DrawObject *_fd = game_consumable_draw(_fc);
                 float _fx = _fd->x, _fy = _fd->y;
                 float _fw = CARD_WIDTH * g_shop_buy_flip_w;
                 if (_fw < 2.0f)
@@ -935,10 +956,14 @@ void game_draw_shop(void) {
                         _tw = 0;
                     }
                     if (_tex >= 0) {
+                        int _fced = game_consumable_edition(_fc);
+                        card_draw_edition_begin(_fced);
                         graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
                         graphics_draw_quad(_fx, _fy, _fw, CARD_HEIGHT, _u, _v, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                            COLOR_RGBA_WHITE);
+                        card_draw_edition_end(_fced);
                         graphics_set_no_texture();
+                        card_draw_edition_overlay(_fd, _fced, _fx, _fy, _fw, CARD_HEIGHT, 0.0f);
                     }
                 }
                 shop_draw_flying_tag(_fx, _fy);

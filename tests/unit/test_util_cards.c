@@ -492,16 +492,18 @@ static void test_contains_two_pair(void) {
         expect_shape(h, 5, true, "two pair is order-independent (Q,5,Q,5,3)");
     }
 
-    /* Full house -- the reported defect. */
+    /* Full house -- #2927: reference evaluate_poker_hand (misc_functions.lua:
+     * 504-519) populates results["Two Pair"] when #parts._3 == 1 and
+     * #parts._2 == 1, so the predicate matches the reference for both orders. */
     {
         const uint8_t h[] = {CARD_RANK_3, CARD_RANK_3, CARD_RANK_7, CARD_RANK_7, CARD_RANK_7};
-        expect_shape(h, 5, false, "full house (3,3,7,7,7) is NOT two pair");
+        expect_shape(h, 5, true, "full house (3,3,7,7,7) counts as two pair (reference)");
     }
     /* The same full house with the triple FIRST: after sorting the shape is
-     * identical, and a run-length scan must reject it symmetrically. */
+     * identical, and a run-length scan must accept it symmetrically. */
     {
         const uint8_t h[] = {CARD_RANK_7, CARD_RANK_7, CARD_RANK_7, CARD_RANK_3, CARD_RANK_3};
-        expect_shape(h, 5, false, "full house (7,7,7,3,3) is NOT two pair");
+        expect_shape(h, 5, true, "full house (7,7,7,3,3) counts as two pair (reference)");
     }
     /* Four of a kind plus a kicker: the run is 4, never a pair. */
     {

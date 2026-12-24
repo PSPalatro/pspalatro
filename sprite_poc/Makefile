@@ -1,7 +1,7 @@
 # sprite_poc — standalone PSP sprite render PoC (PSPGU, no PSPGL).
 # Builds EBOOT.PBP, deploys it + PNGs to the PPSSPP memstick, and runs it.
 
-PATH := $(HOME)/pspdev/bin:$(PATH)
+PATH := /Users/Scott/pspdev/bin:$(PATH)
 
 PSPSDK = $(shell psp-config --pspsdk-path)
 PPSSPP = /opt/homebrew/bin/PPSSPP

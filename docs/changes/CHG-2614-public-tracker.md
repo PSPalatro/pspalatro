@@ -124,7 +124,7 @@ emulator surfaces belong to `make landing-gate`, which this docs-only change doe
   §0.5 as the in-tree one. The **script** no longer carries the slug: its fixtures use
   `otherorg/repo`, and the private-slug fixture is assembled from parts (`"PSP" + "-" + "latro"`)
   because the script ships if the tree is copied.
-- The public slug is `PSPalatro/PSPalatro` (the rename #2606 fixes), so every command in the
+- The public slug is `scotthawes/PSPalatro` (the rename #2606 fixes), so every command in the
   public document is already correct for the repo the move creates.
 - Follow-ups the decision owns, not this branch: enabling issues, creating the label set and the
   templates, and whether the private tracker stays the queue.

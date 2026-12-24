@@ -5,13 +5,36 @@ PPSSPP team's [pspautotests](https://github.com/hrydgard/pspautotests): the
 **game itself** writes its framebuffer at a fixed emulated frame, and the host
 compares that dump byte-for-byte against a committed golden.
 
+## Baseline status — frozen (#2585)
+
+**The committed 25-screen pixel baseline is frozen / known-red.** `make golden-status`
+is the cheap, runtime-free check: on current `main` it reports all 25 anchors
+stale, 309–792 commits behind, and a full `golden-sweep` matches 0/25. Change
+records since the UI/font work call this the standing decision not to re-record;
+`#2585` tracks the debt.
+
+- Do **not** run an untargeted `golden-sweep` or treat a pixel mismatch as a
+  branch regression while this section is in effect.
+- For handoff, use `make landing-gate LANDING_GATE_ARGS=--no-pixels` so the
+  cold-boot markers and CI state still judge the tree; the default pixel path
+  remains for a refreshed baseline.
+- The way back is one deliberate **all-25 refresh** from a runtime deployed from
+  the current tree (`make golden-status`, then `make golden-update
+  GOLDEN_UPDATE_ARGS='--screens "..."'` for every screen), verified screen by
+  screen; do not drip-feed individual re-records and call the baseline live.
+- Run `make golden-status` before any sweep or re-record. It exits 5 when any
+  screen is stale (a report, not a pixel verdict), 0 when all anchors are clean.
+
+The rest of this document describes how the gate works when the baseline is
+live.
+
 ## Files
 
 | File | Purpose |
 |---|---|
 | `<screen>_frame_120.raw` | Committed golden: 480x272 RGBA (522,240 bytes), the frame-120 dump for that screen |
 | `<screen>_frame_120.png` | Human-viewable preview (for @art-director / visual review) — asserted to decode to its `.raw` by `tests/unit/check_golden_fixtures.py` (#1728) |
-| `golden.json` | Metadata: PPSSPP version/backend, frame index, RNG seed, tolerance, and a `screens` map with each screen's `sha256`/`game_build` provenance plus its curated `sources` list (see below) |
+| `golden.json` | Metadata: PPSSPP version/backend, frame index, RNG seed, tolerance, `build_number_screens` (the frames that draw the commit-count label), and a `screens` map with each screen's `sha256`/`game_build` provenance plus its curated `sources` list (see below) |
 | `check_distinct.py` | Fails if two goldens are byte-identical — a gate whose goldens are all the same frame is not a gate |
 
 Screens the gate covers by default (`GOLDEN_SCREENS` in the Makefile, as
@@ -20,7 +43,7 @@ Screens the gate covers by default (`GOLDEN_SCREENS` in the Makefile, as
 
 | Screen | `RENDER_TEST_SCREEN` | Subject | Declared `sources` |
 |---|---|---|---|
-| `menu` | 0 | main menu (`GAME_STAGE_MENU`, the original single golden) | `src/screen/menu.c`, `src/ui/ui_menu.c` |
+| `menu` | 0 | main menu (`GAME_STAGE_MENU`, the original single golden) | `src/screen/menu.c`, `src/screen/stats.c`, `src/ui/ui_high_scores.c`, `src/ui/ui_menu.c`, `src/sidebar.h` |
 | `title` | 4 | boot splash — not a stage of its own, it is the `MENU_SPLASH` substage | `src/draw_ui.c` |
 | `blinds` | 1 | blind select (the `DEBUG_WARP_STAGE` stage number) | `src/screen/blinds.c`, `src/ui/sidebar.c` |
 | `ingame` | 2 | a dealt board | `src/screen/ingame.c`, `src/draw_gameplay.c`, `src/card_render.c`, `src/card_render_atlas.c`, `src/ui/sidebar.c`, `src/draw_deck_info.c` |
@@ -110,22 +133,42 @@ Two properties are worth knowing when reading the list:
   list with the screens each file's callers belong to.
 - **Shared draw code is deliberately absent** — the `shared_infra` list in
   `golden.json`, and the list is the authority: it is not restated here, because the
-  restatement is what drifted. It holds the files that move every screen's frame at
-  once (the draw core, the UI core, the stage background and tint, the global
-  headers), so naming one screen for them says nothing — a run that touches one
-  sweeps all 25. Before #2565 this list lived in `scripts/golden-fast.sh`, and its
-  four entries were not the six this paragraph named, so a change to the stage
-  background swept nothing. It is map data now, and both the scope and the check read
-  it from there.
+  restatement is what drifted. It holds files that span screens (the draw core, the
+  UI core, the stage background and tint, the global headers). #2602 makes the
+  scope consult the frame-source closure: a shared file claims the screens whose
+  declared sources reach it, global headers (`global.h`, `draw_api.h`) still claim
+  all 25, and a shared file reached by no screen claims none. Before #2565 this list
+  lived in `scripts/golden-fast.sh`, and its four entries were not the six this
+  paragraph named, so a change to the stage background swept nothing. It is map data
+  now, and both the scope and the check read it from there.
+
+  **Escape hatch for a provably harmless diff:** if the closure claims screens
+  but the change cannot move their frames (for example a comment-only edit in a
+  shared file), compare an explicit named set instead of the widened one:
+  `make golden-sweep GOLDEN_SWEEP_ARGS='--screens "menu:0 shop:3"'` (or
+  `make golden-test GOLDEN_SCREENS='...'`), and record the reason in the change
+  record. Do not weaken the map to silence the closure.
 - **`no_frame` is a claim the source checks.** A file listed there must reference no
   draw symbol and write no card transform, which is what the check enforces; a file
   that does is told to be declared instead. The remainder is a judgement recorded in
   the data, where it can be read — not one implied by absence.
 
 Because the map is file-level, the report is a *presumption*: a commit that
-touches a screen's file without moving its pixels (a build-number label, a
-comment) still flags it. That is the price of not needing a runtime, and the
+touches a screen's file without moving its pixels (a comment) still flags it. That is the price of not needing a runtime, and the
 reason the verdict is a report.
+
+## Build-number screens (#2567)
+
+The build number is `git rev-list --count HEAD`, and the menu and title frames
+draw the version label into their pixels. Those screens are named once, in
+`golden.json` under `build_number_screens`. When the commit count at the tip
+differs from the base being compared (or from a golden's anchor, for the stale
+report), both screens are treated as changed even when no source path moved:
+`golden-scope`, `golden-fast` and `golden-update` include them with a
+build-number reason, and `check-golden-stale.py` reports them stale for the
+build-number reason rather than "0 commits since the anchor". A docs-only diff
+with an unchanged commit count still compares zero screens; a committed docs
+change moves the two build-number screens.
 
 ## The preview is asserted, not decorative (#1728)
 
@@ -305,6 +348,12 @@ treat that file, not this prose, as the record of which build a frame came from.
 | title  | 188                  | 652                      | 3.5x     | 115              |
 | blinds | 0                    | 652                      | exact    | 0                |
 
+Those measurements predate the runtime TTF font work (#2951); on current `main`
+with fresh assets `menu` differs by 1,216 px over tolerance (the font and UI
+layout moved text far beyond the old label-only headroom). Treat the table as
+historical provenance, not a current guarantee; the baseline is frozen per
+`#2585` above.
+
 `blinds` is the control: zero pixels differ, so the label is the *entire*
 difference on the two screens that carry it. `title` is the worst case because
 its label is centred, so a shorter string (`v0.14.2` → `v2496`) shifts both
@@ -375,6 +424,7 @@ pool, and `make golden-test` / `make golden-sweep` remain the only pixel verdict
 ## Running it locally
 
 ```sh
+make golden-status      # runtime-free preflight; run before any sweep/re-record (#2585)
 make deploy-ppsspp      # once: flat assets (+ the archive IF `Balatro V0.11/game.love` exists)
 make golden-test        # build + boot + compare every screen (exit 1 on mismatch)
 make golden-update      # regenerate after an INTENTIONAL visual change
@@ -392,6 +442,13 @@ ls ~/.config/ppsspp/PSP/GAME/PSPalatro*/Balatro.exe   # which deploy dirs have t
 make golden-test GOLDEN_RUNTIME=~/.config/ppsspp/PSP/GAME/PSPalatro-<worktree-with-it>
 ```
 
+The runtime's flat assets must also come from the current tree: before
+recording a golden, run `make deploy`/`make deploy-ppsspp` (or
+`scripts/deploy-assets.sh <runtime-dir>`) so a newly added texture — such as
+`splash_square.t8` from #2688 — is present. Otherwise the game silently takes
+its procedural fallback and the capture records a fallback frame instead of the
+shipped render (#2859).
+
 `make golden-test` builds the EBOOT with `RENDER_TEST=1 FRAMEBUFFER_DUMP=1
 RENDER_TEST_SCREEN=<n>` on the same invocation as the build (the flag stamp
 re-evaluates on every `make`, so a separate flagless build would ship a binary
@@ -403,6 +460,10 @@ with `make golden-test GOLDEN_RUNTIME=/path/to/game/dir`. Budget ~90s per screen
 `GOLDEN_SCREENS=<name>:<n>` exists for iterating on one screen.
 
 ### Sweeping every screen (#1530)
+
+Before sweeping, run `make golden-status`: with the baseline frozen (#2585) a full
+sweep is known-red and takes ~13 minutes with a deployed runtime; it is not a
+branch verdict until the deliberate refresh.
 
 `make golden-test` loops `GOLDEN_SCREENS` under `set -e`: the **first** mismatch aborts the
 batch, so the screens after it are never compared, and a capture hiccup on screen 2 hides

@@ -1,0 +1,1 @@
+| 2935 | CHG-2935-deviation-register-reconciliation-sweep-closeout.md | Reconcile the card-effect sweep deviation register: validate matrix completeness/evidence, retain reviewed deviations, fix lost-round end_round divergence with regression and record final sweep verification | build agent | 2026-12-21 |

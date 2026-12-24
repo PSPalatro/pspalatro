@@ -21,6 +21,8 @@
 void game_input_update_run_info_trigger(void);
 void game_input_update_booster_items(bool no_input);
 void game_input_update_blind(bool no_input);
+void game_input_update_deck(bool no_input);
+void game_input_update_tag(bool no_input);
 void game_input_update_shop_singles(bool no_input);
 void game_input_update_shop_boosters(bool no_input);
 void game_input_update_joker(bool no_input);
@@ -38,6 +40,12 @@ extern bool g_test_button_pressed;
 extern unsigned int g_test_button_value;
 
 /* ── Recording stubs (strong — override the weak test_stubs.c versions) ── */
+/* #2927: shop exit must run Perkeo ending_shop hooks before leaving. */
+static int g_ending_shop_count = 0;
+void game_apply_ending_shop_jokers(void) {
+    g_ending_shop_count++;
+}
+
 static int g_goto_count = 0;
 static int g_last_stage = -1;
 static int g_last_sub = -1;
@@ -55,10 +63,13 @@ bool game_use_booster_item(void) { g_use_booster_count++; return true; }
  * handler pushes SELECT_BLIND, so counting that is how the test proves whether
  * a press started a blind. Signature matches events_api.h (variadic). */
 static int g_select_blind_count = 0;
+static int g_skip_blind_count = 0;
 void automated_event_push(int event_id, int num_params, ...) {
     (void)num_params;
     if (event_id == AUTOMATED_EVENT_SELECT_BLIND)
         g_select_blind_count++;
+    else if (event_id == AUTOMATED_EVENT_SKIP_BLIND)
+        g_skip_blind_count++;
 }
 
 static int g_pause_back_count = 0;
@@ -394,6 +405,87 @@ static void test_blind_focus_cycles_and_skips_passed(void) {
     g_game_state.ui_anim.highlighted_item = GAME_BLIND_SMALL;
 }
 
+/* #2964: the awarded tag is a reachable focus stop on blind select — LEFT from
+ * Skip Blind moves to the tag, RIGHT returns, UP returns to the blind, and
+ * CROSS on the tag inspects it without skipping. */
+static void test_blind_tag_is_focusable(void) {
+    printf("── test_blind_tag_is_focusable ──\n");
+    g_game_state.stage_state.stage = GAME_STAGE_BLINDS;
+    g_game_state.run.blind = GAME_BLIND_SMALL;
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND_SKIP;
+    g_game_state.ui_anim.highlighted_item = -1;
+
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_blind(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG);
+    printf("PASS: LEFT from Skip Blind focuses the awarded tag\n");
+
+    g_select_blind_count = 0;
+    g_skip_blind_count = 0;
+    press_button(INPUT_BUTTON_CROSS);
+    game_input_update_blind(false);
+    clear_buttons();
+    assert(g_select_blind_count == 0 && g_skip_blind_count == 0);
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG);
+    printf("PASS: CROSS on the tag inspects it without selecting/skipping\n");
+
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_blind(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP);
+    printf("PASS: RIGHT returns from tag to Skip Blind\n");
+
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_blind(false);
+    clear_buttons();
+    press_button(INPUT_BUTTON_UP);
+    game_input_update_blind(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND);
+    assert(g_game_state.ui_anim.highlighted_item == GAME_BLIND_SMALL);
+    printf("PASS: UP from tag returns to the current blind\n");
+}
+
+/* #2964: collected tags are reachable from the deck: UP enters TAG, LEFT/RIGHT
+ * cycles the queue, DOWN returns to DECK. */
+static void test_ingame_tags_are_focusable(void) {
+    printf("── test_ingame_tags_are_focusable ──\n");
+    g_game_state.stage_state.stage = GAME_STAGE_INGAME;
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
+    g_game_state.tags.tag_count = 2;
+    g_game_state.tags.tags[0].type = TAG_TYPE_SKIP;
+    g_game_state.tags.tags[1].type = TAG_TYPE_ETHEREAL;
+    g_game_state.ui_anim.tag_focus_index = 0;
+
+    press_button(INPUT_BUTTON_UP);
+    game_input_update_deck(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_TAG);
+    assert(g_game_state.ui_anim.tag_focus_index == 0);
+    printf("PASS: UP from deck enters the collected-tag focus zone\n");
+
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_tag(false);
+    clear_buttons();
+    assert(g_game_state.ui_anim.tag_focus_index == 1);
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_tag(false);
+    clear_buttons();
+    assert(g_game_state.ui_anim.tag_focus_index == 0);
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_tag(false);
+    clear_buttons();
+    assert(g_game_state.ui_anim.tag_focus_index == 1);
+    printf("PASS: LEFT/RIGHT cycles tags and wraps\n");
+
+    press_button(INPUT_BUTTON_DOWN);
+    game_input_update_tag(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_DECK);
+    printf("PASS: DOWN returns to the deck\n");
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
  *  #2034 — the opening beat gates the panel
  *
@@ -691,6 +783,49 @@ static void test_pause_overlay_repeat_nav(void)
 /* #2888: every direction must move. A shop with no packs (and no voucher) used to
  * swallow DOWN from the singles row, one of the dead keys that made the shop read
  * as unnavigable. */
+static void test_shop_exit_runs_ending_shop_jokers(void) {
+    printf("── test_shop_exit_runs_ending_shop_jokers ──\n");
+    g_game_state.stage_state.stage = GAME_STAGE_SHOP;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_SHOP_MAIN;
+    g_game_state.shop.booster_count = 1;
+    g_game_state.shop.items[0].available = true;
+    int before = g_ending_shop_count;
+
+    /* Next Round exit from every shop zone (TRIANGLE shortcut) and CROSS. */
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_SHOP_NEXT_ROUND;
+    press_button(INPUT_BUTTON_TRIANGLE);
+    game_input_update_shop_next_round(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 1);
+    assert(g_last_stage == GAME_STAGE_BLINDS);
+
+    press_button(INPUT_BUTTON_CROSS);
+    game_input_update_shop_next_round(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 2);
+
+    press_button(INPUT_BUTTON_TRIANGLE);
+    game_input_update_shop_reroll(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 3);
+
+    press_button(INPUT_BUTTON_TRIANGLE);
+    game_input_update_shop_singles(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 4);
+
+    press_button(INPUT_BUTTON_TRIANGLE);
+    game_input_update_shop_boosters(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 5);
+
+    press_button(INPUT_BUTTON_TRIANGLE);
+    game_input_update_shop_voucher(false);
+    clear_buttons();
+    assert(g_ending_shop_count == before + 6);
+    printf("PASS: all shop exits invoke game_apply_ending_shop_jokers\n");
+}
+
 static void test_shop_down_never_dead_ends(void)
 {
     printf("── test_shop_down_never_dead_ends ──\n");
@@ -718,6 +853,56 @@ static void test_shop_down_never_dead_ends(void)
     clear_buttons();
     assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_SHOP_NEXT_ROUND);
     printf("PASS: boosters DOWN with no voucher goes to Next Round\n");
+}
+
+/* Strong override of the weak test_stubs no-op: actually cycles the speed on
+ * the focused settings node, so the pause→Settings forwarding is observable. */
+static int g_speed_cycle_calls = 0;
+static int g_speed_cycle_dir = 0;
+void ui_settings_speed_cycle(struct UINode *self, int direction) {
+    g_speed_cycle_calls++;
+    g_speed_cycle_dir = direction;
+    if (!self || !self->ref_ptr)
+        return;
+    float *speed = (float *)self->ref_ptr;
+    int idx = 0;
+    for (int i = 0; i < GAME_SPEED_COUNT; i++)
+        if (fabsf(*speed - g_game_speed_factors[i]) < 0.001f)
+            idx = i;
+    idx = (idx + direction + GAME_SPEED_COUNT) % GAME_SPEED_COUNT;
+    *speed = g_game_speed_factors[idx];
+}
+
+/* #2527: pause -> Settings must forward LEFT/RIGHT to the focused Game Speed
+ * control; #2762 fixed the routing, this pins it. */
+static void test_pause_settings_game_speed_cycle(void) {
+    printf("── test_pause_settings_game_speed_cycle ──\n");
+    struct UINode speed_node;
+    memset(&speed_node, 0, sizeof(speed_node));
+    speed_node.ref_type = UI_REF_FLOAT;
+    speed_node.ref_ptr = &g_settings.speed;
+    g_focused_node = &speed_node;
+    g_pause_show_settings = true;
+    g_settings.speed = 1.0f;
+    g_speed_cycle_calls = 0;
+
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_pause_overlay(false);
+    clear_buttons();
+    assert(g_speed_cycle_calls == 1);
+    assert(g_speed_cycle_dir == 1);
+    assert(g_settings.speed == 2.0f);
+
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_pause_overlay(false);
+    clear_buttons();
+    assert(g_speed_cycle_calls == 2);
+    assert(g_speed_cycle_dir == -1);
+    assert(g_settings.speed == 1.0f);
+
+    g_focused_node = NULL;
+    g_pause_show_settings = false;
+    printf("PASS: pause Settings RIGHT/LEFT cycles Game Speed 1x -> 2x -> 1x\n");
 }
 
 static void test_shop_dpad_repeat_nav(void)
@@ -1072,6 +1257,8 @@ int main(void)
     test_blind_select_only_starts_current_blind();
     test_blind_focus_cycles_and_skips_passed();
     test_blind_up_reaches_the_tray();
+    test_blind_tag_is_focusable();
+    test_ingame_tags_are_focusable();
     test_booster_beat_swallows_input();
     test_booster_beat_skippable();
     test_booster_reveal_schedule_is_prefixed_not_stretched();
@@ -1087,6 +1274,11 @@ int main(void)
 
     printf("\n");
 
+    test_pause_settings_game_speed_cycle();
+
+    printf("\n");
+
+    test_shop_exit_runs_ending_shop_jokers();
     test_shop_down_never_dead_ends();
     test_shop_dpad_repeat_nav();
 

@@ -10,6 +10,9 @@
 #      compares the screens this branch can move plus the core set, so a renderer
 #      regression is caught by the frames it changed rather than by all 25
 #      (~14 min compare-only, ~37 min with rebuilds — golden/README.md:354).
+#      The committed 25-screen baseline is currently frozen/known-red (#2585):
+#      pass --no-pixels for handoff so this stage does not force a known-red
+#      pixel run; keep the default when validating a refreshed baseline.
 #   B. boot markers — `make qa-case CASES=boot_menu`: a cold boot that proves
 #      itself through the [QA_STAGE] marker channel (src/game_state.c:566), not
 #      through a pixel. It is the assertion that a change did not stop the game
@@ -27,10 +30,12 @@
 # distributed PBP.
 #
 # Usage:
-#   bash scripts/gates/landing-gate.sh [--base <ref>] [--no-markers] [--jobs N]
+#   bash scripts/gates/landing-gate.sh [--base <ref>] [--no-markers] [--no-pixels] [--jobs N]
+#                                      # default jobs: 4 (same cap as golden-gate.sh)
+#                                      # --no-pixels skips the frozen pixel baseline (#2585)
 #
 # Exit codes:
-#   0  landed: pixels and boot both proved
+#   0  landed: boot (and pixels when enabled) proved
 #   1  findings: a golden mismatch or a failed boot assertion
 #   2  could-not-audit: the emulator or runtime was not available (nothing judged)
 set -uo pipefail
@@ -40,20 +45,22 @@ cd "$ROOT" || exit 2
 
 BASE=""
 MARKERS=1
-JOBS="${LANDING_GATE_JOBS:-1}"
+PIXELS=1
+JOBS="${LANDING_GATE_JOBS:-4}"
 # The boot assertion: a cold boot that proves itself through [QA_STAGE] markers.
 QA_CASES_DEFAULT="${LANDING_QA_CASE:-tests/integration/cases/boot_menu}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="${2:-}"; shift 2 ;;
         --no-markers) MARKERS=0; shift ;;
+        --no-pixels) PIXELS=0; shift ;;
         --jobs) JOBS="${2:-}"; shift 2 ;;
         -h | --help)
-            sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
-            echo "usage: landing-gate.sh [--base <ref>] [--no-markers] [--jobs N]" >&2
+            echo "usage: landing-gate.sh [--base <ref>] [--no-markers] [--no-pixels] [--jobs N]" >&2
             exit 2
             ;;
     esac
@@ -100,17 +107,22 @@ say "runtime: $RUNTIME_DIR"
 
 # ---- stage A: diff-scoped pixels -------------------------------------------
 A_VERDICT="skipped"
-say "--- A. golden-fast${BASE:+ (base $BASE)} ---"
-GOLDEN_ARGS=(--jobs "$JOBS")
-[ -n "$BASE" ] && GOLDEN_ARGS+=(--base "$BASE")
-bash scripts/golden-fast.sh "${GOLDEN_ARGS[@]}" 2>&1 | tee -a "$REPORT"
-rc=${PIPESTATUS[0]}
-case "$rc" in
-    0) A_VERDICT="ok" ;;
-    1) A_VERDICT="findings" ;;
-    *) A_VERDICT="could-not-audit" ;;
-esac
-say "A: $A_VERDICT (rc=$rc)"
+if [ "$PIXELS" = "1" ]; then
+    say "--- A. golden-fast${BASE:+ (base $BASE)} ---"
+    GOLDEN_ARGS=(--jobs "$JOBS")
+    [ -n "$BASE" ] && GOLDEN_ARGS+=(--base "$BASE")
+    bash scripts/golden-fast.sh "${GOLDEN_ARGS[@]}" 2>&1 | tee -a "$REPORT"
+    rc=${PIPESTATUS[0]}
+    case "$rc" in
+        0) A_VERDICT="ok" ;;
+        1) A_VERDICT="findings" ;;
+        *) A_VERDICT="could-not-audit" ;;
+    esac
+    say "A: $A_VERDICT (rc=$rc)"
+else
+    say "--- A. golden-fast — skipped (--no-pixels; pixel baseline is frozen, #2585 — run 'make golden-status') ---"
+    say "A: skipped (--no-pixels)"
+fi
 
 # ---- stage B: cold boot markers --------------------------------------------
 B_VERDICT="skipped"

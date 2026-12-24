@@ -76,7 +76,8 @@ void debug_log_memory(void) {
     dbg_begin(DBG_CAT_MEMORY, DBG_LVL_INFO, "memory");
     dbg_int("free_kb", (int64_t)free_kb);
     dbg_int("max_block_kb", (int64_t)max_block_kb);
-    dbg_int("total_kb", 32 * 1024);
+    // #2680: no total_kb field — it was hardcoded 32 * 1024, not measured, and
+    // the SDK has no sceKernel call that reports the partition size.
     dbg_end();
 }
 

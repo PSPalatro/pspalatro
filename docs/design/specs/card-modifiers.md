@@ -138,37 +138,57 @@ struct Joker
 
 ## 4. Enhancement Effects
 
-| Enhancement | Effect | Scoring Phase | Card Predicate |
-|-------------|--------|--------------|----------------|
-| Bonus | +30 Chips when scored | `SCORE_ENHANCEMENT` | — |
-| Mult | +4 Mult when scored | `SCORE_ENHANCEMENT` | — |
-| Wild | Considered every suit simultaneously | Pre-scoring suit eval | `card_is_wild()` at `types.h:242` |
-| Glass | X2 Mult when scored, 1 in 4 chance to destroy card after scoring | `SCORE_ENHANCEMENT` + `SCORE_POST_DEBUFF` | `card_is_glass()` at `types.h:243` |
-| Steel | X1.5 Mult while held in hand | `SCORE_STEEL_TRIGGER` | `card_is_steel()` at `types.h:244` |
-| Stone | +50 Chips, no rank/suit, always scores | `SCORE_STONE_CHECK` | `card_is_stone()` at `types.h:241` |
-| Gold | $3 if held in hand at end of round | `SCORE_GOLD_CHECK` | — |
-| Lucky | 1 in 5 chance +20 Mult AND 1 in 15 chance $20 (both roll separately) | `SCORE_LUCKY_ROLL` | — |
+| Enhancement | Effect | C implementation | Card Predicate |
+|-------------|--------|------------------|----------------|
+| Bonus | +30 Chips when scored | `SCORE_ENHANCEMENTS` (`events_score.c`) | `CARD_ENHANCEMENT_BONUS` |
+| Mult | +4 Mult when scored | `SCORE_ENHANCEMENTS` | `CARD_ENHANCEMENT_MULT` |
+| Wild | Counts as every suit for suit/flush checks; debuffed Wild loses the wildcard effect in flush calculation and falls back to its base suit | `util_cards.c` (`game_util_is_card_suit`, `game_util_are_2_cards_same_suit`), `game_poker_eval.c` | `card_is_wild()` at `types.h` |
+| Glass | X2 Mult when scored; after scoring rolls 1 in 4 once per scoring Glass card to shatter; Glass Joker +0.75x, Canio +1x if face | `SCORE_ENHANCEMENTS`, `CHECK_GLASS_CARDS` / `GLASS_SHATTER_REMOVE` | `card_is_glass()` at `types.h` |
+| Steel | X1.5 Mult while held in hand during hand scoring (not when played) | `SCORE_HAND` | `card_is_steel()` at `types.h` |
+| Stone | +50 Chips (+ perma bonus), no rank/suit; every played Stone is appended to the scoring hand as a pure card | `game_util_get_card_chips`, `game_set_scoring_cards_in_played_hand` | `card_is_stone()` at `types.h` |
+| Gold | $3 if held in hand at the end of a won round; no play-time scoring effect | `apply_end_of_round_held_card_effects` (`SCORE_END_ROUND`) | `CARD_ENHANCEMENT_GOLD` |
+| Lucky | 1 in 5 chance +20 Mult AND independent 1 in 15 chance $20 (`pseudorandom('lucky_mult')` / `'lucky_money'`); either triggers Lucky Cat +0.25x | `SCORE_ENHANCEMENTS` | `CARD_ENHANCEMENT_LUCKY` |
 
 ### Enhancement scoring flow
 
-Enhancement effects fire during `events_score.c` in sub-stages of the scoring coroutine:
+Enhancement effects fire during `events_score.c` in the real scoring coroutine; reference
+order is `eval_card` card fields then individual Joker effects (`card.lua:976-1091`,
+`functions/common_events.lua:580-656`, `functions/state_events.lua:648-780`):
 
-1. **`SCORE_ENHANCEMENT`**: Bonus (+30 chips), Mult (+4 mult), Glass (×2 mult)
-2. **`SCORE_STEEL_TRIGGER`**: Steel (×1.5 mult per steel card in hand)
-3. **`SCORE_STONE_CHECK`**: Stone (+50 chips, forces card into scoring hand)
-4. **`SCORE_GOLD_CHECK`**: Gold ($3 at round end, applied in cashout)
-5. **`SCORE_LUCKY_ROLL`**: Lucky (two independent rolls — 1/5 for +20 mult, 1/15 for $20)
-6. **`SCORE_POST_DEBUFF`**: Glass destruction check (1/4 chance, destroys card after scoring ends)
-7. **`SCORE_PLAYED_CARDS_TIMING`**: Wild suit reassignment (ahead of hand detection)
+1. **`SCORE_ADD_CHIPS`**: base nominal + Hiker perma bonus; Stone uses 50 + perma bonus.
+2. **`SCORE_ENHANCEMENTS`**: Bonus (+30 Chips), Mult (+4 Mult), Glass (X2 Mult), Lucky
+   (two independent rolls), Gold Seal $3 `p_dollars`; debuffed card skips the whole pass
+   (chips 0 and no enhancement/edition/joker effects). Gold card unlock only.
+3. **`SCORE_EDITIONS`**: Foil (+50 Chips), Holographic (+10 Mult), Polychrome (X1.5).
+4. **`SCORE_CARD_JOKER`**: individual Joker effects for the scored card (Hiker +5
+   perma bonus, Golden Ticket $4 on Gold, Bloodstone, etc.).
+5. **`SCORE_HAND`**: held-in-hand effects: Steel X1.5, Baron X1.5, Shoot the Moon +13,
+   Reserved Parking $1 roll, Raised Fist +2*nominal.
+6. **`CHECK_GLASS_CARDS`**: after all scoring, each scoring non-debuffed Glass card rolls
+   1 in 4 once to shatter; Sixth Sense destroys a lone first-hand 6 and fires Glass Joker
+   if that 6 was Glass.
+7. **`SCORE_END_ROUND`**: after a won round, held Gold cards pay $3 and Blue Seals create
+   their Planet (with Red Seal/Mime repetition for held card effects).
 
 ### Enhancement edge cases
 
-- **Glass + Red Seal**: Red Seal retriggers the card, meaning Glass gets ×2 Mult again. Each retrigger also rolls the 1/4 destruction chance independently — a double-procced Glass card has 7/16 chance of survival.
-- **Steel + Red Seal**: Red Seal retriggers steel's in-hand ×1.5 Mult effect.
-- **Stone cards**: Treated as always scoring — they bypass the hand selection/play area check and auto-score regardless of position.
-- **Gold + debuffed card**: Gold does NOT pay out if the card is debuffed at end of round (debuffed card held in hand produces no gold).
-- **Lucky + Glass**: Both effects fire on the same card — Lucky rolls mult/money, Glass applies ×2. Both independently possible in one scoring step.
-- **Wild + Suit-specific boss**: Wild cards are debuffed by The Club/Goad/Head/Window (all suits are active, so any suit-debuff boss catches Wild cards). Wild + The Plant: Wild cards have no rank restriction, so The Plant (face cards only) does not debuff Wild alone — but a face card that is also Wild would still be debuffed.
+- **Glass + Red Seal**: Red Seal repeats Glass's X2 Mult, but the shatter roll happens
+  once per scoring card after scoring (`state_events.lua:961`), not per retrigger.
+- **Steel + Red Seal / Mime**: held-card effects repeat once per Red Seal and once per
+  Mime copy when the held card produced an effect; Steel's X1.5 applies again.
+- **Stone cards**: only Stone cards in the played hand are appended as pure bonus cards;
+  they still have no rank/suit for hand detection and suit checks (`state_events.lua:580-599`).
+- **Gold + debuffed / loss**: Gold pays $3 only at the end of a WON round; debuffed cards
+  and lost rounds pay nothing.
+- **Lucky**: both rolls always happen independently; either (or both) can trigger and
+  Lucky Cat gains +0.25x once per scoring pass where either triggered.
+- **Wild + debuffed**: flush calculation (`is_suit(..., flush_calc=true)`) ignores a
+  debuffed Wild's wildcard status and uses its base suit (Smeared grouping still applies);
+  non-flush `is_suit` returns nil on debuffed cards. Boss suit debuffs use
+  `is_suit(..., true)`, so any suit boss debuffs a Wild card.
+- **Midas Mask / Vampire**: Midas turns scored face cards Gold before scoring; Vampire
+  strips enhancements from scored non-debuffed cards and gains +0.1x per card removed.
+  Both recompute the card's boss debuff state via `set_ability`.
 
 ---
 
@@ -178,37 +198,53 @@ Enhancement effects fire during `events_score.c` in sub-stages of the scoring co
 
 | Edition | Effect | Hook Point |
 |---------|--------|------------|
-| Foil | +50 Chips when scored | `SCORE_EDITION` |
-| Holographic | +10 Mult when scored | `SCORE_EDITION` |
-| Polychrome | X1.5 Mult when scored | `SCORE_EDITION` |
+| Foil | +50 Chips when scored | `SCORE_EDITIONS` (after enhancement, before individual Joker effects) |
+| Holographic | +10 Mult when scored | `SCORE_EDITIONS` |
+| Polychrome | X1.5 Mult when scored | `SCORE_EDITIONS` |
 | Negative | N/A (no effect on playing cards) | — |
 
 ### On Jokers
 
 | Edition | Effect | Timing |
 |---------|--------|--------|
-| Foil | +50 Chips before joker scores | Pre-joker chip addition |
-| Holographic | +10 Mult before joker scores | Pre-joker mult addition |
-| Polychrome | X1.5 Mult after joker ability | Post-joker ×Mult |
-| Negative | +1 Joker slot | Apply on acquire |
+| Foil | +50 Chips before joker ability | `SCORE_JOKER_EDITION_PRE` |
+| Holographic | +10 Mult before joker ability | `SCORE_JOKER_EDITION_PRE` — so a Joker's own XMult multiplies it |
+| Polychrome | X1.5 Mult after joker ability | `SCORE_JOKER_EDITIONS` |
+| Negative | +1 Joker slot | Apply on acquire (`negative_count`), free on sell/destroy |
 
 ### On Consumables
 
 | Edition | Effect |
 |---------|--------|
-| Negative | +1 Consumable slot (via Perkeo) |
+| Negative | +1 Consumable slot (via Perkeo; `consumable_slots` bumped on acquire, released on sell/use) |
+
+Only Negative is reachable on consumables; it has no scoring effect. Reference joker/consumable
+loop (`state_events.lua:877-943`) evaluates jokers first, then consumables, and applies
+Foil/Holographic before the main effect and Polychrome after it; the C scoring loop matches
+for Jokers and consumables' Observatory main effect.
 
 ### Edition scoring flow
 
-Edition effects on playing cards fire during `SCORE_EDITION` in `events_score.c`, same sub-stage as enhancement scoring. The order is: enhancement chips → edition chips → enhancement mult → edition mult → edition ×Mult. Polychrome ×1.5 is applied as the last step of the card's individual score contribution.
+Edition effects on playing cards fire in `SCORE_EDITIONS` after the card's enhancement and
+before individual Joker effects. On Jokers, Foil/Holographic fire in
+`SCORE_JOKER_EDITION_PRE` before the Joker's own ability, and Polychrome fires in
+`SCORE_JOKER_EDITIONS` after it (`state_events.lua:880-943`).
 
 ### Edition edge cases
 
-- **Foil + Holographic + Polychrome**: A joker can only have one edition. This is enforced at generation (shop can only produce one edition per item).
-- **Negative Joker**: Adds +1 to `Jokers.negative_count` (`game_types.h:227`), which increases the effective joker slot limit. Negative jokers still occupy a slot in the `jokers[]` array — the slot expansion is enforced in the joker-add validation path.
-- **Negative Consumable**: Only creatable via Perkeo (Legendary Joker). Increases `consumable_count` limit by 1 per negative consumable.
-- **Debuffed joker + Edition**: A debuffed joker's edition bonuses are also disabled (Foil/Holographic/Polychrome provide nothing if joker is debuffed). Negative slot bonus is NOT disabled by debuff.
-- **Polychrome on joker vs card**: Polychrome on a card is ×1.5 of that card's contribution; Polychrome on a joker is ×1.5 of the total mult (applied after the joker's base effect). These are distinct multiplicative steps.
+- **Foil + Holographic + Polychrome**: A card or joker can only have one edition.
+- **Negative Joker**: Adds +1 Joker slot while held via `jokers.negative_count`
+  (`game_util_has_room_in_jokers`), and releases it when sold/destroyed; a debuffed
+  Negative Joker still provides the slot.
+- **Negative Consumable**: Created by Perkeo (Legendary Joker). Increases
+  `economy.consumable_slots` by 1 while held and decrements on sell/use; persisted in
+  SaveData v17.
+- **Debuffed card/joker + Edition**: Edition bonuses (Foil/Holographic/Polychrome) are
+  disabled when the card/joker is debuffed; the Negative slot bonus is not disabled by debuff.
+- **Playing-card edition order**: Base chips → card enhancement (chips/mult/xMult/p_dollars)
+  → card edition → individual Joker effects.
+- **Joker edition order**: Foil/Holographic → Joker main ability → Polychrome. Holographic
+  Cavendish therefore scores `(mult + 10) * 3`, not `mult * 3 + 10`.
 
 ---
 
@@ -216,26 +252,50 @@ Edition effects on playing cards fire during `SCORE_EDITION` in `events_score.c`
 
 | Seal | Effect | Trigger Context |
 |------|--------|-----------------|
-| Gold | Earn $3 when card is played and scores | `SCORE_SEAL_GOLD` — per-card scoring |
-| Red | Retrigger this card 1 time (also works for in-hand effects) | `SCORE_RETRIGGER` — per-card retrigger logic |
-| Blue | Creates Planet card for final played hand of round if held in hand (must have room) | `SCORE_BLUE_SEAL` — end-of-round, after final hand |
-| Purple | Creates Tarot card when discarded | `SCORE_PURPLE_SEAL` — on discard |
+| Gold | Earn $3 when card is played and scores | `SCORE_ENHANCEMENTS` — `p_dollars` per scoring pass |
+| Red | Retrigger this card 1 time (scoring; held-card effects during scoring and end of round) | `SCORE_CARD_NEXT_JOKER` / `SCORE_NEXT_CARD_HAND` / `apply_end_of_round_held_card_effects` |
+| Blue | Creates the Planet for the last played hand if held in hand at end of a won round | `apply_end_of_round_held_card_effects` (`SCORE_END_ROUND`) |
+| Purple | Creates a Tarot card when discarded | discard flow in `events_actions.c` (`automated_event_discard`) |
 
 ### Seal scoring flow
 
-- **Gold Seal**: Fires during the scoring coroutine's `SCORE_SEAL_GOLD` stage — adds $3 to the cashout pool for each scoring card with a gold seal.
-- **Red Seal**: Fires during `SCORE_RETRIGGER` after `SCORE_ENHANCEMENT`/`SCORE_EDITION` — causes the card to re-enter the scoring loop a second time. For in-hand effects (Steel), fires during `SCORE_STEEL_TRIGGER` sub-stage — the red seal retriggers the steel check while the card is held in hand.
-- **Blue Seal**: Fires at `SCORE_BLUE_SEAL` during the end-of-round coroutine. If the card was held in hand (not played) during the final hand of the round, creates a Planet card for the most recently played poker hand type. Requires a free consumable slot.
-- **Purple Seal**: Fires at `SCORE_PURPLE_SEAL` when the card is discarded — creates a random Tarot card. Requires a free consumable slot.
+- **Gold Seal**: Reference `Card:get_p_dollars` (`card.lua:1069-1074`) adds $3 for a
+  Gold-sealed card when the card scores (`eval_card` in `G.play`), so it pays in
+  `SCORE_ENHANCEMENTS` on every scoring pass (including Red Seal retriggers). It is not
+  paid at end of round for a held card and not paid when debuffed (debuffed cards skip
+  the scoring pass).
+- **Red Seal**: Reference `Card:calculate_seal` (`card.lua:2244-2254`) returns one
+  repetition when `context.repetition`; scoring cards retrigger their full scoring pass
+  once (`SCORE_CARD_NEXT_JOKER`, reset per card). Held cards repeat their held-card effects
+  (Steel, Baron, Shoot the Moon, Reserved Parking, Raised Fist) once per hand only when
+  the card produced an effect (`SCORE_NEXT_CARD_HAND`); end-of-round held effects repeat
+  once when the card produced an effect (Gold payout). Debuffed cards do not retrigger.
+- **Blue Seal**: Reference `Card:get_end_of_round_effect` (`card.lua:1041-1064`) runs for
+  each non-debuffed card held in hand at the end of a won round, with room in consumables,
+  and creates the Planet whose `config.hand_type` equals `G.GAME.last_hand_played`
+  (forced planet, no pool/RNG roll). Mime repeats it and each repetition rechecks room.
+- **Purple Seal**: Reference `Card:calculate_seal({discard = true})`
+  (`card.lua:2255-2270`, `state_events.lua:399-400`) fires when the sealed card is
+  discarded (not at end of round): non-debuffed, room in consumables, one random available
+  Tarot from the reference pool cull (fallback Strength). Room is consumed per discarded
+  card.
 
 ### Seal edge cases
 
-- **Red Seal + Glass**: Red seal retriggers Glass's ×2 Mult and its 1/4 destruction chance independently.
-- **Red Seal + Steel**: Red seal retriggers Steel's ×1.5 in-hand mult for the same card (can proc twice per hand).
-- **Red Seal + Lucky**: Both lucky rolls are rolled twice (two chances at +20 mult, two chances at $20).
-- **Blue Seal**: Only triggers for the **final** hand of the round (when `remaining_hands == 0` after the hand resolves). Does not trigger for earlier hands.
-- **Purple Seal + Debuffed card**: A debuffed card can still generate a Tarot on discard — the seal is not tied to card scoring ability.
-- **Seal + Debuffed card**: Gold seal does NOT trigger if the card is debuffed. Red seal still triggers (retrigger is a card-counting mechanic, not score-based). Blue/Purple seals still work (they are discard/hold effects, not scoring effects).
+- **Red Seal + Glass**: Red Seal repeats Glass's X2 Mult and the card's other scoring
+  fields, but the 1/4 shatter check happens once after scoring ends.
+- **Red Seal + Steel / Baron / Raised Fist / Reserved Parking**: The held-card effect
+  repeats once for the same card (Stacks with Mime for another repetition).
+- **Red Seal + Lucky**: Both Lucky rolls are rolled again on the repeated pass.
+- **Red Seal + Gold**: Gold enhancement end-of-round $3 is paid once per effective pass.
+- **Mime + Blue Seal**: Blue Seal's planet creation repeats once per Mime copy while
+  consumable room remains.
+- **Blue Seal**: Only triggers at end of a WON round (end_round skips the held loop on
+  game_over); not on every hand.
+- **Purple Seal + Debuffed card**: `calculate_seal` starts with `if self.debuff then return
+  nil end`, so a debuffed card does not generate a Tarot on discard. Likewise debuffed Red
+  does not retrigger, debuffed Blue creates nothing, and debuffed Gold Seal pays nothing.
+- **Gold Seal + held card**: no end-of-round/cashout payment.
 
 ---
 
@@ -270,6 +330,8 @@ Stickers are tied to stake progression:
 | Rental | Gold Stake+ | `RunState.enable_rentals` — `modifiers_rental` |
 
 Cosmetic stake stickers (Completionist++, Gold Stake win) have no gameplay effect — see `stakes.md`.
+
+Display: ability stickers (eternal/perishable/rental) draw unconditionally on a joker that carries them (`joker_draw_stickers`, `card_render.c`). Earned win stickers (`joker_sticker[]`) show in the collection always and in-run via `joker_draw_win_sticker` only when `run_stake_stickers` is enabled (default false, reference `globals.lua:105`). Sticker modifiers are cleared at `game_start_run()`; challenge runs force White stake so no stake sticker flags leak in.
 
 ---
 
@@ -377,64 +439,52 @@ See `boss-blinds.md` for per-boss debuff mechanics.
 
 ## 11. Implementation Status
 
-### ✅ Correct (matching wiki)
+### ✅ Correct (matching reference)
 
 | Attribute | Status |
 |-----------|--------|
-| All 8 enhancement types | ✓ Named and ID'd in enum |
-| All 5 edition types (Base + 4) | ✓ Named and ID'd in enum |
-| All 4 seal types | ✓ Named and ID'd in enum |
+| All 8 enhancement types | ✓ Audited against reference (#2934); each has a matrix verdict/evidence in `docs/card-effect-audit-matrix.md` |
+| All 5 edition types (Base + 4) | ✓ Audited (#2934); scoring/card order and Negative slots match |
+| All 4 seal types | ✓ Audited (#2934); Gold scoring, Red retriggers, Blue exact Planet, Purple discard-time creation match |
 | All 3 sticker types | ✓ Boolean fields on Joker struct |
-| Card struct has enhancement/edition/seal | ✓ `types.h:230` |
-| Joker struct has edition/eternal/perishable/rental | ✓ `game_types.h:208-212` |
-| Enhancement effects match wiki | ✓ All 8 effects implemented in scoring pipeline |
-| Edition effects match wiki | ✓ Chips/mult/×Mult for card and joker variants |
-| Seal effects match wiki | ✓ Gold/Red/Blue/Purple all implemented |
-| Sticker mechanics | ✓ Eternal un-sellable, Perishable timer, Rental cost |
-| Debuff disables modifiers | ✓ All modifier effects gated by `debuffed` check |
-| Debuff does not disable Negative slot | ✓ Negative slot count unaffected by debuff |
+| Card/Joker struct fields | ✓ `types.h` / `game_types.h`; save entries round-trip enhancement/edition/seal in v17+ |
+| Enhancement scoring | ✓ Bonus/Mult/Glass/Lucky/Gold Seal in `SCORE_ENHANCEMENTS`; Steel in `SCORE_HAND`; Stone pure-card append; Gold held end-of-round; Midas/Vampire debuff recompute |
+| Edition scoring | ✓ Playing-card editions in `SCORE_EDITIONS`; Joker Foil/Holo before ability (`SCORE_JOKER_EDITION_PRE`), Polychrome after (`SCORE_JOKER_EDITIONS`); debuff gates all scoring editions |
+| Seal mechanics | ✓ Gold Seal `p_dollars` per scoring pass; Red Seal per-card scoring + held/end-of-round retrigger with Mime; Blue Seal exact last-hand Planet at end of won round; Purple Seal Tarot on discard |
+| Debuff disables modifiers | ✓ All enhancement/edition/seal scoring effects gated by `debuffed` (Red/Blue/Purple returns nil/{} / Gold 0) |
+| Debuff does not disable Negative slot | ✓ Negative Joker/consumable slot count unaffected by debuff |
 | Perishable timer decrement | ✓ Per-round decrement at `game.c` round start |
-| Edition pricing | ✓ +$2/$3/$5/$5 applied in buy-price calculation |
-| Appearance rates | ✓ Rates in shop generation code |
-| Hone/Glow Up rate doubling | ✓ Voucher effects multiply edition rates |
+| Edition pricing | ✓ +$2/$3/$5/$5 applied in buy/sell-price calculation (`util_shop.c`) |
+| Appearance rates | ✓ Hone/Glow Up rate scaling and Negative-fixed bands |
+| Seals from Spectral cards | ✓ Talisman/Deja Vu/Trance/Medium set Gold/Red/Blue/Purple seals (#2931) |
+| Reserved Parking | ✓ Corrected to held-in-hand individual scoring effect (was end-of-round cashout) in #2934 |
+| Glass + Sixth Sense | ✓ Destroyed Glass 6 still fires Glass Joker (#2934) |
 
-### ❌ Gaps (not yet implemented)
+### Resolved gaps (#2934)
 
-#### Gap 1: Red Seal retrigger for in-hand effects
+- **Red Seal retrigger for held/end-of-round effects** — fixed: held scoring and end-of-round
+  repeat only when the card produced an effect; per-card repeat flag resets between scored cards.
+- **Purple Seal on discard** — fixed: discard flow in `events_actions.c` creates the Tarot;
+  end-of-round Purple loop removed.
+- **Blue Seal planet** — fixed: exact Planet for `last_poker_hand` (not random), debuffed/room
+  rules and Mime repetition handled in `apply_end_of_round_held_card_effects`.
+- **Stone pure-card scoring** — fixed: every played Stone is appended to the scoring hand
+  (`game_set_scoring_cards_in_played_hand`); not hand cards outside play.
+- **Lucky double roll / Lucky Cat** — verified: two independent `game_util_chance_occurs` rolls;
+  either trigger gains Lucky Cat +25 once; Oops doubles numerators.
+- **Wild debuffed flush calculation** — fixed: debuffed Wild reverts to base suit in flush
+  calculation (helper `game_util_are_2_cards_same_suit`).
+- **Gold enhancement timing** — fixed: pays $3 at end of a won round only, not after every hand
+  or on a losing hand; Red Seal/Mime repeat it.
+- **Gold Seal timing** — fixed: pays $3 per scoring pass, removed erroneous cashout payout.
 
-**Evidence:** Red seal retrigger currently only fires for played cards during the `SCORE_RETRIGGER` stage. In-hand effects (Steel ×1.5, Gold $3 at round end) should also be retriggered by Red Seal when the card is held in hand.
-
-**Fix:** The `SCORE_RETRIGGER` or `SCORE_STEEL_TRIGGER` logic needs to check if any card in hand has a Red Seal and retrigger its in-hand effect. Similarly, `SCORE_GOLD_CHECK` at end of round should double-check for Red Seal on gold cards.
-
-#### Gap 2: Purple Seal triggers on discard
-
-**Evidence:** Purple Seal is currently unimplemented — no Tarot card generation fires in the discard path. The discard code path in `events_actions.c` or `game_util.c` does not check for `CARD_SEAL_PURPLE` on discarded cards.
-
-**Fix:** Add a `SCORE_PURPLE_SEAL` stage or hook directly into the discard function to check each discarded card for a Purple Seal and, if found, `game_add_random_tarot()` to the consumable slot (if space available).
-
-#### Gap 3: Blue Seal interval is wrong
-
-**Evidence:** Blue Seal should trigger for the **final played hand** of the round. Current implementation may trigger on any hand or is not gated by `remaining_hands == 0`. Per wiki: "If this card is held in hand at the end of the round, after playing your final hand..."
-
-**Fix:** Gate Blue Seal generation on `g_game_state.run.current_hands == 0` after hand resolution AND the card was in hand (not played). Create a Planet matching the last played poker hand.
+### ❌ Remaining gaps (outside #2934 scope)
 
 #### Gap 4: Sticker stake gating not enforced
 
-**Evidence:** `modifiers_eternal`, `modifiers_perishable`, `modifiers_rental` in `SaveData` (`game_types.h:1513-1515`) track which sticker types are active, but Perishable and Rental generation is not gated behind Orange/Gold stake in the shop gen code.
-
-**Fix:** In `game_shop_generate_joker()` (or equivalent), check `RunState.enable_perishables` and `RunState.enable_rentals` before rolling for those sticker types.
-
-#### Gap 5: Stone card always-scores enforcement
-
-**Evidence:** The wiki states "Stone cards always score" — meaning they do not need to be selected in the play area. Current scoring pipeline requires all scoring cards to be in `played_hand`. Stone cards outside the play area may not contribute chips.
-
-**Fix:** During the `SCORE_STONE_CHECK` stage, any Stone card in the player's hand that is NOT in `played_hand` should be added to the scoring card list automatically (or contribute its +50 chips without reselecting).
-
-#### Gap 6: Lucky double-roll seeding
-
-**Evidence:** Lucky's two independent rolls (1/5 for +20 Mult, 1/15 for $20) share an RNG seed in the current implementation, making them correlated. The wiki specifies they are "independent" — separate RNG calls.
-
-**Fix:** Use two separate `game_util_rand()` calls for the two Lucky rolls.
+**Evidence:** `modifiers_perishable` and `modifiers_rental` in `SaveData` track which sticker
+types are active, but Perishable and Rental generation gating is a sticker concern outside the
+enhancement/edition/seal sweep.
 
 ### Cosmetic gaps
 
@@ -464,20 +514,28 @@ See `boss-blinds.md` for per-boss debuff mechanics.
 
 ### Scoring stage ordering
 
-In `events_score.c`, the modifier-relevant stages fire in this order:
+The real scoring coroutine runs in this order (reference `state_events.lua:648-971, 171-233`;
+`events_score.c` / `events_actions.c`):
 
 ```
-1. SCORE_STONE_CHECK        → Stone cards auto-added
-2. SCORE_PLAYED_CARDS_TIMING → Wild suit assignment
-3. SCORE_ENHANCEMENT        → Bonus chips, Mult mult, Glass ×2, Steel ×1.5
-4. SCORE_EDITION            → Foil chips, Holographic mult, Polychrome ×1.5
-5. SCORE_LUCKY_ROLL         → Lucky mult/money rolls
-6. SCORE_RETRIGGER          → Red Seal retrigger
-7. SCORE_SEAL_GOLD          → Gold Seal $3
-8. SCORE_GOLD_CHECK         → Gold enhancement $3 at round end
-9. SCORE_POST_DEBUFF        → Glass destruction check
-10. SCORE_BLUE_SEAL         → Blue Seal Planet creation
-11. SCORE_STEEL_TRIGGER     → Steel ×1.5 in-hand
+SCORE_ADD_CHIPS           → base nominal + Hiker perma bonus (Stone 50 + perma)
+SCORE_ENHANCEMENTS        → Bonus +30 chips / Mult +4 / Glass X2 / Lucky rolls / Gold Seal $3
+SCORE_EDITIONS            → Foil +50 chips / Holographic +10 mult / Polychrome X1.5
+SCORE_CARD_JOKER          → individual Joker effects for the scored card
+  SCORE_CARD_NEXT_JOKER   → Red Seal retriggers the card once (per card)
+SCORE_HAND                → held-in-hand effects: Steel X1.5, Baron, Shoot the Moon,
+                            Reserved Parking, Raised Fist; Red Seal/Mime repeat
+SCORE_JOKER_EDITION_PRE   → Joker Foil/Holo before ability
+SCORE_JOKERS              → Joker main ability (Stencil, Bull, Blackboard, ...)
+SCORE_JOKER_EDITIONS      → Joker Polychrome X1.5 after ability
+SCORE_CONSUMABLE          → Observatory Planet X1.5
+CHECK_GLASS_CARDS         → Glass 1-in-4 shatter once per scoring card + Glass Joker/Canio
+DISCARD_DEALT_HAND ...    → commit score, sweep, end-of-hand joker effects
+SCORE_CHECK_IF_END_ROUND  → win / draw / loss branch
+SCORE_END_ROUND_JOKERS    → end-of-round joker effects (win)
+SCORE_END_ROUND           → perishable tick; held Gold $3 + Blue Seal exact Planet
+                            (Red Seal/Mime repeat); cashout handoff
+automated_event_discard   → Purple Seal creates Tarot when the card is discarded
 ```
 
 ### Perishable timer decrement
@@ -499,39 +557,41 @@ for each joker in jokers[]:
 ### Verification checklist
 
 #### Enhancement mechanics
-- [ ] Bonus adds +30 chips when scored
-- [ ] Mult adds +4 mult when scored
-- [ ] Wild card counts as all 4 suits for hand detection
-- [ ] Glass applies ×2 Mult when scored
-- [ ] Glass has 1/4 chance to break after scoring
-- [ ] Glass + Red Seal: ×2 twice, two independent break rolls
-- [ ] Steel applies ×1.5 Mult while held in hand
-- [ ] Steel + Red Seal: ×1.5 twice
-- [ ] Stone adds +50 chips with no rank/suit
-- [ ] Stone always scores (auto-added if not selected)
-- [ ] Gold pays $3 at end of round if held in hand
-- [ ] Gold does NOT pay if card is debuffed
-- [ ] Lucky rolls +20 Mult (1/5) and $20 (1/15) independently
-- [ ] Both lucky rolls can proc simultaneously
+- [x] Bonus adds +30 chips when scored
+- [x] Mult adds +4 mult when scored
+- [x] Wild card counts as all 4 suits for hand detection; debuffed Wild loses wildcard flush match
+- [x] Glass applies ×2 Mult when scored
+- [x] Glass has 1/4 chance to break after scoring (one roll per scoring card)
+- [x] Glass + Red Seal: ×2 twice, one shatter roll after scoring
+- [x] Steel applies ×1.5 Mult while held in hand
+- [x] Steel + Red Seal: ×1.5 twice
+- [x] Stone adds +50 chips with no rank/suit
+- [x] Stone scores as a pure card when played (appended to scoring hand)
+- [x] Gold pays $3 at end of a won round if held in hand; Red Seal/Mime repeat
+- [x] Gold does NOT pay if card is debuffed or the round is lost
+- [x] Lucky rolls +20 Mult (1/5) and $20 (1/15) independently
+- [x] Both lucky rolls can proc simultaneously; either gains Lucky Cat +0.25x
 
 #### Edition mechanics
-- [ ] Foil adds +50 chips on scored cards
-- [ ] Holographic adds +10 mult on scored cards
-- [ ] Polychrome applies ×1.5 Mult on scored cards
-- [ ] Foil adds +50 chips before joker scores
-- [ ] Holographic adds +10 mult before joker scores
-- [ ] Polychrome applies ×1.5 after joker ability
-- [ ] Negative adds +1 joker slot
-- [ ] Negative consumable adds +1 consumable slot
-- [ ] Edition bonuses disabled by debuff
+- [x] Foil adds +50 chips on scored cards
+- [x] Holographic adds +10 mult on scored cards
+- [x] Polychrome applies ×1.5 Mult on scored cards
+- [x] Foil adds +50 chips before joker scores
+- [x] Holographic adds +10 mult before joker scores
+- [x] Polychrome applies ×1.5 after joker ability
+- [x] Negative adds +1 joker slot
+- [x] Negative consumable adds +1 consumable slot
+- [x] Edition bonuses disabled by debuff
 
 #### Seal mechanics
-- [ ] Gold Seal earns $3 when card is played and scores
-- [ ] Red Seal retriggers the card once
-- [ ] Red Seal also retriggers in-hand effects (Steel)
-- [ ] Blue Seal creates Planet for final hand of round (if held in hand, room available)
-- [ ] Blue Seal does NOT trigger on non-final hands
-- [ ] Purple Seal creates Tarot on discard (if room available)
+- [x] Gold Seal earns $3 when card is played and scores (per scoring pass)
+- [x] Gold Seal does NOT pay at cashout/end of round for held cards
+- [x] Red Seal retriggers the card once (every red-sealed card)
+- [x] Red Seal also retriggers in-hand effects (Steel/Baron/Raised Fist/Reserved Parking)
+- [x] Blue Seal creates last-hand Planet at end of won round (if held and room available)
+- [x] Blue Seal does NOT trigger on non-final hands or for debuffed cards
+- [x] Purple Seal creates Tarot on discard (if room available, non-debuffed)
+- [x] Purple Seal does NOT trigger at end of round or on debuffed cards
 
 #### Sticker mechanics
 - [ ] Eternal cannot be sold or destroyed
@@ -558,12 +618,12 @@ for each joker in jokers[]:
 - [ ] Sticker rates 30% each when enabled
 
 #### Debuff interaction
-- [ ] Debuffed enhancement provides no effect
-- [ ] Debuffed edition provides no effect
-- [ ] Debuffed seal provides no effect
-- [ ] Debuffed Negative still provides slot bonus
-- [ ] Debuffed Stone still has no rank/suit
-- [ ] Debuffed joker's edition is disabled
+- [x] Debuffed enhancement provides no effect
+- [x] Debuffed edition provides no effect
+- [x] Debuffed seal provides no effect (Gold/Red/Blue/Purple all silent)
+- [x] Debuffed Negative still provides slot bonus
+- [x] Debuffed Stone still has no rank/suit (and scores 0 Chips)
+- [x] Debuffed joker's edition is disabled
 - [ ] Eternal/Perishable/Rental still apply on debuffed joker
 
 ---

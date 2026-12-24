@@ -70,6 +70,14 @@ enum {
     SCORE_END_ROUND_JOKERS,
     SCORE_END_ROUND_NEXT_JOKER,
     SCORE_END_ROUND,
+    // #2932: Planet cards in consumables join the joker_main pass after all
+    // Jokers (reference state_events.lua:877-905, card.lua:2295-2303).
+    SCORE_CONSUMABLE,
+    SCORE_NEXT_CONSUMABLE,
+    // #2934: joker edition chips/mult run BEFORE the Joker's own ability
+    // (state_events.lua:880-902); Polychrome stays in SCORE_JOKER_EDITIONS
+    // after it (state_events.lua:932-943).
+    SCORE_JOKER_EDITION_PRE,
 };
 
 // The stage the scoring coroutine is on right now, or -1 when it is not on the

@@ -241,3 +241,61 @@ void game_draw_voucher_hint(struct Voucher *voucher) {
     game_draw_hint(voucher->draw.x, voucher->draw.y, hint_card_h(&voucher->draw), vt->name, vt->hint_lines, n, NULL,
                    false, HINT_SIDE_ABOVE, HINT_HEIGHT(n) + 10.0f, -4.0f, 0.0f, true);
 }
+
+// #2964: tag popup for the focused awarded tag (blind select) or collected tag
+// (in-game deck focus). Same dark hint panel as the other tooltips; the
+// reference hides this in Tag:generate_UI hover (tag.lua:513-527).
+void game_draw_tag_hint_at(float icon_x, float icon_y, int tag_type) {
+    if (tag_type < 0 || tag_type >= TAG_TYPE_COUNT)
+        return;
+    const char *title = tag_get_name(tag_type);
+    const char *desc = tag_get_description(tag_type);
+    if (!title || !title[0])
+        return;
+
+    char wrapped[4][40];
+    int n = 0;
+    const char *p = desc ? desc : "";
+    while (*p && n < 4) {
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            break;
+        int len = 0;
+        int last_space = -1;
+        while (p[len] && len < 36) {
+            if (p[len] == ' ')
+                last_space = len;
+            len++;
+        }
+        if (p[len] && last_space > 0)
+            len = last_space;
+        int copy = len < 39 ? len : 39;
+        memcpy(wrapped[n], p, (size_t)copy);
+        wrapped[n][copy] = '\0';
+        while (copy > 0 && wrapped[n][copy - 1] == ' ')
+            wrapped[n][--copy] = '\0';
+        n++;
+        p += len;
+    }
+    const char *lines[4];
+    for (int i = 0; i < n; i++)
+        lines[i] = wrapped[i];
+
+    float total_h = HINT_HEIGHT(n);
+    float left = icon_x + 6.0f;
+    if (left + CARD_HINT_WIDTH > SCREEN_WIDTH - 4.0f)
+        left = SCREEN_WIDTH - CARD_HINT_WIDTH - 4.0f;
+    if (left < SIDEBAR_X + SIDEBAR_W)
+        left = SIDEBAR_X + SIDEBAR_W;
+    float top = icon_y - total_h - 6.0f;
+    if (top < 2.0f)
+        top = icon_y + 18.0f;
+
+    draw_hint_panel(left, top, CARD_HINT_WIDTH, total_h);
+    graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], title, left + CARD_HINT_WIDTH / 2.0f, top + HINT_TITLE_Y,
+                              1.0f, COLOR_WHITE);
+    for (int i = 0; i < n; i++)
+        graphics_draw_text_center(HINT_BODY_FONT, lines[i], left + CARD_HINT_WIDTH / 2.0f,
+                                  top + HINT_FIRST_LINE_Y + HINT_LINE_PITCH * (float)i, 1.0f, COLOR_WHITE);
+}

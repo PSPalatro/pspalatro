@@ -42,37 +42,78 @@
 #define PANEL_TABLE_W PANEL_RECT_W
 #define PANEL_TABLE_H PANEL_RECT_H // 190
 
-// ── The rail's row (#2744) ──────────────────────────────────────────────────
-// Four targets — Play, Rank, Suit, Discard — centred in the play area's width,
-// 6 px above the screen's bottom edge. The sizes are the owner's, dialled in
-// docs/design/wireframes/ingame-layout.html: two verbs of 39 and two sort labels of 29
-// on a 6 px gutter, 154 wide. The text fits: the body font is 6 px per glyph at
-// size 1.0, so DISCARD at 0.6f is ~25 px inside a 39 px fill.
+// ── The rail's row (#2744; rebuilt to the reference construction, #2744) ────
+// Prototype/variant B: the reference's create_UIBox_buttons()
+// (functions/UI_definitions.lua:976-1014). The design window is 22 × 12.9
+// reference units and fits 272 px of PSP height, so one unit = 272/12.9 =
+// 21.0853 px here (engine/ui.lua:118-216; main.lua:280-303).
+//
+// root: 7.90 × 1.7988u = 166.574 × 37.928 px, centred on the play area and at
+// the reference-fit top 10.6u = 223.504 px (bottom 261.432, 10.57 px above the
+// screen edge). Flow (bottom_rail HBOX, gap = root padding 0.15u):
+//   [ Play Hand 2.5u ] 0.15u [ Sort Hand 2.3u ] 0.15u [ Discard 2.5u ]
+//   all three children are 1.4988u tall — the sort container's height stretches
+//   the verbs (set_wh), exactly as in the reference; root padding 0.15u on each
+//   side centres the 31.603 px-tall row in the 37.928 px root.
+// Inside Sort Hand (ZSTACK, relative to its top-left):
+//   caption row 0.1u,0.1u 2.1×0.2988u; button row y 0.4988u; Rank x 0.2u,
+//   Suit x 1.2u, both 0.9×0.7u, y 0.5988u; container padding 0.1u.
+// Radius 0.1u; outline 1.5u stroke at TILESCALE (1.5 * U/20 = 1.581 px);
+// shadow 1.5/20u = 1.581 px below, 30% black; sort fill #22222222.
 #define PANEL_RAIL_BUTTONS 4
-#define PANEL_RAIL_H 18
-#define PANEL_RAIL_INSET 6
-#define PANEL_RAIL_VERB_W 39
-#define PANEL_RAIL_SORT_W 29
-#define PANEL_RAIL_GAP 6
-#define PANEL_RAIL_W (2 * PANEL_RAIL_VERB_W + 2 * PANEL_RAIL_SORT_W + (PANEL_RAIL_BUTTONS - 1) * PANEL_RAIL_GAP) // 154
-#define PANEL_RAIL_X (PANEL_TABLE_X + (PANEL_TABLE_W - PANEL_RAIL_W) / 2)                                        // 185
-#define PANEL_RAIL_Y (SCREEN_HEIGHT - PANEL_RAIL_INSET - PANEL_RAIL_H)                                           // 248
+#define PANEL_RAIL_UNIT (SCREEN_HEIGHT / 12.9f)                                   // 21.0853
+#define PANEL_RAIL_ROOT_W (7.9f * PANEL_RAIL_UNIT)                                // 166.574
+#define PANEL_RAIL_ROOT_H (1.7988f * PANEL_RAIL_UNIT)                             // 37.928
+#define PANEL_RAIL_X (PANEL_TABLE_X + (PANEL_TABLE_W - PANEL_RAIL_ROOT_W) / 2.0f) // 178.713
+#define PANEL_RAIL_Y (10.6f * PANEL_RAIL_UNIT)                                    // 223.504
+#define PANEL_RAIL_W PANEL_RAIL_ROOT_W
+#define PANEL_RAIL_H PANEL_RAIL_ROOT_H
+#define PANEL_RAIL_BOTTOM (PANEL_RAIL_Y + PANEL_RAIL_H) // 261.432
+#define PANEL_RAIL_PAD (0.15f * PANEL_RAIL_UNIT)        // 3.163 (root pad = child gap)
+#define PANEL_RAIL_GAP PANEL_RAIL_PAD
+#define PANEL_RAIL_CHILD_H (1.4988f * PANEL_RAIL_UNIT)           // 31.603
+#define PANEL_RAIL_VERB_W (2.5f * PANEL_RAIL_UNIT)               // 52.713
+#define PANEL_RAIL_SORT_W (2.3f * PANEL_RAIL_UNIT)               // 48.496
+#define PANEL_RAIL_RADIUS (0.1f * PANEL_RAIL_UNIT)               // 2.109
+#define PANEL_RAIL_SHADOW (1.5f * PANEL_RAIL_UNIT / 20.0f)       // 1.581 px below
+#define PANEL_RAIL_SORT_PAD (0.1f * PANEL_RAIL_UNIT)             // 2.109
+#define PANEL_RAIL_SORT_ROW_W (2.1f * PANEL_RAIL_UNIT)           // 44.279
+#define PANEL_RAIL_SORT_CAPTION_H (0.2988f * PANEL_RAIL_UNIT)    // 6.300
+#define PANEL_RAIL_SORT_BUTTON_W (0.9f * PANEL_RAIL_UNIT)        // 18.977
+#define PANEL_RAIL_SORT_BUTTON_H (0.7f * PANEL_RAIL_UNIT)        // 14.760
+#define PANEL_RAIL_SORT_ROW_Y (0.4988f * PANEL_RAIL_UNIT)        // 10.518 from sort top
+#define PANEL_RAIL_SORT_RANK_X (0.2f * PANEL_RAIL_UNIT)          // 4.217 from sort left
+#define PANEL_RAIL_SORT_SUIT_X (1.2f * PANEL_RAIL_UNIT)          // 25.302 from sort left
+#define PANEL_RAIL_SORT_BUTTON_Y (0.5988f * PANEL_RAIL_UNIT)     // 12.626 from sort top
+#define PANEL_RAIL_SORT_OUTLINE (1.5f * PANEL_RAIL_UNIT / 20.0f) // 1.581
+// Text sizes are chosen so the port's BMFont advance matches the reference's
+// measured text boxes (source scales 0.45 / 0.36 / 0.315 in m6x11plus):
+// Play Hand 0.47f, Discard 0.47f, Sort Hand caption 0.70f, Rank/Suit 0.325f.
+#define PANEL_RAIL_VERB_TEXT_SIZE 0.47f
+#define PANEL_RAIL_SORT_TEXT_SIZE 0.325f
+#define PANEL_RAIL_CAPTION_TEXT_SIZE 0.70f
+// The reference top-aligns the verb labels at the 0.3u padding (the buttons are
+// stretched by the taller sort container, set_wh). With a 21 px × 0.47 line
+// inside a 31.603 px button, the label's top sits at 0.3u = 6.326 px, so its
+// centre is 6.326 + 4.935 = 11.261 px. ui_draw_leaf's text anchor is button
+// centre + 1 px, so the nudge is 11.261 − (15.8015 + 1) = −5.54 → −5.5 px.
+#define PANEL_RAIL_VERB_TEXT_DY (-5.5f)
 
-// ── The play area's bands (#2744) ───────────────────────────────────────────
-// Four bands, derived from the inset, the card and the shadow's pad:
+// ── The play area's bands (#2744; hand choosing band follows the B rail) ────
+// Four bands, derived from the rail's top, the card and the shadow's pad:
 //
 //     82 ┌ header band   82..134   contextual line (warning / hand name) + preview
 //        ├ scored row  150..196    where a played hand goes; centred between the
 //        │                         header's bottom and the shadow's top
-//        ├ shadow     213..269     the hand's band + pad 4, while scoring
-//        ├ hand       217..263     bottom-anchored to the rail's inset
-//        │  (choosing) 184..230    the scored band's bottom + pad
-//      248 ┤ rail       248..266    the action bar, hidden while scoring
+//        ├ shadow     213..269     the hand's band + pad 4 + fan rise, while scoring
+//        ├ hand       217..263     bottom-anchored to the scoring inset (6 px)
+//        │  (choosing) 171..217    one 0.3u gap above the reference-fit rail (shadow 167..223)
+//      223 ┤ rail      223.5..261.4  the action bar, hidden while scoring
 //      272 └
 //
-// The choosing hand hangs off the empty scored band, so the shadow abuts it at
-// 180; the scoring hand hangs off the screen's bottom edge with the same 6 px
-// inset the rail uses, which is why the hand's two homes are 33 px apart.
+// The choosing hand band is sourced from the rail top (bar top − 0.3u gap −
+// card height = 171.18, floored to 171 for the band). The scoring hand keeps
+// its 6 px inset bottom anchor; the two homes are 46 px apart.
 #define PANEL_BAND_INSET 6
 #define PANEL_SHADOW_PAD 4
 // #2746: the hand band's shadow extends PANEL_SHADOW_PAD past the fan; the
@@ -82,10 +123,14 @@
 #define PANEL_SCORED_Y                                                                                                 \
     (PANEL_TABLE_Y + PANEL_HEADER_H +                                                                                  \
      ((PANEL_HAND_Y_SCORING - PANEL_SHADOW_PAD) - (PANEL_TABLE_Y + PANEL_HEADER_H) - CARD_HEIGHT) / 2) // 150
-#define PANEL_HAND_Y_CHOOSING (PANEL_TABLE_Y + PANEL_HEADER_H + CARD_HEIGHT + PANEL_SHADOW_PAD)        // 184
+#define PANEL_HAND_SCORING_INSET 6
 // The centre card of the fan sits HAND_FAN_Y_RISE below the band's top edge, so
 // the inset is measured from the fan's lowest edge, not the card's.
-#define PANEL_HAND_Y_SCORING ((int)(SCREEN_HEIGHT - PANEL_RAIL_INSET - CARD_HEIGHT - HAND_FAN_Y_RISE)) // 217
+#define PANEL_HAND_Y_SCORING ((int)(SCREEN_HEIGHT - PANEL_HAND_SCORING_INSET - CARD_HEIGHT - HAND_FAN_Y_RISE)) // 217
+// #2744: the choosing hand sits 0.3u (6.326 px) above the rail's top: the
+// reference anchors the root 0.3u below the hand (game.lua:3032-3036). Floored
+// to a whole band row: 223.504 − 6.326 − 46 = 171.178 → 171.
+#define PANEL_HAND_Y_CHOOSING ((int)(PANEL_RAIL_Y - 0.3f * PANEL_RAIL_UNIT - CARD_HEIGHT)) // 171
 // The preview label's row: the header band's bottom line (ingame.md §5d).
 #define PANEL_PREVIEW_H 14
 #define PANEL_PREVIEW_Y (PANEL_TABLE_Y + PANEL_HEADER_H - PANEL_PREVIEW_H) // 120

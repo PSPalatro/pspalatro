@@ -191,7 +191,7 @@ void game_input_update_hand_select(bool no_input) {
         g_game_state.misc.show_highlighted_card = true;
         ingame_peek_deck_via_l_trigger();
 
-        if (input_was_button_pressed(INPUT_BUTTON_RIGHT)) {
+        if (input_was_button_repeated(INPUT_BUTTON_RIGHT)) {
             if (input_nav_swap_card(&g_game_state.ui_anim.highlighted_item, g_game_state.hand.card_count, +1,
                                     EVENT_CARD_LOCATION_HAND, input_is_button_down(INPUT_BUTTON_CROSS))) {
                 event_add_interpolate_value(
@@ -207,7 +207,7 @@ void game_input_update_hand_select(bool no_input) {
                 // this press and the zone transition.
                 g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
             }
-        } else if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
+        } else if (input_was_button_repeated(INPUT_BUTTON_LEFT)) {
             if (input_nav_swap_card(&g_game_state.ui_anim.highlighted_item, g_game_state.hand.card_count, -1,
                                     EVENT_CARD_LOCATION_HAND, input_is_button_down(INPUT_BUTTON_CROSS))) {
                 event_add_interpolate_value(
@@ -228,36 +228,39 @@ void game_input_update_hand_select(bool no_input) {
             g_game_state.input_state.cross_pressed = false;
             if (!g_game_state.misc.moving_card) {
                 struct Card *selected_card = g_game_state.hand.cards[g_game_state.ui_anim.highlighted_item];
+                // #2938: derive the cap from the cards' own flags, not the cached
+                // counter. A stale counter can block a real fifth selection (or
+                // allow a sixth); after every toggle the counter is written back
+                // from the flags so the two cannot disagree.
+                int selected_total = 0;
+                for (int i = 0; i < g_game_state.hand.card_count; i++) {
+                    if (g_game_state.hand.cards[i]->selected)
+                        selected_total++;
+                }
                 if (selected_card->selected && selected_card->forced_selection) {
                     // forced selection - cannot unselect
-                } else if (selected_card->selected ||
-                           (!selected_card->selected && g_game_state.scoring.selected_cards_count < 5)) {
+                } else if (selected_card->selected || (!selected_card->selected && selected_total < 5)) {
                     selected_card->selected = !selected_card->selected;
-                    if (selected_card->selected) {
-                        g_game_state.scoring.selected_cards_count++;
-                    } else {
-                        g_game_state.scoring.selected_cards_count--;
-                    }
 
                     struct Card *cards[5];
-
                     int current_card = 0;
-                    for (int i = 0; i < g_game_state.hand.card_count && current_card < 5; i++) {
+                    selected_total = 0;
+                    for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
-                            cards[current_card++] = g_game_state.hand.cards[i];
+                            selected_total++;
+                            if (current_card < 5)
+                                cards[current_card++] = g_game_state.hand.cards[i];
                         }
                     }
-
-                    if (g_game_state.scoring.selected_cards_count > 5)
-                        g_game_state.scoring.selected_cards_count = 5;
-                    if (g_game_state.scoring.selected_cards_count < 0)
-                        g_game_state.scoring.selected_cards_count = 0;
+                    if (selected_total > 5)
+                        selected_total = 5;
+                    g_game_state.scoring.selected_cards_count = selected_total;
 
                     int scoring_cards[5];
                     int scoring_cards_count = 0;
 
-                    g_game_state.scoring.current_poker_hand = game_get_selected_poker_hand(
-                        cards, g_game_state.scoring.selected_cards_count, scoring_cards, &scoring_cards_count);
+                    g_game_state.scoring.current_poker_hand =
+                        game_get_selected_poker_hand(cards, selected_total, scoring_cards, &scoring_cards_count);
                     if (g_game_state.scoring.current_poker_hand == GAME_POKER_HAND_NONE) {
                         g_game_state.scoring.current_base_chips = 0;
                         g_game_state.scoring.current_base_mult = 0;
@@ -269,7 +272,6 @@ void game_input_update_hand_select(bool no_input) {
                             g_game_state.poker_hands.poker_hand_base_mult[g_game_state.scoring.current_poker_hand];
                     }
                 }
-
             }
         } else if (input_was_button_released(INPUT_BUTTON_TRIANGLE)) {
             if (g_game_state.stage_state.stage == GAME_STAGE_INGAME) {
@@ -390,6 +392,10 @@ void game_input_update_blind(bool no_input) {
                     g_game_state.boss.current_boss = game_util_pick_boss_blind(g_game_state.run.ante);
                     g_game_state.boss.boss_rerolls_remaining--;
                 }
+            } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG) {
+                // #2964: the tag icon is an inspection stop, not an action; its
+                // tooltip is visible while it holds focus.
+                audio_play_sfx(SFX_BUTTON, 0.4f);
             } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP) {
                 // Skip blind — animated transition. ponytail: #642 — boss blinds
                 // can't be skipped (mirrors the TRIANGLE guard; button is hidden)
@@ -457,7 +463,8 @@ void game_input_update_blind(bool no_input) {
                 g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND_SKIP;
                 g_game_state.ui_anim.highlighted_item = -1;
                 audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
-            } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP) {
+            } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP ||
+                       g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG) {
                 g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND;
                 g_game_state.ui_anim.highlighted_item = g_game_state.run.blind;
                 audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
@@ -480,6 +487,13 @@ void game_input_update_blind(bool no_input) {
                 }
             } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP) {
                 // The skip link is not part of the row.
+            } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG) {
+                // #2964: the tag sits left of Skip Blind in the same strip.
+                if (g_game_state.run.blind != GAME_BLIND_BOSS) {
+                    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND_SKIP;
+                    g_game_state.ui_anim.highlighted_item = -1;
+                    audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
+                }
             } else {
                 g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
             }
@@ -491,7 +505,14 @@ void game_input_update_blind(bool no_input) {
                     audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
                 }
             } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_SKIP) {
-                // The skip link is not part of the row.
+                // #2964: LEFT moves from Skip Blind to the awarded tag icon.
+                if (g_game_state.run.blind != GAME_BLIND_BOSS) {
+                    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND_TAG;
+                    g_game_state.ui_anim.highlighted_item = -1;
+                    audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
+                }
+            } else if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG) {
+                // The tag is the left edge of the strip.
             } else {
                 g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_RUN_INFO;
             }
@@ -521,7 +542,7 @@ void game_input_update_sort_rank(bool no_input) {
             g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
             clear_tree_focus();
         } else if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
-            g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_DISCARD;
+            g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_PLAY;
             sync_bottom_rail_focus();
         }
     }
@@ -542,7 +563,8 @@ void game_input_update_sort_suit(bool no_input) {
             g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
             clear_tree_focus();
         } else if (input_was_button_pressed(INPUT_BUTTON_RIGHT)) {
-            g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
+            g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_DISCARD;
+            sync_bottom_rail_focus();
         }
     }
 }
@@ -570,13 +592,14 @@ void game_input_update_hand_play(bool no_input) {
             }
         }
     } else if (input_was_button_pressed(INPUT_BUTTON_RIGHT)) {
-        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_DISCARD;
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_SORT_HAND_RANK;
         sync_bottom_rail_focus();
     } else if (input_was_button_pressed(INPUT_BUTTON_UP)) {
         g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
         clear_tree_focus();
     } else if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
         g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_RUN_INFO;
+        clear_tree_focus(); // leaving the rail: RUN_INFO owns no rail node
     }
 }
 
@@ -591,11 +614,11 @@ void game_input_update_hand_discard(bool no_input) {
         audio_play_sfx(SFX_BUTTON, 0.6f);
         game_discard_selected_cards();
     } else if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
-        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_PLAY;
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_SORT_HAND_SUIT;
         sync_bottom_rail_focus();
     } else if (input_was_button_pressed(INPUT_BUTTON_RIGHT)) {
-        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_SORT_HAND_RANK;
-        sync_bottom_rail_focus();
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
+        clear_tree_focus(); // Discard is the rail's right edge; the deck owns no rail node
     } else if (input_was_button_pressed(INPUT_BUTTON_UP)) {
         g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
         clear_tree_focus();
@@ -755,6 +778,15 @@ void game_input_update_deck(bool no_input) {
         game_go_to_stage(g_game_state.stage_state.stage, GAME_SUBSTAGE_DECK_INFO);
     }
 
+    // #2964: collected tags sit above the deck count; UP inspects them.
+    if (input_was_button_pressed(INPUT_BUTTON_UP) && g_game_state.stage_state.stage == GAME_STAGE_INGAME &&
+        g_game_state.tags.tag_count > 0) {
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_TAG;
+        g_game_state.ui_anim.tag_focus_index = 0;
+        audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
+        return;
+    }
+
     if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
         switch (g_game_state.stage_state.stage) {
         case GAME_STAGE_BLINDS: {
@@ -763,6 +795,7 @@ void game_input_update_deck(bool no_input) {
         }
         case GAME_STAGE_INGAME: {
             g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
+            clear_tree_focus(); // defensive: no rail node stays focused once focus is on the hand
             break;
         }
         case GAME_STAGE_SHOP: {
@@ -784,6 +817,33 @@ void game_input_update_deck(bool no_input) {
         }
         }
     }
+}
+
+// ── Collected tag zone (#2964) ──────────────────────────────────────────────
+
+void game_input_update_tag(bool no_input) {
+    if (no_input)
+        return;
+    int count = g_game_state.tags.tag_count;
+    if (g_game_state.stage_state.stage != GAME_STAGE_INGAME || count <= 0) {
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
+        return;
+    }
+    int idx = g_game_state.ui_anim.tag_focus_index;
+    if (idx < 0 || idx >= count)
+        idx = 0;
+    if (input_was_button_pressed(INPUT_BUTTON_LEFT)) {
+        idx = (idx + count - 1) % count;
+        audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
+    } else if (input_was_button_pressed(INPUT_BUTTON_RIGHT)) {
+        idx = (idx + 1) % count;
+        audio_play_sfx(SFX_HIGHLIGHT, 0.3f);
+    } else if (input_was_button_pressed(INPUT_BUTTON_DOWN) || input_was_button_pressed(INPUT_BUTTON_CIRCLE)) {
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_DECK;
+        audio_play_sfx(SFX_CANCEL, 0.4f);
+        return;
+    }
+    g_game_state.ui_anim.tag_focus_index = idx;
 }
 
 // ── Deck info close zone ────────────────────────────────────────────────────

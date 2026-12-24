@@ -67,46 +67,47 @@ enum JokerPredicate
     JP_HAND_PLAYED_THIS_ROUND = 39, // current hand type played >1 this round (Card Sharp)
 };
 
-enum JokerScale
-{
-    JS_NONE              = 0,
-    JS_FLAT              = 1,
-    JS_PER_CARD          = 2,
-    JS_PER_HAND_PLAYED   = 3,
-    JS_PER_DISCARD       = 4,
-    JS_PER_JOKER         = 5,
-    JS_PER_CONSUMABLE    = 6,
-    JS_PER_MONEY         = 7,
-    JS_PER_CARD_SUIT     = 8,
-    JS_PER_CARD_RANK     = 9,
-    JS_PER_CARD_FACE     = 10,
-    JS_PER_CARD_NUMBER   = 11,
-    JS_PER_CARD_EDITION  = 12,
-    JS_PER_CHAIN         = 13,
-    JS_PER_UPGRADE       = 14,
-    JS_LOWEST_RANK_HELD  = 15,
+enum JokerScale {
+    JS_NONE = 0,
+    JS_FLAT = 1,
+    JS_PER_CARD = 2,
+    JS_PER_HAND_PLAYED = 3,
+    JS_PER_DISCARD = 4,
+    JS_PER_JOKER = 5,
+    JS_PER_CONSUMABLE = 6,
+    JS_PER_MONEY = 7,
+    JS_PER_CARD_SUIT = 8,
+    JS_PER_CARD_RANK = 9,
+    JS_PER_CARD_FACE = 10,
+    JS_PER_CARD_NUMBER = 11,
+    JS_PER_CARD_EDITION = 12,
+    JS_PER_CHAIN = 13,
+    JS_PER_UPGRADE = 14,
+    JS_LOWEST_RANK_HELD = 15,
     // ── Template I: independent-effect scales ──
-    JS_BANNER              = 20,
-    JS_DECK_MISSING        = 21,
-    JS_OTHER_JOKER_SUM     = 22,
-    JS_JOKER_COUNT_X3      = 23,
-    JS_INTEREST            = 24,
-    JS_RANDOM_RANGE        = 25,
-    JS_HAND_PLAYS          = 26,
+    JS_BANNER = 20,
+    JS_DECK_MISSING = 21,
+    JS_OTHER_JOKER_SUM = 22,
+    JS_JOKER_COUNT_X3 = 23,
+    JS_INTEREST = 24,
+    JS_RANDOM_RANGE = 25,
+    JS_HAND_PLAYS = 26,
     JS_HAND_SIZE_DELTA_X40 = 27,
-    JS_COMPOUND_XMULT      = 28,
+    JS_COMPOUND_XMULT = 28,
     // ── R1.5: Template C (Param-Scaled) ──
-    JS_PARAM_TIMES_1       = 29, // param * 1
-    JS_PARAM_TIMES_2       = 30, // param * 2
-    JS_PARAM_TIMES_3       = 31, // param * 3
-    JS_PARAM_TIMES_4       = 32, // param * 4
-    JS_PARAM_TIMES_5       = 33, // param * 5
-    JS_PARAM_TIMES_10      = 34, // param * 10
-    JS_PARAM_TIMES_20      = 35, // param * 20
-    JS_PARAM_TIMES_25      = 36, // param * 25
-    JS_PARAM_TIMES_30      = 37, // param * 30
+    JS_PARAM_TIMES_1 = 29,  // param * 1
+    JS_PARAM_TIMES_2 = 30,  // param * 2
+    JS_PARAM_TIMES_3 = 31,  // param * 3
+    JS_PARAM_TIMES_4 = 32,  // param * 4
+    JS_PARAM_TIMES_5 = 33,  // param * 5
+    JS_PARAM_TIMES_10 = 34, // param * 10
+    JS_PARAM_TIMES_20 = 35, // param * 20
+    JS_PARAM_TIMES_25 = 36, // param * 25
+    JS_PARAM_TIMES_30 = 37, // param * 30
     // ── R1.5: Template E (Deck-Count) ──
-    JS_DECK_COUNT          = 38, // count cards matching predicate
+    JS_DECK_COUNT = 38, // count cards matching predicate
+    // #2927: Bootstraps pays +2 Mult per full $5 owned (no interest cap).
+    JS_BOOTSTRAPS = 39,
 };
 
 // ponytail: flat 12-byte struct. chips/mult/xmult100/money cover all score

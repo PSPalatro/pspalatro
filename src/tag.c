@@ -110,58 +110,93 @@ bool tag_add_tag(int type)
     return true;
 }
 
+// Remove triggered tags from the queue, preserving FIFO order.
+static void tag_compact(void) {
+    int write = 0;
+    for (int i = 0; i < g_game_state.tags.tag_count; i++) {
+        if (!g_game_state.tags.tags[i].triggered)
+            g_game_state.tags.tags[write++] = g_game_state.tags.tags[i];
+    }
+    g_game_state.tags.tag_count = (uint8_t)write;
+}
+
+// Consume the oldest untriggered tag for an integration-point trigger
+// (shop joker creation / edition). Returns its config value in *value_out.
+bool tag_take_pending(int trigger, int *value_out) {
+    for (int i = 0; i < g_game_state.tags.tag_count; i++) {
+        struct Tag *t = &g_game_state.tags.tags[i];
+        if (t->triggered)
+            continue;
+        if (g_tag_configs[t->type].trigger != trigger)
+            continue;
+        if (value_out)
+            *value_out = g_tag_configs[t->type].value;
+        t->triggered = true;
+        tag_compact();
+        return true;
+    }
+    return false;
+}
+
 // ponytail: process all untriggered tags matching given trigger context.
-// Marks them triggered, applies effects, then compacts queue.
+// Marks them triggered when their effect applies, then compacts the queue.
+// Reference tag.lua: apply_to_run loops every tag for immediate/eval; the
+// new_blind_choice loop stops after the first tag that applies.
 void tag_process_trigger(int trigger)
 {
-    for (int i = 0; i < g_game_state.tags.tag_count; i++)
-    {
+    bool stop_after_first = false;
+    for (int i = 0; i < g_game_state.tags.tag_count && !stop_after_first; i++) {
         struct Tag *t = &g_game_state.tags.tags[i];
         if (t->triggered) continue;
         if (g_tag_configs[t->type].trigger != trigger) continue;
 
-        t->triggered = true;
+        bool applied = true;
 
         switch (t->type)
         {
             case TAG_TYPE_HANDY:
-                // +$1 per hand played this round — applied at cashout
-                g_game_state.cashout.cash_out_value += g_game_state.scoring.current_hands;
+                // $1 per hand played this run — immediate when claimed
+                g_game_state.economy.wealth +=
+                    g_game_state.run_hands_played_total * g_tag_configs[TAG_TYPE_HANDY].value;
                 break;
 
             case TAG_TYPE_GARBAGE:
-                // +$1 per unused discard — applied at cashout
-                g_game_state.cashout.cash_out_value += g_game_state.scoring.current_discards;
+                // $1 per unused discard accumulated across won rounds
+                g_game_state.economy.wealth += g_game_state.run_unused_discards * g_tag_configs[TAG_TYPE_GARBAGE].value;
                 break;
 
             case TAG_TYPE_INVESTMENT:
-                // +$25 on boss defeat — only pays if this was boss blind
+                // Pays only when a Boss Blind is defeated; stays queued otherwise.
                 if (g_game_state.run.blind == GAME_BLIND_BOSS)
                 {
                     int bonus = g_tag_configs[TAG_TYPE_INVESTMENT].value; // 25
                     g_game_state.cashout.cash_out_value += bonus;
                     g_game_state.cashout.cash_out_jokers += bonus;
-                }
+                } else
+                    applied = false;
                 break;
 
             case TAG_TYPE_SKIP:
-                // +$5 per blind skipped this run
-                g_game_state.economy.wealth += 5 * g_game_state.run.skips;
+                // $5 per blind skipped this run
+                g_game_state.economy.wealth += g_tag_configs[TAG_TYPE_SKIP].value * g_game_state.run.skips;
                 break;
 
             case TAG_TYPE_ECONOMY:
-                // +$ up to $40 (match current cash, capped)
+                // +$ up to $40 (match current cash, capped; debt gives 0)
                 {
                     int bonus = g_game_state.economy.wealth;
+                    if (bonus < 0)
+                        bonus = 0;
                     if (bonus > 40) bonus = 40;
                     g_game_state.economy.wealth += bonus;
                 }
                 break;
 
             case TAG_TYPE_TOP_UP:
-                // Spawn 2 random common jokers
-                for (int j = 0; j < 2 && g_game_state.jokers.joker_count < MAX_JOKERS; j++)
-                {
+                // Spawn up to 2 common Jokers, respecting Joker slot capacity
+                for (int j = 0; j < g_tag_configs[TAG_TYPE_TOP_UP].value &&
+                                g_game_state.jokers.joker_count < MAX_JOKERS && game_util_has_room_in_jokers();
+                     j++) {
                     int excluded[1];
                     excluded[0] = -1;
                     int jt = game_util_get_new_joker_type(excluded, 0, true); // true = commons only
@@ -178,23 +213,26 @@ void tag_process_trigger(int trigger)
                 // +3 levels to random poker hand
                 {
                     int hand = game_util_rand(GAME_POKER_HAND_HIGH_CARD, GAME_POKER_HAND_STRAIGHT_FLUSH);
-                    g_game_state.poker_hands.poker_hand_level[hand] += 3;
+                    game_util_level_up_hand(hand, 3);
                 }
                 break;
 
             case TAG_TYPE_JUGGLE:
-                // +3 hand size this round (persists until Manacle clears)
-                // ponytail: matches Juggler joker pattern — no auto-revert
-                g_game_state.run.base_hand_size += 3;
+                // +3 hand size for the next round only (cleared at round end)
+                g_game_state.temp_hand_size += g_tag_configs[TAG_TYPE_JUGGLE].value;
                 break;
 
             case TAG_TYPE_COUPON:
-                // Free shop items
+                // Free current shop singles and booster packs (tag.lua:447-465)
                 g_game_state.modifiers.coupon_active = true;
+                for (int k = 0; k < g_game_state.shop.total_items; k++)
+                    g_game_state.shop.items[k].couponed = true;
+                for (int k = 0; k < g_game_state.shop.booster_count; k++)
+                    g_game_state.shop.boosters[k].booster.couponed = true;
                 break;
 
             case TAG_TYPE_D6:
-                // First reroll free this shop
+                // Next shop's rerolls start at $0 (then escalate from 1)
                 g_game_state.modifiers.d6_free_reroll = true;
                 break;
 
@@ -204,13 +242,12 @@ void tag_process_trigger(int trigger)
                 break;
 
             case TAG_TYPE_BOSS:
-                // Reroll boss blind for free
-                if (g_game_state.run.blind == GAME_BLIND_BOSS)
-                {
-                    int new_boss = game_util_pick_boss_blind(g_game_state.run.ante);
-                    game_clear_boss_effects();
-                    game_apply_boss_effect(new_boss);
-                }
+                // Reroll the Boss Blind for this ante (tag.lua:284-300).
+                // Boss blinds cannot be skipped, so this must work from any
+                // blind when the tag is claimed.
+                g_game_state.boss.current_boss = game_util_pick_boss_blind(g_game_state.run.ante);
+                if (!VOUCHER_HAS_PLUS(VOUCHER_TYPE_DIRECTORS_CUT))
+                    g_game_state.boss.boss_rerolls_remaining = 0;
                 break;
 
             // NEW_BLIND booster tags — set pending flag, processed in game_go_to_next_blind()
@@ -241,7 +278,10 @@ void tag_process_trigger(int trigger)
                     default:
                         break;
                 }
-                g_game_state.modifiers.tag_booster_size = BOOSTER_PACK_SIZE_MEGA;
+                // Reference: Ethereal is a normal Spectral Pack; the other
+                // four booster tags are Mega packs (tag.lua:209-282).
+                g_game_state.modifiers.tag_booster_size =
+                    (t->type == TAG_TYPE_ETHEREAL) ? BOOSTER_PACK_SIZE_NORMAL : BOOSTER_PACK_SIZE_MEGA;
                 break;
 
             // SHOP_JOKER_C, SHOP_JOKER_E, SHOP_START, SHOP_FINAL,
@@ -249,22 +289,16 @@ void tag_process_trigger(int trigger)
             // respective integration points, not here.
             default:
                 break;
-        }
+            }
+
+            if (applied) {
+                t->triggered = true;
+                // tag.lua new_blind_choice loop breaks after the first handler
+                // that applies; remaining queued tags wait for the next trigger.
+                if (trigger == TAG_TRIGGER_NEW_BLIND)
+                    stop_after_first = true;
+            }
     }
 
-    // Compact: remove triggered tags
-    int write = 0;
-    for (int i = 0; i < g_game_state.tags.tag_count; i++)
-    {
-        if (!g_game_state.tags.tags[i].triggered)
-            g_game_state.tags.tags[write++] = g_game_state.tags.tags[i];
-    }
-    g_game_state.tags.tag_count = (uint8_t)write;
-}
-
-// Get tag display name
-const char *tag_get_name(int type)
-{
-    if (type < 0 || type >= TAG_TYPE_COUNT) return "?";
-    return g_tag_configs[type].name;
+    tag_compact();
 }

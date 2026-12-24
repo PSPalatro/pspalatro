@@ -7,7 +7,7 @@ tags: [shop,odds]
 
 # CHG-2892-shop-single-odds
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2892
+Issue: https://github.com/scotthawes/PSP-latro/issues/2892
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md` §Shop singles
 
 | Field | Value |

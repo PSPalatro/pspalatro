@@ -326,6 +326,12 @@ Reroll is `COLOR_BUTTON_DANGER` #CC5555 (the spend). Prices are gold tags (`G.C.
 holds a shop uses this same drawing, with the sidebar in its shop variant. It is not drawn as a screen of
 its own, and the earlier standalone shop panel was deleted so its rects cannot be copied by mistake.
 
+**Shelf compaction keeps survivors visible (#2876).** Opening a pack compacts `shop.boosters[]` and
+shrinks the live `booster_count`; the surviving pack is re-centred on that live count. Because the shelf
+is a value array whose elements move, any active animation event targeting a `DrawObject` inside the
+shelf is cancelled before the compaction — otherwise the pack that shifted onto the old address would
+inherit the opened pack's explode/dissolve state and finish with `alpha == 0`.
+
 ## 9. Typography and focus (21 Oct)
 
 | content | role | size |

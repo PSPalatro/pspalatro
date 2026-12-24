@@ -7,7 +7,7 @@ tags: [guard,provenance,release]
 
 # CHG-2906-guard-hash-check
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2906
+Issue: https://github.com/scotthawes/PSP-latro/issues/2906
 Audit: found while preparing the public snapshot (#2613)
 
 | Field | Value |

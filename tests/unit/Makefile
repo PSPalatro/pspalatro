@@ -87,6 +87,12 @@ TFIT_TARGET = test_text_fit
 
 SL_SRCS = ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_poker_eval.c ../../src/game_shop.c ../../src/game_state.c ../../src/game_util.c ../../src/ini.c ../../src/save.c ../../src/save_run.c ../../src/save_highscores.c ../../src/save_collection.c ../../src/save_settings.c ../../src/save_profile.c ../../src/ui/ui.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c ../../src/anim_track.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c test_save_load.c test_stubs.c ../../src/hand_layout.c
 SL_TARGET = test_save_load
+# #2961: diagnostic/capture builds must not persist fabricated state. Built
+# with -DMEM_MEASURE so SAVE_WRITES_DISABLED is active, then every save entry
+# point is called with the MEM_MEASURE all-discovered collection in memory.
+SDG_SRCS = ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_poker_eval.c ../../src/game_shop.c ../../src/game_state.c ../../src/game_util.c ../../src/ini.c ../../src/save.c ../../src/save_run.c ../../src/save_highscores.c ../../src/save_collection.c ../../src/save_settings.c ../../src/save_profile.c ../../src/ui/ui.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c ../../src/anim_track.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c test_diagnostic_save_disable.c test_stubs.c ../../src/hand_layout.c
+SDG_TARGET = test_diagnostic_save_disable
+$(SDG_TARGET): CFLAGS += -DMEM_MEASURE
 ST_SRCS = ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_poker_eval.c ../../src/game_shop.c ../../src/game_state.c ../../src/game_util.c ../../src/ini.c ../../src/save.c ../../src/save_run.c ../../src/save_highscores.c ../../src/save_collection.c ../../src/save_settings.c ../../src/save_profile.c ../../src/ui/ui.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c ../../src/anim_track.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c test_stats.c test_stubs.c ../../src/hand_layout.c
 ST_TARGET = test_stats
 
@@ -157,11 +163,11 @@ BOST_TARGET = test_booster_open_beat
 VOUCHER_SRCS = ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_poker_eval.c ../../src/game_shop.c ../../src/game_state.c ../../src/game_util.c ../../src/util_shop.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c ../../src/anim_track.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c test_stubs.c test_voucher_pipeline.c ../../src/hand_layout.c
 VOUCHER_TARGET = test_voucher_pipeline
 
-BE_SRCS = test_boss_effects.c ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_util.c ../../src/game_state.c ../../src/util_boss.c ../../src/challenge.c test_stubs.c ../../src/hand_layout.c
+BE_SRCS = test_boss_effects.c ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_util.c ../../src/game_poker_eval.c ../../src/game_state.c ../../src/util_boss.c ../../src/challenge.c test_stubs.c ../../src/hand_layout.c
 # #2111: a boss debuff holding a raw joker slot must not outlive a sale.
 # Links the real game_remove_joker()/game_clear_boss_effects() so the
 # re-indexing is exercised rather than restated.
-BE2111_SRCS = test_boss_effects_2111.c ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_util.c ../../src/game_state.c ../../src/util_boss.c ../../src/challenge.c test_stubs.c ../../src/hand_layout.c
+BE2111_SRCS = test_boss_effects_2111.c ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_util.c ../../src/game_poker_eval.c ../../src/game_state.c ../../src/util_boss.c ../../src/challenge.c test_stubs.c ../../src/hand_layout.c
 BE2111_TARGET = test_boss_effects_2111
 BE_TARGET = test_boss_effects
 
@@ -211,7 +217,7 @@ BLD_TARGET = test_blinds_draw
 # detection (game_poker_eval.c) + real scoring coroutine (events_score.c via
 # the unity build). The game.c functions those pull in are weak-stubbed in
 # test_events_score.c.
-ES_SRCS = test_events_score.c ../../src/automated_events.c ../../src/anim_track.c ../../src/game_util.c ../../src/game_data.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c test_stubs.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c ../../src/game_items.c ../../src/save.c ../../src/save_run.c ../../src/save_highscores.c ../../src/save_collection.c ../../src/save_settings.c ../../src/save_profile.c ../../src/game_state.c ../../src/game_poker_eval.c $(EVENTS_CHILDREN)
+ES_SRCS = test_events_score.c ../../src/automated_events.c ../../src/anim_track.c ../../src/game_util.c ../../src/game_data.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c test_stubs.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c ../../src/game_items.c ../../src/save.c ../../src/save_run.c ../../src/save_highscores.c ../../src/save_collection.c ../../src/save_settings.c ../../src/save_profile.c ../../src/game_state.c ../../src/game_poker_eval.c ../../src/util_boss.c $(EVENTS_CHILDREN)
 ES_TARGET = test_events_score
 
 JP_SRCS = test_joker_predicates.c test_stubs.c ../../src/game_data.c ../../src/game_util.c
@@ -245,6 +251,11 @@ JP2308_TARGET = test_joker_parity_2308
 JE_SRCS = test_joker_effects.c ../../src/automated_events.c ../../src/anim_track.c ../../src/game_util.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c test_stubs.c ../../src/game_data.c ../../src/game_items.c ../../src/util_shop.c ../../src/util_boss.c ../../src/entity_event.c ../../src/move_math.c ../../src/juice_math.c ../../src/save_profile.c ../../src/game.c ../../src/game_poker_eval.c $(EVENTS_CHILDREN) ../../src/hand_layout.c
 JE_TARGET = test_joker_effects
 
+# #2926: card-effect audit pilot suite — same real-handler link set as JE_TARGET,
+# using the shared card_effect_fixtures.h test-side helper.
+CAE_SRCS = test_card_effect_audit.c $(filter-out test_joker_effects.c,$(JE_SRCS))
+CAE_TARGET = test_card_effect_audit
+
 # #857: event action handlers (tarot / spectral / shop_buy / events_actions.c)
 # — same unity TU + source set as JE_TARGET; game_items.c provides the REAL
 # game_add_joker / game_remove_joker / game_init_* for buy/sell/spectral flows.
@@ -269,6 +280,10 @@ CH_SRCS = test_challenges.c ../../src/challenge.c test_stubs.c
 CH_TARGET = test_challenges
 TAG_SRCS = test_tag_system.c ../../src/game.c ../../src/game_data.c ../../src/game_items.c ../../src/game_util.c ../../src/tag.c ../../src/tag_data.c ../../src/challenge.c test_stubs.c ../../src/anim_track.c ../../src/game_poker_eval.c ../../src/util_shop.c ../../src/util_boss.c ../../src/hand_layout.c
 TAG_TARGET = test_tag_system
+# #2964: tag tooltip popup — real draw_hints.c over tag metadata; graphics calls
+# are recorded by the suite instead of rasterised.
+TAGHINT_SRCS = test_tag_hint.c ../../src/draw_hints.c ../../src/tag_data.c test_stubs.c
+TAGHINT_TARGET = test_tag_hint
 # The consumable handlers live in events_actions.c / events_actions_tarot.c /
 # events_actions_spectral.c, reached through automated_events.c's dispatch
 # table. The previous link set (game_data/game_items/game_util/tag/challenge/
@@ -325,6 +340,9 @@ $(SETS_TARGET): ../../src/ui/ui_common.c ../../src/ui/ui_settings.c
 
 RSU_SRCS = test_run_setup_components.c ../../src/ui/ui.c ../../src/ui/ui_def.c ../../src/game_util.c ../../src/game_data.c test_stubs.c
 RSU_TARGET = test_run_setup_components
+# ui_common.c and ui_run_setup.c are #included textually by this test; without
+# them as prerequisites an edit to either left a stale binary (#1490).
+$(RSU_TARGET): ../../src/ui/ui_common.c ../../src/ui/ui_run_setup.c
 
 # #1515/#1332 host repro: does the run_setup tree build and lay out on the host?
 RSD_SRCS = test_run_setup_def.c ../../src/ui/ui_run_setup.c ../../src/ui/ui.c \
@@ -399,7 +417,7 @@ DSBG_TARGET = test_draw_stage_bg
 DDL_SRCS = test_debug_log.c ../../src/debug_log.c test_stubs.c
 DDL_TARGET = test_debug_log
 
-DGP_SRCS = test_draw_gameplay.c ../../src/draw_gameplay.c ../../src/lazy_tex.c ../../src/draw_core.c ../../src/card_render.c ../../src/card_render_atlas.c ../../src/idle_motion.c ../../src/edition_sheen.c ../../src/undiscovered.c ../../src/soul_float.c ../../src/game_data.c ../../src/util_shop.c test_stubs.c
+DGP_SRCS = test_draw_gameplay.c ../../src/draw_gameplay.c ../../src/lazy_tex.c ../../src/draw_core.c ../../src/card_render.c ../../src/card_render_atlas.c ../../src/idle_motion.c ../../src/edition_sheen.c ../../src/undiscovered.c ../../src/soul_float.c ../../src/game_util.c ../../src/game_data.c ../../src/tag_data.c ../../src/util_shop.c test_stubs.c
 DGP_TARGET = test_draw_gameplay
 
 # #1286: procedural texture generators — vignette/tile/panel/bevel/rr/missing
@@ -544,7 +562,7 @@ HOVER_SRCS = test_hover.c ../../src/hover_feedback.c ../../src/entity_event.c ..
 HOVER_TARGET = test_hover
 
 # #917: undiscovered '?' wobble — pure math + discovery flags + cell/UV lookup
-UND_SRCS = test_undiscovered.c ../../src/undiscovered.c test_stubs.c
+UND_SRCS = test_undiscovered.c ../../src/undiscovered.c ../../src/game_util.c ../../src/game_data.c ../../src/tag_data.c ../../src/util_shop.c test_stubs.c
 UND_TARGET = test_undiscovered
 
 # #1273: generic event helpers — stack set/push/pop/is_active + first-selected
@@ -713,7 +731,7 @@ UIB_TARGET = test_ui_builders
 # and would still match with the focus order inverted. ui_builders.c is already
 # linked by UIB/BOOST for ui_strpool_fmt and ui_sort_layer_walk, but neither
 # target calls the collection builders, so those were genuinely unrun.
-CRF_SRCS = test_collection_runinfo_focus.c ../../src/screen/runinfo.c ../../src/ui/ui_builders.c ../../src/ui/ui_common.c ../../src/ui/ui.c ../../src/ui/ui_def.c ../../src/ui/ui_menu.c ../../src/game_data.c ../../src/game_util.c ../../src/lazy_tex.c ../../src/save_collection.c test_stubs.c
+CRF_SRCS = test_collection_runinfo_focus.c ../../src/screen/runinfo.c ../../src/ui/ui_builders.c ../../src/ui/ui_common.c ../../src/ui/ui.c ../../src/ui/ui_def.c ../../src/ui/ui_menu.c ../../src/game_data.c ../../src/game_util.c ../../src/lazy_tex.c ../../src/save_collection.c ../../src/tag_data.c test_stubs.c
 CRF_TARGET = test_collection_runinfo_focus
 
 # #2033: focus routing for the two screen builders that really had no host
@@ -739,6 +757,20 @@ $(SPF_TARGET): $(SPF_SRCS)
 # --gc-sections and the link fails.
 $(CRF_TARGET): $(CRF_SRCS)
 	$(CC) $(CFLAGS) -o $(CRF_TARGET) $(CRF_SRCS) $(LDFLAGS) -lm
+
+# #2809: the profile and language overlay builders were inside #ifndef HOST_TEST,
+# so nothing could build them and their layout was judged from frames alone. The
+# builders now compile under HOST_TEST; this suite asserts the natural-height
+# panel is centred rather than flush with the top. Same link set as CRF (the real
+# ui_builders.c + ui_common.c, with game state from test_stubs.c).
+OC_SRCS = test_overlay_centering.c ../../src/ui/ui_builders.c ../../src/ui/ui_common.c \
+          ../../src/ui/ui.c ../../src/ui/ui_def.c ../../src/ui/ui_menu.c \
+          ../../src/game_data.c ../../src/game_util.c ../../src/lazy_tex.c \
+          ../../src/save_collection.c test_stubs.c
+OC_TARGET = test_overlay_centering
+
+$(OC_TARGET): $(OC_SRCS)
+	$(CC) $(CFLAGS) -o $(OC_TARGET) $(OC_SRCS) $(LDFLAGS) -lm
 
 # #1282: strip_color_tags + bg_tune table lookups
 DUI_SRCS = test_draw_ui.c ../../src/draw_ui.c ../../src/bg_tune.c ../../src/game_data.c test_stubs.c
@@ -847,7 +879,7 @@ include targets.mk
 # #2009: per-frame draw-work budget for the motion flows. Reuses draw_core.c
 # (which defines the #1521 counters) and the same weak-stub set as DGP, so the
 # flows can be driven headlessly and measured in work rather than milliseconds.
-MBUD_SRCS = test_motion_budget.c ../../src/draw_gameplay.c ../../src/lazy_tex.c ../../src/draw_core.c ../../src/card_render.c ../../src/card_render_atlas.c ../../src/idle_motion.c ../../src/edition_sheen.c ../../src/undiscovered.c ../../src/soul_float.c ../../src/game_data.c ../../src/util_shop.c test_stubs.c
+MBUD_SRCS = test_motion_budget.c ../../src/draw_gameplay.c ../../src/lazy_tex.c ../../src/draw_core.c ../../src/card_render.c ../../src/card_render_atlas.c ../../src/idle_motion.c ../../src/edition_sheen.c ../../src/undiscovered.c ../../src/soul_float.c ../../src/game_util.c ../../src/game_data.c ../../src/tag_data.c ../../src/util_shop.c test_stubs.c
 MBUD_TARGET = test_motion_budget
 
 # #2030: the two highest-branching handlers in src/input/input_menu.c
@@ -920,6 +952,9 @@ $(TFIT_TARGET): $(TFIT_SRCS)
 
 $(SL_TARGET): $(SL_SRCS)
 	$(CC) $(CFLAGS) -o $(SL_TARGET) $(SL_SRCS) $(LDFLAGS)
+
+$(SDG_TARGET): $(SDG_SRCS)
+	$(CC) $(CFLAGS) -o $(SDG_TARGET) $(SDG_SRCS) $(LDFLAGS)
 
 $(ST_TARGET): $(ST_SRCS)
 	$(CC) $(CFLAGS) -o $(ST_TARGET) $(ST_SRCS) $(LDFLAGS)
@@ -1021,6 +1056,9 @@ $(ECO_TARGET): $(ECO_SRCS)
 $(JE_TARGET): $(JE_SRCS)
 	$(CC) $(CFLAGS) -o $(JE_TARGET) $(JE_SRCS) $(LDFLAGS) -lm
 
+$(CAE_TARGET): $(CAE_SRCS)
+	$(CC) $(CFLAGS) -o $(CAE_TARGET) $(CAE_SRCS) $(LDFLAGS) -lm
+
 $(EACT_TARGET): $(EACT_SRCS)
 	$(CC) $(CFLAGS) -o $(EACT_TARGET) $(EACT_SRCS) $(LDFLAGS) -lm
 $(EEJS_TARGET): $(EEJS_SRCS)
@@ -1054,6 +1092,9 @@ $(CH_TARGET): $(CH_SRCS)
 
 $(TAG_TARGET): $(TAG_SRCS)
 	$(CC) $(CFLAGS) -o $(TAG_TARGET) $(TAG_SRCS) $(LDFLAGS) -lm
+
+$(TAGHINT_TARGET): $(TAGHINT_SRCS)
+	$(CC) $(CFLAGS) -o $(TAGHINT_TARGET) $(TAGHINT_SRCS) $(LDFLAGS) -lm
 
 $(CE_TARGET): $(CE_SRCS)
 	$(CC) $(CFLAGS) -o $(CE_TARGET) $(CE_SRCS) $(LDFLAGS)

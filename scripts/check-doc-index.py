@@ -256,6 +256,8 @@ ABSENT = {
     "assets/ui_components/": "retired — assets/generated/ui/ (docs/ASSETS.md)",
     "src/ui/ui_card.c": "retired — procedural renderer with no callers, removed (#2284); atlas path only (docs/card_rendering.md §9)",
     "tools/svg2psp.py": "dead Morton-4x4 swizzle toolchain (docs/ASSETS.md)",
+    "tools/prototype/assets/": "game-derived sprite sheets for the collection prototype, "
+                               "gitignored and generated outside the repo (#2856)",
     "scripts/build-assets.sh": "dead Morton-4x4 swizzle toolchain (docs/ASSETS.md)",
     "scripts/svg-to-psp.sh": "dead Morton-4x4 swizzle toolchain (docs/ASSETS.md)",
     # dotfile directories, all named by a document that says why they are gone.

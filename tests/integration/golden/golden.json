@@ -5,6 +5,12 @@
         "capture_mechanism":
             "on-device dump ms0:/PSP/GAME/PSPalatroBGTest/frame_base.raw (480x272 RGBA, 522240 bytes) written by the game itself (src/main.c assetpoc_dump_sweep) — pspautotests-style: the PSP writes the frame, no host screenshot timing",
         "frame_index": 120,
+        "build_number_screens": [
+            "menu",
+            "title"
+        ],
+        "build_number_screens_note":
+            "Screens that draw the commit-count label; a build-number change moves them (#2567).",
         "rng_seed": 123456789,
         "ppsspp": "v1.20.4 (SDL, macOS Apple M1, moltenVK host)",
         "ppsspp_backend":
@@ -17,7 +23,7 @@
             "menu": {
                 "subject": "main menu (RENDER_TEST_SCREEN=0) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "544f7dd7d7fbca32ba77dc4819d660261265810bd13ce50cdeafefe0b266a6d5",
-                "game_build": "v0.14.2-2408-g479eb94c (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v0.14.2-2409-g948ab8ba (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
                 "sources": [
                     "src/screen/menu.c",
                     "src/screen/stats.c",
@@ -27,8 +33,8 @@
                 ]
             },
             "title": {
-                "sha256": "60350648f4fdd51f0db5587fc4358d7c6acb97bf42ae666c3ea55715dd21ab89",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "sha256": "8c9ef4225e948fb48e89772753e6ad66faf763dea9d8dc7720de6033fedbaf6f",
+                "game_build": "v0.15.0-75-g21e3cb36 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/undiscovered.h"
@@ -449,8 +455,8 @@
             "profile": {
                 "subject":
                     "profile screen (RENDER_TEST_SCREEN=24) at emulated frame 120 of the deterministic 200-frame loop",
-                "sha256": "416e099cc059465249ac53d706afbd16dbadc80c1f3c987f85bdfa3dc1c7b1f5",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "sha256": "6f91523b0e4c86cca54b2ea7c52ace377859479981937c5661d77d9ee83c590d",
+                "game_build": "v0.14.2-2462-g8e9189d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
                 "sources": [
                     "src/screen/stats.c",
                     "src/ui/ui_high_scores.c",
@@ -475,8 +481,8 @@
             "language": {
                 "subject":
                     "language selection (RENDER_TEST_SCREEN=26) at emulated frame 120 of the deterministic 200-frame loop",
-                "sha256": "8baea27e8cf4214852cd0054f2deb61d6481418608aa9fd4728116f0d0b42b6b",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "sha256": "6b236a7fadf50d2b00492b71af8518626e667c9f5595521acabd15a943d8af99",
+                "game_build": "v0.14.2-2462-g8e9189d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
                 "sources": [
                     "src/debug_warp.c",
                     "src/ui/ui_menu.c",
@@ -662,45 +668,72 @@
         "shared_infra": [
             "src/anim_track.h",
             "src/archive.c",
+            "src/archive_api.h",
+            "src/audio_api.h",
             "src/automated_events.c",
             "src/bg_tune.c",
+            "src/booster_row.h",
+            "src/card_motion.h",
             "src/card_render.h",
             "src/challenge.h",
             "src/colors.h",
+            "src/dbg_mem.h",
             "src/debug_log_internal.h",
+            "src/debug_state_dump.h",
             "src/debug_warp.h",
+            "src/deck_info_geometry.h",
             "src/draw_api.h",
             "src/draw_core.c",
             "src/draw_stage_bg.c",
+            "src/ease.h",
             "src/events_actions.c",
             "src/events_actions_blind_booster.c",
             "src/events_actions_shop_buy.c",
+            "src/events_api.h",
             "src/events_score.c",
+            "src/events_score_stages.h",
+            "src/externs.h",
+            "src/game_api.h",
+            "src/game_constants.h",
             "src/game_loop.c",
             "src/game_settings_load.c",
             "src/game_state.c",
+            "src/game_types.h",
+            "src/game_util_api.h",
             "src/global.h",
             "src/graphics.c",
             "src/graphics_api.h",
             "src/graphics_procedural.c",
+            "src/hal/hal_pad.h",
             "src/hal/hal_power.h",
+            "src/ini_api.h",
             "src/input/input_game.c",
             "src/input/input_menu.c",
+            "src/input_api.h",
             "src/juice_math.h",
             "src/log.h",
             "src/main.c",
+            "src/project_info.h",
             "src/qa_input.h",
             "src/save.h",
+            "src/shake_math.h",
+            "src/text_effect.h",
             "src/types.h",
             "src/ui.h",
             "src/ui/panel_rects.h",
             "src/ui/ui.c",
+            "src/ui/ui_cashout.h",
+            "src/ui/ui_challenges.h",
             "src/ui/ui_common.c",
             "src/ui/ui_def.h",
+            "src/ui/ui_high_scores.h",
             "src/ui/ui_ids.h",
+            "src/ui/ui_run_setup.h",
             "src/ui/ui_scoring.c",
             "src/ui/ui_screen.h",
             "src/ui/ui_screens.h",
+            "src/ui/ui_settings.h",
+            "src/ui/ui_text.h",
             "src/util_deck.c",
             "src/util_joker.c"
         ],
@@ -746,7 +779,7 @@
             "src/texture_stats.c"
         ],
         "shared_infra_note":
-            "A change here can move EVERY screen, so a scoped run sweeps all 25 rather than guessing which screens are affected (#2565). The four .c files were the deny-list scripts/golden-fast.sh used to carry; the headers carry the frame constants and the screen router's API. A file whose owners would be most of the record belongs here too: the cost is the same sweep, and one word beats twenty rows.",
+            "Files shared across screens: after #2602 a scoped run consults the frame-source closure to claim only the screens that reach the file, while genuinely global headers (global.h, draw_api.h) still resolve to all 25 and an unreachable shared file claims none. The .c entries are the old deny-list scripts/golden-fast.sh used to carry; the headers carry frame constants/APIs and indirect includes the fixture closure now sees recursively (#2565).",
         "no_frame_note":
             "Reached by a declared source, and judged unable to move a frame: audio, input, the HAL, save IO, the debug tools (#2565). The claim is checked against the source — a file listed here that references a draw symbol or writes a card transform fails check 6 — so the rest of it is a judgement recorded here where it can be read, not one implied by absence."
     }

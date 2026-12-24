@@ -540,6 +540,29 @@ void event_remove_joker_indexed(int removed_index) {
     }
 }
 
+// #2876: a value array that shifts its elements in place moves the occupants
+// but not the addresses an event holds. Cancel every event aimed at a
+// DrawObject inside [base, base + bytes) before the shift, rather than letting
+// it animate whichever element lands on that address next.
+void event_cancel_draws_in_range(const void *base, size_t bytes) {
+    if (base == NULL || bytes == 0)
+        return;
+    uintptr_t lo = (uintptr_t)base;
+    uintptr_t hi = lo + bytes;
+    for (int i = 0; i < MAX_EVENTS; i++) {
+        if (!g_events[i].active)
+            continue;
+        uintptr_t addr = (uintptr_t)g_events[i].draw;
+        if (g_events[i].draw == NULL || addr < lo || addr >= hi)
+            continue;
+        g_events[i].active = false;
+        g_events[i].draw = NULL;
+        g_events[i].card = NULL;
+        if (g_event_count > 0)
+            g_event_count--;
+    }
+}
+
 static struct DrawObject *event_location_draw_obj(int loc, int idx)
 {
     switch (loc)
@@ -557,9 +580,7 @@ static struct DrawObject *event_location_draw_obj(int loc, int idx)
                 return NULL;
             return &g_game_state.jokers.jokers[idx].draw;
         case EVENT_CARD_LOCATION_CONSUMABLES:
-            return g_game_state.consumables.items[idx].type == ITEM_TYPE_PLANET
-                       ? &g_game_state.consumables.items[idx].planet.draw
-                       : &g_game_state.consumables.items[idx].tarot.draw;
+            return game_consumable_draw(&g_game_state.consumables.items[idx]);
         case EVENT_CARD_LOCATION_BOOSTER_ITEMS:
             return &g_game_state.shop.booster_items[idx].info.card.draw;
         default:

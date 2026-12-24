@@ -7,7 +7,7 @@ tags: [shop,standard-pack,odds]
 
 # CHG-2895-standard-pack-enhancement
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2895
+Issue: https://github.com/scotthawes/PSP-latro/issues/2895
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md` §Adjacent: editions
 
 | Field | Value |

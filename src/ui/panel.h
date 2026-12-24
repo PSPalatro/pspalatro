@@ -77,7 +77,7 @@ extern const PanelShadow panel_shadow;
 // hand are on screen together — so the state decides three things: what the
 // scored row holds, which band the hand sits in, and whether the rail shows.
 typedef enum {
-    PLAY_AREA_CHOOSING = 0, // the hand at 184, the rail at 248
+    PLAY_AREA_CHOOSING = 0, // the hand at 171, the rail at 223.5..261.4 (#2744)
     PLAY_AREA_SCORING,      // the scored row at 150, the hand at 217, no rail
 } PlayAreaState;
 
@@ -166,7 +166,7 @@ bool panel_input_locked(void);
 void panel_lock_sync_scoring(void);
 
 // ── The hand's travel between its two bands (panel.md §5, #2744) ───────────
-// The hand has two homes: 184 while choosing, 217 while a hand scores. It eases
+// The hand has two homes: 171 while choosing, 217 while a hand scores. It eases
 // between them when the scoring pass starts and back when it ends, so the move
 // is tied to the play rather than to a timer. The hand array never moves; what
 // moves is the band the hand is drawn in.

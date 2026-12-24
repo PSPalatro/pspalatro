@@ -343,14 +343,13 @@ bool automated_event_buy_consumable(void) {
 
         // #979: land the fly on the consumable bar slot (the bar ignores
         // draw.x/y, so the arrange ends where the bar will draw the card).
-        // The arrange animates planet.draw or tarot.draw per
-        // game_set_initial_final_consumable_position (spectrals use tarot.draw).
+        // The arrange animates the item's own draw object per
+        // game_set_initial_final_consumable_position.
         {
             float _bx, _by;
             game_shop_zone_slot(SHOP_ZONE_CONSUMABLE, g_game_state.consumables.item_count - 1, &_bx, &_by);
-            struct DrawObject *_fly = (shop_type == ITEM_TYPE_PLANET)
-                ? &g_game_state.consumables.items[g_game_state.consumables.item_count - 1].planet.draw
-                : &g_game_state.consumables.items[g_game_state.consumables.item_count - 1].tarot.draw;
+            struct DrawObject *_fly =
+                game_consumable_draw(&g_game_state.consumables.items[g_game_state.consumables.item_count - 1]);
             _fly->final_x = _bx;
             _fly->final_y = _by;
         }
@@ -421,9 +420,11 @@ bool automated_event_buy_voucher(void) {
             int base_type = vt >= 16 ? vt - 16 : vt;
             uint32_t flag_bit = VOUCHER_FLAG(base_type);
 
-            // Already fully upgraded? Refund and skip
-            if (g_game_state.modifiers.upgraded_voucher_flags & flag_bit)
-            {
+            // Already fully upgraded? Refund and skip. The repeated-Blank
+            // fallback (v_blank, vt 11) is still redeemable after Antimatter;
+            // reference applies Blank and counts the redemption again.
+            if ((g_game_state.modifiers.upgraded_voucher_flags & flag_bit) &&
+                !(vt < 16 && base_type == VOUCHER_TYPE_BLANK)) {
                 int price = game_util_get_voucher_price();
                 g_game_state.economy.wealth += price;
                 g_game_state.shop.voucher_available = true;
@@ -431,176 +432,110 @@ bool automated_event_buy_voucher(void) {
             }
 
             // Pre-purchase ownership: deck-granted vouchers (Magic Deck's Crystal
-            // Ball) already set the flag at run start, so the base effect must not
-            // be re-applied when buying the Plus version.
+            // Ball, Nebula's Telescope, Zodiac's three) already set the base flag
+            // at run start; the base effect must not be re-applied when buying
+            // the Plus version.
             bool pre_owned = (g_game_state.modifiers.voucher_flags & flag_bit) != 0;
-            bool is_upgrade = false;
-            if ((g_game_state.modifiers.voucher_flags & flag_bit) || vt >= 16) {
-                // Upgrade to Plus version
+            // #2932: vt is the voucher key: 0-15 is the base key, 16-31 the
+            // Plus key (reference used_vouchers keys v_x_norm / v_x_plus).
+            // The repeated-Blank fallback still has vt=11 after Blank was
+            // redeemed, so key identity — not the already-set base flag —
+            // decides whether this is the Plus effect.
+            bool is_upgrade = vt >= 16;
+            if (is_upgrade) {
                 g_game_state.modifiers.upgraded_voucher_flags |= flag_bit;
                 g_game_state.modifiers.voucher_flags |= flag_bit; // ensure base flag too
-                is_upgrade = true;
             } else {
-                // First purchase
                 g_game_state.modifiers.voucher_flags |= flag_bit;
             }
 
-            // Apply voucher effects
+            // #2932: reference Card:apply_to_run (card.lua:1882-1973) and
+            // center configs (game.lua:597-629). Each purchase applies its own
+            // extra; an upgraded voucher is a separate card, not a second
+            // application of the base. The switch is on base_type so the old
+            // unreachable *_PLUS cases are gone.
             switch (base_type)
             {
                 case VOUCHER_TYPE_OVERSTOCK:
-                {
-                    if (g_game_state.shop.total_items >= MAX_ITEM_TYPES) break;
-                    g_game_state.shop.total_items++;
-                    game_shop_generate_single_item(g_game_state.shop.total_items - 1);
-                    game_set_shop_item_position();
-                    if (is_upgrade) {
-                        if (g_game_state.shop.total_items >= MAX_ITEM_TYPES) break;
+                    // Both Overstock and Overstock Plus call change_shop_size(1).
+                    if (g_game_state.shop.total_items < MAX_ITEM_TYPES) {
                         g_game_state.shop.total_items++;
+                        g_game_state.shop.item_count++;
                         game_shop_generate_single_item(g_game_state.shop.total_items - 1);
                         game_set_shop_item_position();
                     }
                     break;
-                }
                 case VOUCHER_TYPE_CLEARANCE_SALE:
-                    // Flag already set above; runtime checks use VOUCHER_HAS_PLUS / voucher_flags
+                    // Flag controls discount_percent 25 / 50 (util_shop.c).
                     break;
                 case VOUCHER_TYPE_HONE:
-                    // Flag already set above
+                    // Flag controls edition_rate 2 / 4 (util_shop.c).
                     break;
                 case VOUCHER_TYPE_REROLL_SURPLUS:
-                    g_game_state.shop.reroll_cost = is_upgrade ? 5 - 4 : 5 - 2;
+                    // Reference subtracts extra=2 from round_resets.reroll_cost
+                    // and clamps current_round.reroll_cost at 0. Each purchase
+                    // (Surplus and Glut) subtracts another $2.
+                    g_game_state.shop.reroll_cost = MAX(0, g_game_state.shop.reroll_cost - 2);
                     break;
                 case VOUCHER_TYPE_CRYSTAL_BALL:
-                    // Base grants +1; skip if already owned (deck-granted at run start).
-                    // Plus grants +1 more. Total from base 2: 2+1=3, +Plus=4.
-                    if (!pre_owned) g_game_state.economy.consumable_slots++;
-                    if (is_upgrade) g_game_state.economy.consumable_slots++;
+                    // Only the base Crystal Ball adds +1 consumable slot;
+                    // Omen Globe's apply_to_run has no slot change.
+                    if (!is_upgrade && !pre_owned)
+                        g_game_state.economy.consumable_slots++;
                     break;
                 case VOUCHER_TYPE_TELESCOPE:
-                    // Flag already set above
+                    // Telescope and Observatory have empty apply_to_run branches;
+                    // their Celestial Pack / scoring rules read the flags.
                     break;
                 case VOUCHER_TYPE_GRABBER:
+                    // Grabber / Nacho Tong each add extra=1 hand per round.
                     g_game_state.run.total_hands++;
-                    if (is_upgrade) g_game_state.run.total_hands++;
                     break;
                 case VOUCHER_TYPE_WASTEFUL:
+                    // Wasteful / Recyclomancy each add extra=1 discard per round.
                     g_game_state.run.total_discards++;
-                    if (is_upgrade) g_game_state.run.total_discards++;
                     break;
                 case VOUCHER_TYPE_TAROT_MERCHANT:
-                    // Flag already set above
+                    // Flag sets tarot_rate to 9.6 (Merchant) or 32 (Tycoon).
                     break;
                 case VOUCHER_TYPE_PLANET_MERCHANT:
-                    // Flag already set above
+                    // Flag sets planet_rate to 9.6 (Merchant) or 32 (Tycoon).
                     break;
                 case VOUCHER_TYPE_SEED_MONEY:
-                    // Flag already set above
+                    // Flag sets interest_cap to 50 (Seed Money) or 100 (Money Tree).
                     break;
                 case VOUCHER_TYPE_BLANK:
-                    // Base: does nothing
                     if (is_upgrade) {
-                        // Antimatter: +1 joker slot
+                        // Antimatter: +1 Joker slot.
                         g_game_state.economy.joker_slots++;
+                    } else {
+                        // Blank increments voucher_usage['v_blank'].count
+                        // (the Antimatter unlock condition).
+                        game_profile_record_blank_redeem();
                     }
                     break;
                 case VOUCHER_TYPE_MAGIC_TRICK:
-                    // Flag already set above
+                    // Flag sets playing_card_rate=4; Illusion also enables the
+                    // Enhanced/Edition shop card rules.
                     break;
                 case VOUCHER_TYPE_HIEROGLYPH:
+                    // Hieroglyph: -1 Ante and -1 hand per round. Petroglyph
+                    // (is_upgrade): -1 Ante and -1 discard per round instead.
                     g_game_state.run.ante = MAX(1, g_game_state.run.ante - 1);
-                    g_game_state.run.total_hands = MAX(1, g_game_state.run.total_hands - 1);
-                    if (is_upgrade) {
-                        g_game_state.run.total_hands = MAX(1, g_game_state.run.total_hands - 1);
-                    }
+                    if (is_upgrade)
+                        g_game_state.run.total_discards--;
+                    else
+                        g_game_state.run.total_hands--;
                     break;
                 case VOUCHER_TYPE_DIRECTORS_CUT:
-                    // Flag already set above
+                    // Director's Cut / Retcon enable the boss reroll in the
+                    // current ante too (reference reads used_vouchers live):
+                    // 1 roll per ante, or unlimited with Retcon.
+                    g_game_state.boss.boss_rerolls_remaining = is_upgrade ? 99 : 1;
                     break;
                 case VOUCHER_TYPE_PAINT_BRUSH:
+                    // Paint Brush / Palette each call G.hand:change_size(1).
                     g_game_state.run.base_hand_size++;
-                    if (is_upgrade) g_game_state.run.base_hand_size++;
-                    break;
-
-                // ── Plus / upgrade variants ──
-                case VOUCHER_TYPE_OVERSTOCK_PLUS:
-                {
-                    if (g_game_state.shop.total_items >= MAX_ITEM_TYPES - 1) break;
-                    g_game_state.shop.total_items += 2;
-                    game_shop_generate_single_item(g_game_state.shop.total_items - 2);
-                    game_shop_generate_single_item(g_game_state.shop.total_items - 1);
-                    game_set_shop_item_position();
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK);
-                    break;
-                }
-                case VOUCHER_TYPE_CLEARANCE_SALE_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE);
-                    break;
-                case VOUCHER_TYPE_HONE_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_HONE);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_HONE);
-                    break;
-                case VOUCHER_TYPE_REROLL_SURPLUS_PLUS:
-                    g_game_state.shop.reroll_cost = 5 - 4;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_REROLL_SURPLUS);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_REROLL_SURPLUS);
-                    break;
-                case VOUCHER_TYPE_CRYSTAL_BALL_PLUS:
-                    g_game_state.economy.consumable_slots += 2;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_CRYSTAL_BALL);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_CRYSTAL_BALL);
-                    break;
-                case VOUCHER_TYPE_TELESCOPE_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TELESCOPE);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TELESCOPE);
-                    break;
-                case VOUCHER_TYPE_GRABBER_PLUS:
-                    g_game_state.run.total_hands += 2;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_GRABBER);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_GRABBER);
-                    break;
-                case VOUCHER_TYPE_WASTEFUL_PLUS:
-                    g_game_state.run.total_discards += 2;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_WASTEFUL);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_WASTEFUL);
-                    break;
-                case VOUCHER_TYPE_TAROT_MERCHANT_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TAROT_MERCHANT);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TAROT_MERCHANT);
-                    break;
-                case VOUCHER_TYPE_PLANET_MERCHANT_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_PLANET_MERCHANT);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_PLANET_MERCHANT);
-                    break;
-                case VOUCHER_TYPE_SEED_MONEY_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_SEED_MONEY);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_SEED_MONEY);
-                    break;
-                case VOUCHER_TYPE_BLANK_PLUS:
-                    g_game_state.economy.joker_slots++;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_BLANK);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_BLANK);
-                    break;
-                case VOUCHER_TYPE_MAGIC_TRICK_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK);
-                    break;
-                case VOUCHER_TYPE_HIEROGLYPH_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_HIEROGLYPH);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_HIEROGLYPH);
-                    g_game_state.run.ante = MAX(1, g_game_state.run.ante - 1);
-                    g_game_state.run.total_hands = MAX(1, g_game_state.run.total_hands - 1);
-                    break;
-                case VOUCHER_TYPE_DIRECTORS_CUT_PLUS:
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_DIRECTORS_CUT);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_DIRECTORS_CUT);
-                    break;
-                case VOUCHER_TYPE_PAINT_BRUSH_PLUS:
-                    g_game_state.run.base_hand_size += 2;
-                    g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_PAINT_BRUSH);
-                    g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_PAINT_BRUSH);
                     break;
                 default:
                     break;
@@ -652,6 +587,14 @@ bool automated_event_buy_voucher(void) {
 
     AUTO_EVENT_STAGE(BUY_VOUCHER_RESTORE_FOCUS)
     {
+        // #2960: Voucher Tag queued a second voucher for this shop; after the
+        // first redemption completes, surface the second in the voucher slot.
+        if (g_game_state.shop.voucher_available2) {
+            g_game_state.shop.voucher_type = g_game_state.shop.voucher_type2;
+            g_game_state.shop.voucher_type2 = -1;
+            g_game_state.shop.voucher_available = true;
+            g_game_state.shop.voucher_available2 = false;
+        }
         // #1488: voucher purchases follow the same remaining-item focus rule as other buys.
         game_focus_shop_after_action();
     }
@@ -675,30 +618,23 @@ bool automated_event_sell_joker(void) {
         { struct Profile *p = game_get_current_profile(); if (p) p->jokers_sold++; }
         debug_log_economy(g_game_state.economy.wealth, sell_price, "sell_joker");
 
-        // Luchador: debuff the current Boss Blind
+        // Luchador: debuff the current Boss Blind (card.lua:2357-2361,
+        // Blind:disable). The blind keeps its name/identity as disabled.
         if (g_game_state.jokers.jokers[g_game_state.ui_anim.highlighted_item].type == JOKER_TYPE_LUCHADOR)
         {
-            if (g_game_state.boss.current_boss != BOSS_TYPE_NONE && g_game_state.run.blind == GAME_BLIND_BOSS)
-            {
-                g_game_state.boss.current_boss = BOSS_TYPE_NONE;
-                g_game_state.boss.boss_triggered = false;
-            }
+            if (g_game_state.boss.current_boss != BOSS_TYPE_NONE && g_game_state.run.blind == GAME_BLIND_BOSS &&
+                !game_util_boss_is_disabled())
+                game_util_disable_boss();
         }
 
-        // Campfire: +0.5x Mult per card sold this round
-        if (g_game_state.jokers.jokers[g_game_state.ui_anim.highlighted_item].type == JOKER_TYPE_CAMPFIRE)
-        {
-            // Self-sell doesn't trigger campfire (original behavior)
-        }
-        else
-        {
-            for (int cf = 0; cf < g_game_state.jokers.joker_count; cf++)
-            {
-                if (!game_util_is_joker_debuffed(&g_game_state.boss, cf) && g_game_state.jokers.jokers[cf].type == JOKER_TYPE_CAMPFIRE)
-                {
-                    int param = game_util_get_joker_param(cf);
-                    game_util_set_joker_param(cf, param + 50); // +0.5x (×100 scale)
-                }
+        // #2927 Campfire: +0.25x Mult per card sold (card.lua:2398-2403;
+        // game.lua:483 extra = 0.25), excluding only the sold card itself —
+        // other Campfires still trigger, and debuffed ones do not.
+        for (int cf = 0; cf < g_game_state.jokers.joker_count; cf++) {
+            if (cf != g_game_state.ui_anim.highlighted_item && !game_util_is_joker_debuffed(&g_game_state.boss, cf) &&
+                g_game_state.jokers.jokers[cf].type == JOKER_TYPE_CAMPFIRE) {
+                int param = game_util_get_joker_param(cf);
+                game_util_set_joker_param(cf, param + 25); // +0.25x (×100 scale)
             }
         }
 
@@ -709,19 +645,21 @@ bool automated_event_sell_joker(void) {
             audio_play_sfx(SFX_COIN, 0.4f);
         }
 
-        // Invisible Joker: after 3 rounds, copies the leftmost Joker
+        // #2928: Invisible Joker — reference card.lua:2373 requires
+        // invis_rounds >= extra (2) and duplicates a RANDOM other Joker, not
+        // the leftmost one (old description).
         if (g_game_state.jokers.jokers[g_game_state.ui_anim.highlighted_item].type == JOKER_TYPE_INVISIBLE_JOKER)
         {
             int param = g_game_state.jokers.jokers[g_game_state.ui_anim.highlighted_item].param1;
-            if (param <= 0 && g_game_state.jokers.joker_count >= 2)
-            {
-                // Find leftmost joker (index 0, which is not self after remove)
-                // We need to capture it before removing self
-                int leftmost_idx = 0;
-                if (leftmost_idx == g_game_state.ui_anim.highlighted_item && g_game_state.jokers.joker_count > 1)
-                    leftmost_idx = 1;
-
-                struct Joker copy_joker = g_game_state.jokers.jokers[leftmost_idx];
+            int other_count = 0;
+            int others[MAX_JOKERS];
+            for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+                if (i != g_game_state.ui_anim.highlighted_item)
+                    others[other_count++] = i;
+            }
+            if (param <= 0 && other_count > 0) {
+                int chosen = others[game_util_rand(0, other_count - 1)];
+                struct Joker copy_joker = g_game_state.jokers.jokers[chosen];
                 game_add_joker(&copy_joker);
             }
         }

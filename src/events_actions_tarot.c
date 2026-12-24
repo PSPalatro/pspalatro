@@ -45,6 +45,14 @@ enum {
 // #981: conversion choreography params (5..7 + card indices 8..19).
 #define USE_TAROT_CONV_TYPE  5
 #define USE_TAROT_CONV_COUNT 6
+// #2929: Fool captures the previous card in slots 3/4 (the Hanged Man idx
+// slots, never read when Hanged count slot 2 is 0). Slot 0 holds the source
+// card's own type for the whole effect so creation pools (Emperor's Tarot
+// picks) still see the in-flight card as used, as G.GAME.used_jokers does
+// until Card:remove after the dissolve.
+#define USE_TAROT_SELF_TYPE 0
+#define USE_TAROT_FOOL_PREV_ITEM 3
+#define USE_TAROT_FOOL_PREV_SUB 4
 
 // #1485: flip pitch ramp across the converted cards — card.lua:1108/1148,
 // percent = 1.15 - (i-0.999)/(n-0.998)*0.3 flipping down and
@@ -140,7 +148,19 @@ bool automated_event_use_tarot(void) {
         if (g_automated_event->tarot)
         {
             int tt = g_automated_event->tarot->type;
-            if (tt >= 0 && tt < TAROT_TYPE_COUNT) g_game_state.discoveries.discovered_tarots[tt] = 1;
+            if (tt >= 0 && tt < TAROT_TYPE_COUNT) {
+                AUTO_EVENT_SET_VAL(USE_TAROT_SELF_TYPE, tt)
+                g_game_state.discoveries.discovered_tarots[tt] = 1;
+                // #2929: current tarot is in used_jokers (even if a test built
+                // the consumable by hand) and counts toward the run-global
+                // consumeable_usage_total.tarot (Fortune Teller).
+                g_game_state.used_tarot_mask |= (1u << tt);
+                g_game_state.tarot_uses_total++;
+                for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+                    if (game_util_get_real_joker_type(j) == JOKER_TYPE_FORTUNE_TELLER)
+                        game_util_set_joker_param(j, g_game_state.tarot_uses_total);
+                }
+            }
             // #823: consumable usage — Lua records in use_consumeable
             // (card.lua:1095) before the effect runs.
             stats_record_consumable_use(ITEM_TYPE_TAROT, tt);
@@ -167,7 +187,15 @@ bool automated_event_use_tarot(void) {
         {
             case TAROT_TYPE_FOOL:
             {
+                // #2929: capture the card to copy before recording Fool as
+                // the last used card (reference last_tarot_planet becomes
+                // c_fool after the delayed Fool effect; a second Fool cannot
+                // copy it).
+                AUTO_EVENT_SET_VAL(USE_TAROT_FOOL_PREV_ITEM, g_game_state.misc.last_used_consumable_item_type)
+                AUTO_EVENT_SET_VAL(USE_TAROT_FOOL_PREV_SUB, g_game_state.last_used_consumable_tarot_planet_type)
                 AUTO_EVENT_SET_VAL(USE_TAROT_CREATE_CONSUMABLES, USE_TAROT_CREATE_CONSUMABLES_VALUE_LAST)
+                g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_TAROT;
+                g_game_state.last_used_consumable_tarot_planet_type = TAROT_TYPE_FOOL;
                 break;
             }
             case TAROT_TYPE_MAGICIAN:
@@ -237,7 +265,7 @@ bool automated_event_use_tarot(void) {
             {
                 if (game_util_chance_occurs(1, 4))
                 {
-                    int possible_jokers[100];
+                    int possible_jokers[JOKER_TYPE_COUNT];
                     int possible_jokers_count = 0;
 
                     for (int i = 0; i < g_game_state.jokers.joker_count; i++)
@@ -253,19 +281,10 @@ bool automated_event_use_tarot(void) {
                     {
                         int joker_index = possible_jokers[game_util_rand(0, possible_jokers_count - 1)];
                         struct Joker *joker = &(g_game_state.jokers.jokers[joker_index]);
-                        int random_number = game_util_rand(0, 100);
-                        if (random_number < 50)
-                        {
-                            joker->edition = CARD_EDITION_FOIL;
-                        }
-                        else if (random_number < 50+35)
-                        {
-                            joker->edition = CARD_EDITION_HOLOGRAPHIC;
-                        }
-                        else
-                        {
-                            joker->edition = CARD_EDITION_POLYCHROME;
-                        }
+                        // #2929: reference guaranteed poll_edition bands:
+                        // Foil 50%, Holographic 35%, Polychrome 15%, no Negative.
+                        int random_number = game_util_rand(0, 99);
+                        joker->edition = (uint8_t)game_util_wheel_edition_for_roll(random_number);
                         // #897: seeing a joker with an edition marks it discovered
                         game_mark_edition_discovered(joker->edition);
                         event_add_shake_item(&(joker->draw), 20);
@@ -325,6 +344,32 @@ bool automated_event_use_tarot(void) {
                                 }
                             }
                             g_game_state.scoring.selected_cards_count = 0;
+
+                            // #2927: Hanged Man destruction hooks.
+                            // Glass Joker: using_consumeable + extra (0.75) per
+                            // highlighted Glass Card (card.lua:2710-2722).
+                            // Caino: remove_playing_cards + extra (1.0) per
+                            // face card destroyed (card.lua:2674-2686).
+                            for (int i = 0; i < count; i++) {
+                                struct Card *destroyed = cards[i];
+                                bool is_glass = destroyed->enhancement == CARD_ENHANCEMENT_GLASS;
+                                // Reference is_face() returns nil on a debuffed card.
+                                bool is_face = !destroyed->debuffed && game_util_is_card_face(destroyed);
+                                for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+                                    if (game_util_is_joker_debuffed(&g_game_state.boss, j))
+                                        continue;
+                                    int type = game_util_get_real_joker_type(j);
+                                    if (type == JOKER_TYPE_GLASS_JOKER && is_glass) {
+                                        int p = game_util_get_joker_param(j);
+                                        game_util_set_joker_param(j, p + 75);
+                                        event_add_pop_joker(j, 30);
+                                    } else if (type == JOKER_TYPE_CANIO && is_face) {
+                                        int p = game_util_get_joker_param(j);
+                                        game_util_set_joker_param(j, p + 100);
+                                        event_add_pop_joker(j, 30);
+                                    }
+                                }
+                            }
 
                             // #918: destroyed cards burn out in place (dissolve + neutral
                             // spray), then are removed after the burn (TAROT_HANGED_WAIT).
@@ -409,13 +454,20 @@ bool automated_event_use_tarot(void) {
             }
             case TAROT_TYPE_JUDGEMENT:
             {
-                int joker_types[100];
-                for(int i = 0; i < g_game_state.jokers.joker_count; i++) { joker_types[i] = g_game_state.jokers.jokers[i].type; }
-                int new_joker_type = game_util_get_new_joker_type(joker_types, g_game_state.jokers.joker_count, false);
-                g_game_state.jokers.jokers[g_game_state.jokers.joker_count].type = new_joker_type;
-                game_init_joker(&(g_game_state.jokers.jokers[g_game_state.jokers.joker_count]), false);
-                game_set_object_off_screen(&(g_game_state.jokers.jokers[g_game_state.jokers.joker_count].draw));
-                g_game_state.jokers.joker_count++;
+                int joker_types[JOKER_TYPE_COUNT];
+                int held = MIN(g_game_state.jokers.joker_count, JOKER_TYPE_COUNT);
+                for (int i = 0; i < held; i++)
+                    joker_types[i] = g_game_state.jokers.jokers[i].type;
+                int new_joker_type = game_util_get_new_joker_type(joker_types, held, false);
+                struct Joker new_joker;
+                memset(&new_joker, 0, sizeof(new_joker));
+                new_joker.type = (uint8_t)new_joker_type;
+                // Reference create_card polls an edition for Judgement too
+                // (common_events.lua:2149-2151, poll_edition('edijud'+ante)).
+                new_joker.edition = (uint8_t)game_util_get_shop_joker_edition();
+                game_init_joker(&new_joker, false);
+                game_add_joker(&new_joker);
+                game_set_object_off_screen(&(g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1].draw));
                 event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, 0, 0, 0, 10);
 
                 g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_TAROT;
@@ -429,17 +481,17 @@ bool automated_event_use_tarot(void) {
             }
         }
 
-        // Fortune Teller: +4 Mult per tarot used this run
+        // #2927/#2929 Fortune Teller: reference extra = 1 (game.lua:463) and
+        // scoring reads the run-global consumeable_usage_total.tarot
+        // (card.lua:4018-4023). TAROT_INIT incremented the total and synced
+        // every held Fortune Teller; here only play the feedback pop.
         for (int ft = 0; ft < g_game_state.jokers.joker_count; ft++)
         {
             if (game_util_get_real_joker_type(ft) == JOKER_TYPE_FORTUNE_TELLER)
             {
+                game_util_set_joker_param(ft, g_game_state.tarot_uses_total);
                 if (!game_util_is_joker_debuffed(&g_game_state.boss, ft))
-                {
-                    int param = game_util_get_joker_param(ft);
-                    game_util_set_joker_param(ft, param + 4);
                     event_add_pop_joker(ft, 30);
-                }
             }
         }
 
@@ -518,6 +570,7 @@ bool automated_event_use_tarot(void) {
         struct Card *card = g_game_state.hand.cards[card_index];
 
         // The conversion itself — same mutations as the pre-#981 inline cases.
+        bool preserve_facing = card->facing;
         switch (AUTO_EVENT_VAL(USE_TAROT_CONV_TYPE))
         {
             case TAROT_TYPE_MAGICIAN:   card->enhancement = CARD_ENHANCEMENT_LUCKY;  break;
@@ -533,13 +586,15 @@ bool automated_event_use_tarot(void) {
             case TAROT_TYPE_DEATH:
             {
                 // Keep the existing Death semantics: the first target (idx 0)
-                // becomes a copy of the last target, preserving its draw.
+                // becomes a copy of the last target, preserving its draw and
+                // face-up/down state (copy_card does not copy facing).
                 if (idx == 0)
                 {
                     int src = AUTO_EVENT_VAL(USE_TAROT_CONV_CARD0 + AUTO_EVENT_VAL(USE_TAROT_CONV_COUNT) - 1);
                     struct DrawObject draw = card->draw;
                     *(card) = *(g_game_state.hand.cards[src]);
                     card->draw = draw;
+                    card->facing = preserve_facing;
                 }
                 break;
             }
@@ -551,6 +606,12 @@ bool automated_event_use_tarot(void) {
             case TAROT_TYPE_WORLD:      card->suit = CARD_SUIT_SPADES;               break;
             default: break;
         }
+
+        // #2929: reference set_ability/set_base/change_suit call
+        // G.GAME.blind:debuff_card(self) after every conversion.
+        int active_boss = game_util_active_boss();
+        card->debuffed = (active_boss >= 0 && game_util_is_card_debuffed_by_boss(card, active_boss));
+        game_refresh_full_deck_counts();
 
         AUTO_EVENT_INC(USE_TAROT_CONV_IDX);
         g_automated_event->frame_count = 0;           // restart the 0.1 s gap
@@ -654,6 +715,13 @@ bool automated_event_use_tarot(void) {
         enum InputFocusedZone from_zone = (enum InputFocusedZone)g_automated_event->from_zone;
         switch (from_zone) {
         case INPUT_FOCUSED_ZONE_CONSUMABLES: {
+            {
+                int hi = g_game_state.ui_anim.highlighted_item;
+                if (hi >= 0 && hi < g_game_state.consumables.item_count &&
+                    game_consumable_edition(&g_game_state.consumables.items[hi]) == CARD_EDITION_NEGATIVE &&
+                    g_game_state.economy.consumable_slots > 0)
+                    g_game_state.economy.consumable_slots--;
+            }
             for (int j = g_game_state.ui_anim.highlighted_item + 1; j < g_game_state.consumables.item_count; j++) {
                 g_game_state.consumables.items[j - 1] = g_game_state.consumables.items[j];
             }
@@ -713,23 +781,29 @@ bool automated_event_use_tarot(void) {
         {
             case USE_TAROT_CREATE_CONSUMABLES_VALUE_LAST:
             {
-                if (game_util_has_room_in_consumables())
-                {
-                    if (g_game_state.misc.last_used_consumable_item_type == ITEM_TYPE_TAROT)
-                    {
-                        g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
-                        game_init_tarot(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot), g_game_state.last_used_consumable_tarot_planet_type, CARD_EDITION_BASE);
-                        game_set_object_off_screen(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.draw));
-                        g_game_state.consumables.item_count++;                
-                    }
-                    else
-                    {
-                        g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_PLANET;
-                        game_init_planet(&(g_game_state.consumables.items[g_game_state.consumables.item_count].planet), g_game_state.last_used_consumable_tarot_planet_type, CARD_EDITION_BASE);
-                        game_set_object_off_screen(&(g_game_state.consumables.items[g_game_state.consumables.item_count].planet.draw));
+                int prev_item = AUTO_EVENT_VAL(USE_TAROT_FOOL_PREV_ITEM);
+                int prev_sub = AUTO_EVENT_VAL(USE_TAROT_FOOL_PREV_SUB);
+                int idx = g_game_state.consumables.item_count;
+                bool created = false;
+                if (game_util_has_room_in_consumables()) {
+                    if (prev_item == ITEM_TYPE_TAROT && prev_sub >= 0 && prev_sub < TAROT_TYPE_COUNT &&
+                        prev_sub != TAROT_TYPE_FOOL) {
+                        g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
+                        game_init_tarot(&(g_game_state.consumables.items[idx].tarot), prev_sub, CARD_EDITION_BASE);
+                        game_set_object_off_screen(&(g_game_state.consumables.items[idx].tarot.draw));
+                        g_game_state.discoveries.discovered_tarots[prev_sub] = 1;
                         g_game_state.consumables.item_count++;
+                        created = true;
+                    } else if (prev_item == ITEM_TYPE_PLANET && prev_sub >= 0 && prev_sub < PLANET_TYPE_COUNT) {
+                        g_game_state.consumables.items[idx].type = ITEM_TYPE_PLANET;
+                        game_init_planet(&(g_game_state.consumables.items[idx].planet), prev_sub, CARD_EDITION_BASE);
+                        game_set_object_off_screen(&(g_game_state.consumables.items[idx].planet.draw));
+                        g_game_state.discoveries.discovered_planets[prev_sub] = 1;
+                        g_game_state.consumables.item_count++;
+                        created = true;
                     }
-                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
+                    if (created)
+                        event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
                 }
                 break;
             }
@@ -742,11 +816,17 @@ bool automated_event_use_tarot(void) {
                     {
                         int excluded_tarots[MAX_CONSUMABLES];
                         int excluded_tarots_count = 0;
+                        // Keep the tarot being used out of its own random pool
+                        // (reference used_jokers persists until Card:remove).
+                        int self_type = AUTO_EVENT_VAL(USE_TAROT_SELF_TYPE);
+                        if (self_type >= 0 && self_type < TAROT_TYPE_COUNT && excluded_tarots_count < MAX_CONSUMABLES)
+                            excluded_tarots[excluded_tarots_count++] = self_type;
                         for (int j = 0; j < g_game_state.consumables.item_count; j++) { if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT) {excluded_tarots[excluded_tarots_count++] = g_game_state.consumables.items[j].tarot.type;} }
                         int tarot_type = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
                         g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
                         game_init_tarot(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot), tarot_type, CARD_EDITION_BASE);
                         game_set_object_off_screen(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.draw));
+                        g_game_state.discoveries.discovered_tarots[tarot_type] = 1;
                         g_game_state.consumables.item_count++;
                     }
                     event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
@@ -767,6 +847,7 @@ bool automated_event_use_tarot(void) {
                         g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_PLANET;
                         game_init_planet(&(g_game_state.consumables.items[g_game_state.consumables.item_count].planet), planet_type, CARD_EDITION_BASE);
                         game_set_object_off_screen(&(g_game_state.consumables.items[g_game_state.consumables.item_count].planet.draw));
+                        g_game_state.discoveries.discovered_planets[planet_type] = 1;
                         g_game_state.consumables.item_count++;
                     }
                     event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
@@ -839,6 +920,7 @@ bool automated_event_use_tarot(void) {
             if (g_game_state.shop.booster_total_items - g_game_state.shop.booster_item_count == (g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_MEGA ? 2 : 1))
             {
                 g_game_state.ui_anim.highlighted_item = 0;
+                game_profile_record_pack_completed(g_game_state.shop.opened_booster.type);
                 game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
             }
             else

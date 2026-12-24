@@ -31,6 +31,7 @@ static void challenge_on_select(struct UINode *n) {
     g_game_state.modifiers.challenge_active = true;
     g_game_state.modifiers.challenge_index = idx;
     g_game_state.setup.selected_back = 0; // Challenge Deck
+    g_game_state.setup.selected_stake = STAKE_WHITE; // #2943: challenges are White stake
     g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS;
     g_game_state.ui_anim.splash_ticks = 0;
     input_consume_button(INPUT_BUTTON_CROSS);

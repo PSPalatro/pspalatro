@@ -429,6 +429,43 @@ static void test_go_to_next_blind_progression(void)
     printf("PASS: sub_stage=BLINDS_DEFAULT (%d)\n", g_game_state.stage_state.sub_stage);
 }
 
+/* #2964: the real cross-stage route for a queued booster tag lands in the
+ * pack screen with its contents generated. The action suite stubs
+ * game_go_to_stage, so this is the end-to-end transition check: Ethereal Tag
+ * goes to SHOP/BOOSTER_HAND and game_init_booster_items() fills 2 spectral
+ * cards rather than showing an empty/blocked pack. */
+static void test_ethereal_tag_opens_spectral_pack_transition(void) {
+    printf("── test_ethereal_tag_opens_spectral_pack_transition ──\n");
+    reset_state();
+    anim_init();
+    bool saved_reduced = g_settings.reduced_motion;
+    g_settings.reduced_motion = true;
+    g_game_state.run.ante = 2;
+    g_game_state.run.blind = GAME_BLIND_SMALL;
+    g_game_state.boss.current_boss = BOSS_TYPE_NONE;
+    g_game_state.stage_state.stage = GAME_STAGE_BLINDS;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
+
+    assert(tag_add_tag(TAG_TYPE_ETHEREAL) == true);
+    game_go_to_next_blind();
+    assert(g_game_state.modifiers.tag_booster_pending == false);
+    assert(g_game_state.modifiers.tag_booster_return_to_blinds == true);
+    game_transition_advance();
+
+    assert(g_game_state.stage_state.stage == GAME_STAGE_SHOP);
+    assert(g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
+    assert(g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL);
+    assert(g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_NORMAL);
+    assert(g_game_state.shop.booster_total_items == 2);
+    assert(g_game_state.shop.booster_item_count == 2);
+    for (int i = 0; i < 2; i++) {
+        assert(g_game_state.shop.booster_items[i].available == true);
+        assert(g_game_state.shop.booster_items[i].type == ITEM_TYPE_SPECTRAL);
+    }
+    g_settings.reduced_motion = saved_reduced;
+    printf("PASS: Ethereal Tag → SHOP/BOOSTER_HAND with 2 spectral cards\n");
+}
+
 /* ── 7. game_go_to_next_blind preserves unrelated state ── */
 static void test_go_to_next_blind_preserves_highlight(void)
 {
@@ -624,6 +661,84 @@ static void test_init_restart_preserve_rng(void) {
     game_restart_game();
     assert(strcmp(g_game_state.run.seed, "TESTSEED") == 0);
     printf("PASS: run.seed survives init and restart\n");
+}
+
+/* ── #2943: stale sticker flags never leak into a new or challenge run ── */
+static void test_start_run_sticker_flags(void) {
+    printf("── test_start_run_sticker_flags ──\n");
+
+    /* White stake with stale flags from an earlier run: game_start_run clears them. */
+    reset_state();
+    game_init_logic();
+    g_game_state.setup.selected_back = 0;
+    g_game_state.setup.selected_stake = STAKE_WHITE;
+    g_game_state.modifiers.enable_eternals = true;
+    g_game_state.modifiers.enable_perishables = true;
+    g_game_state.modifiers.enable_rentals = true;
+    g_game_state.run_planets_used = (uint16_t)(1u << PLANET_TYPE_MARS);
+    g_game_state.flush_five_enabled = true;
+    g_game_state.flush_house_enabled = true;
+    g_game_state.five_of_a_kind_enabled = true;
+    g_game_state.ecto_minus = 7;
+    game_start_run();
+    assert(g_game_state.modifiers.enable_eternals == false);
+    assert(g_game_state.modifiers.enable_perishables == false);
+    assert(g_game_state.modifiers.enable_rentals == false);
+    assert(g_game_state.run_planets_used == 0);
+    assert(g_game_state.ecto_minus == 1);
+    assert(g_game_state.flush_five_enabled == false);
+    assert(g_game_state.flush_house_enabled == false);
+    assert(g_game_state.five_of_a_kind_enabled == false);
+    printf("PASS: White run clears stale sticker, planet-mask, ecto and softlock flags\n");
+
+    /* Gold stake enables all three. */
+    reset_state();
+    game_init_logic();
+    g_game_state.setup.selected_back = 0;
+    g_game_state.setup.selected_stake = STAKE_GOLD;
+    game_start_run();
+    assert(g_game_state.modifiers.enable_eternals == true);
+    assert(g_game_state.modifiers.enable_perishables == true);
+    assert(g_game_state.modifiers.enable_rentals == true);
+    printf("PASS: Gold run enables all three sticker flags\n");
+
+    /* Challenge run with stale Gold stake: forced to White and no sticker flags. */
+    reset_state();
+    game_init_logic();
+    g_game_state.modifiers.challenge_active = true;
+    g_game_state.modifiers.challenge_index = 0;
+    g_game_state.setup.selected_back = 0;
+    g_game_state.setup.selected_stake = STAKE_GOLD;
+    g_game_state.modifiers.enable_eternals = true;
+    g_game_state.modifiers.enable_perishables = true;
+    g_game_state.modifiers.enable_rentals = true;
+    game_start_run();
+    assert(g_game_state.setup.selected_stake == STAKE_WHITE);
+    assert(g_game_state.modifiers.enable_eternals == false);
+    assert(g_game_state.modifiers.enable_perishables == false);
+    assert(g_game_state.modifiers.enable_rentals == false);
+    printf("PASS: challenge run forces White stake and clears sticker flags\n");
+}
+
+/* #2960: a fresh run assigns blind tags at game_start_run (previously the
+ * slots stayed zero/Uncommon until the first blind advance). */
+static void test_start_run_assigns_blind_tags(void) {
+    printf("── test_start_run_assigns_blind_tags ──\n");
+    reset_state();
+    game_init_logic();
+    g_game_state.setup.selected_back = 0;
+    g_game_state.setup.selected_stake = STAKE_WHITE;
+    strcpy(g_game_state.run.seed, "TAGTEST");
+    g_game_state.tags.blind_tags[0] = 0xFF;
+    g_game_state.tags.blind_tags[1] = 0xFF;
+    g_game_state.tags.blind_tags[2] = 0xFF;
+    game_start_run();
+    for (int i = 0; i < GAME_BLIND_COUNT; i++) {
+        assert(g_game_state.tags.blind_tags[i] < TAG_TYPE_COUNT);
+    }
+    printf("  tags: Small=%d Big=%d Boss=%d\n", g_game_state.tags.blind_tags[0], g_game_state.tags.blind_tags[1],
+           g_game_state.tags.blind_tags[2]);
+    printf("PASS: fresh run assigns blind tags\n");
 }
 
 /* ── #1008: deck modifiers applied at run start ── */
@@ -1248,8 +1363,10 @@ static void test_shipped_screen_shake_default(void) {
      * shake_math.c in here to re-assert the amplitude would be a new build path
      * for an assertion that already exists. */
     assert(g_settings.screen_shake == 5);
+    /* #2943: reference globals.lua:105 default — win stickers hidden in run. */
+    assert(g_settings.run_stake_stickers == false);
 
-    printf("PASS: shipped screen_shake default is 5\n");
+    printf("PASS: shipped screen_shake default is 5; run_stake_stickers default is false\n");
 }
 
 int main(void)
@@ -1298,6 +1415,8 @@ int main(void)
     /* Blind progression */
     test_go_to_next_blind_progression();
     printf("\n");
+    test_ethereal_tag_opens_spectral_pack_transition();
+    printf("\n");
     test_go_to_next_blind_preserves_highlight();
     printf("\n");
 
@@ -1315,6 +1434,10 @@ int main(void)
     test_init_restart_preserve_rng();
     printf("\n");
     test_start_run_deck_modifiers();
+    printf("\n");
+    test_start_run_sticker_flags();
+    printf("\n");
+    test_start_run_assigns_blind_tags();
     printf("\n");
 
     /* Cross-stage */

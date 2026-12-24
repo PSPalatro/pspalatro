@@ -33,6 +33,7 @@ mkdir -p build
 CHECK_ONLY=0
 VERIFY=1
 SCREENS=""
+SCREENS_SEEN=0
 ALL=0
 PRINT_ONLY=0
 BASE_REF=""
@@ -40,7 +41,15 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --check-only) CHECK_ONLY=1; shift ;;
         --no-verify) VERIFY=0; shift ;;
-        --screens) SCREENS="${2:-}"; shift 2 ;;
+        --screens)
+            if [ "$SCREENS_SEEN" = "1" ]; then
+                echo "ERROR: --screens may be passed once — list all screens in one quoted value: --screens \"menu:0 title:4\"" >&2
+                exit 2
+            fi
+            SCREENS="${2:-}"
+            SCREENS_SEEN=1
+            shift 2
+            ;;
         --all) ALL=1; shift ;;
         --print-only) PRINT_ONLY=1; shift ;;
         --base) BASE_REF="${2:-}"; shift 2 ;;
@@ -86,6 +95,10 @@ if [ -z "$ALL_SCREENS" ]; then
     echo "ERROR: GOLDEN_ALL_SCREENS is unreadable in the Makefile." >&2
     exit 2
 fi
+if [ "$ALL" = "1" ] && [ "$SCREENS_SEEN" = "1" ]; then
+    echo "ERROR: --all and --screens are both given — choose one scope." >&2
+    exit 2
+fi
 
 # #2566: the record path derives its scope the way the compare path does. With no
 # --screens and no --all, the set is the diff ∩ each screen's declared sources —
@@ -104,6 +117,35 @@ elif [ -z "$SCREENS" ]; then
     cp "$SCOPE_ERR" build/golden-scope.log
     rm -f "$SCOPE_ERR"
 fi
+
+# #2559: a name:id pair must agree with GOLDEN_ALL_SCREENS. A wrong id records
+# another screen's frame under this name and "verifies" its own capture.
+validate_screens() {
+    for pair in $SCREENS; do
+        case "$pair" in
+            *:*) ;;
+            *) echo "ERROR: '$pair' is not a name:id screen pair." >&2; return 2 ;;
+        esac
+        local name="${pair%%:*}" id="${pair#*:}" expected=""
+        case "$id" in
+            '' | *[!0-9]*) echo "ERROR: screen '$pair' has a non-numeric render slot." >&2; return 2 ;;
+        esac
+        for entry in $ALL_SCREENS; do
+            case "$entry" in
+                "$name":*) expected="${entry#*:}"; break ;;
+            esac
+        done
+        if [ -z "$expected" ]; then
+            echo "ERROR: '$name' is not a screen in GOLDEN_ALL_SCREENS ($pair)." >&2
+            return 2
+        fi
+        if [ "$id" != "$expected" ]; then
+            echo "ERROR: $name maps to slot $expected, not $id ($pair) — refusing to record under the wrong screen." >&2
+            return 2
+        fi
+    done
+}
+validate_screens || exit 2
 
 REQUESTED=$(printf '%s' "$SCREENS" | wc -w | tr -d ' ')
 TOTAL=$(printf '%s' "$ALL_SCREENS" | wc -w | tr -d ' ')

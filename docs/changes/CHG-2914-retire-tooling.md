@@ -7,7 +7,7 @@ tags: [cleanup,deps,release]
 
 # CHG-2914-retire-tooling
 
-Issues: https://github.com/PSPalatro/pspalatro/issues/2914 (and #2913, the multica half)
+Issues: https://github.com/scotthawes/PSP-latro/issues/2914 (and #2913, the multica half)
 
 | Field | Value |
 |-------|-------|

@@ -10,7 +10,7 @@ tags: [ingame, layout, rail]
 | Field | Value |
 |-------|-------|
 | Created | 2026-12-09 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-19 |
 | Owner | Scott |
 
 ## Context
@@ -89,6 +89,53 @@ sit in the playzone's flow at `y0..14`, over the jokers row.
   per-phase JSON the array above was taken from, and is the place to dial a correction.
 - The review that produced the array is recorded on #2744 (rounds on the hand's home, the
   derivation rule, the centre band, the scored row, the rail's sizes).
+
+## Follow-up (#2744): the reference construction — prototype B
+
+The #2744 rail (154×18 four pills, green/gold/red) was replaced after the owner asked for a
+game-accurate redesign. The throwaway HTML prototype at `prototype/ingame-rail-accurate`
+(commit `63c6649e`, `tools/prototype/ingame-rail-accurate.html`) compared today's rail (A),
+the exact reference construction (B) and a widened PSP variant (C); the owner chose **B**.
+
+**What changed.** `create_UIBox_buttons()` (`functions/UI_definitions.lua:976-1014`) was laid out
+in reference units fitted to 480×272 (`1u = 272/12.9 = 21.0853 px`):
+
+- root **7.90×1.7988u = 166.574×37.928 px** at **178.713,223.504** (bottom 261.432, 10.57 px above
+  the screen edge), centred in 53; no outer tray, 0.15u root padding and child gaps;
+- flow **Play Hand** (2.5u) · **Sort Hand** container (2.3u, ZSTACK) · **Discard** (2.5u), all
+  stretched to the sort container's 1.4988u = 31.603 px height;
+- Sort Hand container: `#22222222` fill, 1.581 px `#ECEEF2` outline, emboss line, 2.109 px
+  radius, no container shadow; caption row 44.279×6.300 at local 2.109,2.109; **Rank** and
+  **Suit** 18.977×14.760 at local x 4.217 / 25.302, y 12.626, `#FDA200` with white 0.325f labels;
+- **Play Hand** `#009DFF`, **Discard** `#FE5F55`, both 52.713×31.603, white 0.47f labels
+  top-aligned at 0.3u (the reference's stretched-button label placement); disabled fill `#666666`
+  with white ink and `focusable=false`; all four buttons get the 30% black 1.581 px shadow;
+- Rank/Suit no longer recolor with the last sort criterion; they are two separate actions
+  (CROSS sorts; `sort_criteria` still records the last one for input);
+- the choosing hand band rises from 184 to **171..217** so the reference-fit rail sits the
+  source's 0.3u below the hand; the scoring band stays 217..263 and the rail stays hidden for
+  the whole scoring pass; hand travel is now 171 ↔ 217 (46 px);
+- rail input order now follows the visible order: Play Hand → Rank → Suit → Discard → Deck
+  (LEFT reverses inside the rail, then continues to the sidebar); previously Play's RIGHT
+  jumped to Discard and Discard's LEFT skipped the sort pair. Leaving the rail for Deck or
+  Run Info now clears the rail's tree focus, so no stale focus ring stays on the old button.
+
+**Implementation surface:** `src/ui/panel_rects.h` (all rail geometry + hand band), `panel.c`
+(static asserts, comments), `src/screen/ingame.c` (rail builder, sort-box paint hook, update
+logic), `src/ui/ui.c` + `src/ui.h` (`solid_round` button paint path for exact 2.1 px corners,
+`text_offset_y` for the top-aligned verb labels), `src/colors.h` (reference rail palette),
+`src/input/input_game.c` (left-to-right rail navigation), and the matching host tests
+(`test_ingame_screen`, `test_panel`, `test_input_rail`, `test_colors`). Specs updated:
+`docs/design/specs/ingame.md` §3/§4/§5d/§7/§8, `panel.md` §2/§4/§5, `component-library.md`,
+`input-matrix.md`.
+
+**Deliberate limits.** The reference's optional `play_button_pos = 1` swap is not ported; the
+default Play / Sort / Discard order is fixed. Reference font metrics are not embedded — the
+port BMFont sizes are chosen to match the reference's measured text advances.
+
+**Verification:** `make -j8 EBOOT.PBP` passes; affected host suites pass; full `edit-gate` was
+budget-exceeded on the shared runner at 18/95 suites, so the targeted suites are the evidence
+until the landing gate runs. Hardware look remains the owner's visual gate.
 
 ## See Also
 

@@ -7,7 +7,7 @@ tags: [options,settings,stats,type,containers]
 
 # CHG-2850-option-subpages
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2850
+Issue: https://github.com/scotthawes/PSP-latro/issues/2850
 Prototype (primary source): `tools/prototype/options-text-d1.html`
 
 ## The rule

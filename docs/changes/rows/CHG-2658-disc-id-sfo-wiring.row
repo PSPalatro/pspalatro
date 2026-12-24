@@ -1,0 +1,1 @@
+| 2658 | CHG-2658-disc-id-sfo-wiring.md | Hardening DISC_ID/SFOFLAGS wiring: reject reordering SFOFLAGS and guard override/rebuild paths (#2658) | build agent | 2026-12-24 |

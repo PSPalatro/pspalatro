@@ -119,9 +119,9 @@ From the wiki table (`Act` column) and `scoring.md` sequence. Each joker has one
 | On Scored | Per scored card, left to right | **28** | Greedy Joker, Fibonacci, Scholar, Smiley Face, Triboulet, Bloodstone, Ancient Joker, Hiker, Walkie Talkie |
 | Mixed | Combination (e.g., Indep. + On Played) | **14** | Ride the Bus, Runner, Spare Trousers, Castle, Canio, Yorick |
 | On Blind Select | When a blind is entered | **5** | Marble Joker, Burglar, Riff-Raff, Luchador, Chicot |
-| On Held | Per card held in hand | **5** | Raised Fist, Baron, Shoot the Moon, Mime |
+| On Held | Per card held in hand | **5** | Raised Fist, Baron, Shoot the Moon, Reserved Parking, Mime |
 | On Played | When hand is played (before scoring, once per hand) | **4** | Space Joker, DNA, Seance, Sixth Sense |
-| On Discard | When cards are discarded | **4** | Faceless Joker, Reserved Parking, Mail-In Rebate, Burnt Joker |
+| On Discard | When cards are discarded | **3** | Faceless Joker, Mail-In Rebate, Burnt Joker |
 | On Other Jokers | Depends on other jokers' rarity/status | **1** | Baseball Card (Uncommon jokers give ×1.5 Mult) |
 
 ### Activation type → code trigger mapping
@@ -264,7 +264,7 @@ Joker effects fire in this order within the scoring pipeline (see `scoring.md` f
    Walkie Talkie, Rough Gem, Arrowhead, Onyx Agate, Seltzer
 
 4. On Held → per card in hand, left to right
-   Baron (Kings), Shoot the Moon (Queens), Raised Fist, Mime
+   Baron (Kings), Shoot the Moon (Queens), Raised Fist, Reserved Parking, Mime
 
 5. Independent → after all cards scored, per joker left to right
    Fortune Teller, The Duo, The Trio, The Family, The Order,
@@ -277,7 +277,7 @@ Joker effects fire in this order within the scoring pipeline (see `scoring.md` f
    Hanging Chad (first card ×2)
 
 7. End of Hand → after hand ends, before next draw
-   Business Card, Reserved Parking
+   Business Card
 
 8. End of Round → after round ends
    Gros Michel (1/6 break), Cavendish (1/1000 break),
@@ -296,7 +296,7 @@ Joker effects fire in this order within the scoring pipeline (see `scoring.md` f
 ### Edition timing
 
 - Card editions fire during card scoring: Foil (+50 chips), Holographic (+10 mult), Polychrome (×1.5)
-- Joker editions fire during the Independent phase, after the joker's ability: Foil/Holo before Polychrome
+- Joker editions: Foil (+50 chips) and Holographic (+10 mult) apply BEFORE the joker's main ability (so Holographic is multiplied by the Joker's own XMult); Polychrome (×1.5) applies AFTER the ability. Debuffed Jokers get neither. (#2934)
 
 ---
 

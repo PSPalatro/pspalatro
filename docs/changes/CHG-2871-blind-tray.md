@@ -7,7 +7,7 @@ tags: [input,blind-select,jokers]
 
 # CHG-2871-blind-tray
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2871
+Issue: https://github.com/scotthawes/PSP-latro/issues/2871
 
 ## The fault
 

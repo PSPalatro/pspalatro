@@ -7,7 +7,7 @@ tags: [collection,menu,fan,pinwall,tooltip]
 
 # CHG-2851-collection-subpages
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2851
+Issue: https://github.com/scotthawes/PSP-latro/issues/2851
 Artefact (agreed): `docs/design/wireframes/collections-d1.html`
 
 ## What landed

@@ -494,6 +494,32 @@ static void test_no_input_propagates_and_gates_freeze(void) {
     printf("OK\n");
 }
 
+/* #2938: a press replayed from a panel lock must report its release when the
+ * button is already up by unlock, so release-gated actions fire once. */
+static void test_replayed_press_reports_release_when_up(void) {
+    begin("test_replayed_press_reports_release_when_up");
+    g_pad.Buttons = 0;
+    g_last_pad.Buttons = 0;
+    input_clear_replay();
+
+    input_replay_press(INPUT_BUTTON_CROSS);
+    CHECK(input_was_button_pressed(INPUT_BUTTON_CROSS), "replayed press did not report pressed");
+    CHECK(input_was_button_released(INPUT_BUTTON_CROSS), "replayed press with the button up did not report release");
+    input_clear_replay();
+    CHECK(!input_was_button_pressed(INPUT_BUTTON_CROSS), "cleared replay still reported pressed");
+    CHECK(!input_was_button_released(INPUT_BUTTON_CROSS), "cleared replay still reported release");
+
+    g_pad.Buttons = INPUT_BUTTON_CROSS;
+    g_last_pad.Buttons = 0;
+    input_replay_press(INPUT_BUTTON_CROSS);
+    CHECK(input_was_button_pressed(INPUT_BUTTON_CROSS), "held replayed press did not report pressed");
+    CHECK(!input_was_button_released(INPUT_BUTTON_CROSS), "held replayed press synthesized a release");
+    input_clear_replay();
+    g_pad.Buttons = 0;
+    g_last_pad.Buttons = 0;
+    printf("OK\n");
+}
+
 int main(void) {
     printf("=== test_game_loop (real src/game_loop.c) ===\n");
 
@@ -502,6 +528,7 @@ int main(void) {
     test_call_order_is_the_documented_one();
     test_counter_and_input_log_cadence();
     test_no_input_propagates_and_gates_freeze();
+    test_replayed_press_reports_release_when_up();
 
     if (s_failures) {
         printf("\ngame-loop: %d check(s) failed\n", s_failures);

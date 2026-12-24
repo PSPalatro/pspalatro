@@ -1,7 +1,7 @@
 # Plan: #2886 — the booster shelf keeps its capacity
 
 **Current** — the plan being implemented for #2886.
-**Issue:** https://github.com/PSPalatro/pspalatro/issues/2886
+**Issue:** https://github.com/scotthawes/PSP-latro/issues/2886
 
 ## The fault
 

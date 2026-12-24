@@ -25,7 +25,7 @@
 
 set -uo pipefail
 
-REPO_DEFAULT="PSPalatro/pspalatro"
+REPO_DEFAULT="scotthawes/PSP-latro"
 MODE=""
 SUBJECT=""
 REPO="$REPO_DEFAULT"

@@ -195,7 +195,7 @@ extern struct PlanetType g_planet_types[PLANET_TYPE_COUNT];
 
 ### Secret planet unlock
 
-Planet X, Ceres, and Eris are **not available** in shop or Celestial Packs until the player has played the corresponding poker hand at least once in any run (discovery flag). After discovery, they enter the normal pool.
+Planet X, Ceres, and Eris are **not available** in shop or Celestial Packs until the player has played the corresponding poker hand at least once in the current run (`G.GAME.hands[hand].played > 0`); that played state resets each run. After playing the hand this run, they enter the normal pool.
 
 ### Joker & Voucher interactions
 
@@ -262,7 +262,7 @@ extern struct SpectralType g_spectral_types[SPECTRAL_TYPE_COUNT];
 | 5 | Wraith | Creates a random Rare Joker, sets money to $0 |
 | 6 | Sigil | Converts all cards in hand to a single random suit |
 | 7 | Ouija | Converts all cards in hand to a single random rank, -1 hand size |
-| 8 | Ectoplasm | Add Negative to a random Joker, -1 hand size |
+| 8 | Ectoplasm | Add Negative to a random editionless Joker, cumulative -1 then -2 then -3… hand size |
 | 9 | Immolate | Destroys 5 random cards in hand, gain $20 |
 | 10 | Ankh | Create a copy of a random Joker, destroy all other Jokers (removes Negative from copy) |
 | 11 | Deja Vu | Add a Red Seal to 1 selected card in your hand |
@@ -282,7 +282,7 @@ extern struct SpectralType g_spectral_types[SPECTRAL_TYPE_COUNT];
 - The Soul appears in **Spectral Packs**
 - Black Hole appears in **Celestial Packs** (alongside standard Planet cards)
 
-The Soul creates a **Legendary Joker** (one of: Perkeo, Triboulet, Yorick, Canio, Chicot). The specific joker is chosen randomly from undiscovered Legendary Jokers (weighted toward undiscovered ones).
+The Soul creates a **Legendary Joker** (one of: Perkeo, Triboulet, Yorick, Canio, Chicot). The specific joker is chosen uniformly from the 5-card legendary pool, culling live held Joker types unless Showman is active (and respecting challenge bans), rolling the standard Joker edition poll and falling back to **Joker** when the pool is empty; it requires room in the Joker row.
 
 ### Voucher interaction
 

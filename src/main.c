@@ -387,16 +387,11 @@ static bool open_debug_log(void) {
 bool init_more_stuff() {
     g_init_fail_step = INIT_STEP_OK;
 
-    // #2671: the display and the font atlas must exist before the first progress line.
-    // archive_open() draws "Opening archive ..." and used to run 92 lines before
-    // graphics_init() and 189 before the fonts. On hardware that produced two faults from
-    // one cause: glyph quads with no atlas page bound read as solid white blocks, and the
-    // frames went through a display buffer the code had never configured, which showed as a
-    // doubled, colour-shifted image on some launches. The fonts load from files beside the
-    // EBOOT (game_init_draw_load_fonts -> graphics_load_bmfont_from_file), not from the
-    // archive, so both can move ahead of archive_open() and the progress text keeps working.
+    // #2671: the display must exist before the first progress line. Fonts now
+    // come from m6x11plus.ttf inside game.love (#2951), so they can load only
+    // after archive_open(); progress lines drawn before that are skipped safely
+    // by graphics_show_loading_text() because no font slot is resident yet.
     graphics_init();
-    game_init_draw_load_fonts();
 
     // #2679: no log means no evidence from this run. Say it on the boot screen
     // while there is one; the log itself is exactly what is missing.
@@ -427,6 +422,7 @@ bool init_more_stuff() {
     if (!archive_open(g_settings.archive_file_name))
         return false;
     debug_log_init_step("archive_open", true);
+    game_init_draw_load_fonts();
 
     game_init_logic();
     // #2249: the one boot-time RNG seeding. game_init_logic() no longer seeds

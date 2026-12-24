@@ -463,6 +463,9 @@ static bool g_challenges_loaded = false;
 
 bool game_save_challenges(void)
 {
+#ifdef SAVE_WRITES_DISABLED
+    return true; // #2961: diagnostic/capture builds never touch the player's save
+#endif
     g_challenges_save.magic = CHALLENGES_MAGIC;
     g_challenges_save.version = CHALLENGES_VERSION;
     FILE *f = fopen(SAVE_PATH "challenges.dat", "wb");
@@ -664,6 +667,7 @@ void game_start_challenge_run(int challenge_idx)
             case 2: // spectral
                 ci->type = ITEM_TYPE_SPECTRAL;
                 ci->spectral.type = (uint8_t)ch->consumables[c].subtype;
+                ci->spectral.extra_value = 0;
                 ci->spectral.edition = CARD_EDITION_BASE;
                 game_init_draw_object(&ci->spectral.draw);
                 game_set_object_off_screen(&ci->spectral.draw);

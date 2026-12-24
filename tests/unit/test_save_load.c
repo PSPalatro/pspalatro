@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include "global.h"
+#include "ui/panel_rects.h"
 
 /* #855: power-switch lock count from the hal stub in test_stubs.c — the
  * kernel defers a power-button press while the lock is held, so a nonzero
@@ -196,6 +197,8 @@ static void test_blind_states_round_trip(void) {
     g_game_state.blind_states[GAME_BLIND_SMALL] = BLIND_STATE_SKIPPED;
     g_game_state.blind_states[GAME_BLIND_LARGE] = BLIND_STATE_SELECT;
     g_game_state.blind_states[GAME_BLIND_BOSS] = BLIND_STATE_UPCOMING;
+    g_game_state.run_hands_played_total = 7;
+    g_game_state.run_unused_discards = 4;
     assert(game_save_run() == true);
 
     memset(&g_game_state, 0, sizeof(g_game_state));
@@ -203,17 +206,167 @@ static void test_blind_states_round_trip(void) {
     assert(g_game_state.blind_states[GAME_BLIND_SMALL] == BLIND_STATE_SKIPPED); /* the word that needed storing */
     assert(g_game_state.blind_states[GAME_BLIND_LARGE] == BLIND_STATE_SELECT);
     assert(g_game_state.blind_states[GAME_BLIND_BOSS] == BLIND_STATE_UPCOMING);
+    assert(g_game_state.run_hands_played_total == 7);
+    assert(g_game_state.run_unused_discards == 4);
 
-    /* The version boundaries are appends: a v15 file is exactly the old
-     * struct (blind_states + trailing padding), a v14 file ends at the rng
-     * pair, and v16 starts at stage. */
-    assert(save_struct_size(16) == sizeof(struct SaveData));
+    /* The version boundaries are appends: a v16 file is exactly the old
+     * struct (without starting_deck_size), a v15 file ends at the blind
+     * padding, a v14 file ends at the rng pair, v17 ends at starting_deck_size,
+     * v18 ends at the usage/accounting ints, v19 ends at run_planets_used and
+     * v20 (ecto_minus) is the current size. */
+    assert(save_struct_size(22) == sizeof(struct SaveData));
     const size_t align = _Alignof(struct SaveData);
+    assert(save_struct_size(21) == ((offsetof(struct SaveData, run_hands_played_total) + align - 1) & ~(align - 1)));
+    assert(save_struct_size(20) == ((offsetof(struct SaveData, boss_uses) + align - 1) & ~(align - 1)));
+    assert(save_struct_size(19) == ((offsetof(struct SaveData, ecto_minus) + align - 1) & ~(align - 1)));
+    assert(save_struct_size(18) == ((offsetof(struct SaveData, run_planets_used) + align - 1) & ~(align - 1)));
+    assert(save_struct_size(17) == ((offsetof(struct SaveData, used_tarot_mask) + align - 1) & ~(align - 1)));
+    assert(save_struct_size(16) == ((offsetof(struct SaveData, starting_deck_size) + align - 1) & ~(align - 1)));
     assert(save_struct_size(15) == ((offsetof(struct SaveData, stage) + align - 1) & ~(align - 1)));
     assert(save_struct_size(14) == offsetof(struct SaveData, blind_states));
     assert(save_struct_size(14) > save_struct_size(13));
     assert(save_struct_size(13) > save_struct_size(12));
-    printf("  PASS: blind states round-trip; v13/v14/v15/v16 sizes step by append\n");
+    printf("  PASS: blind states round-trip; v13..v22 sizes step by append\n");
+}
+
+/* #2929: a v17 save predates the usage/accounting fields. Its header must load
+ * with empty masks and unknown last-used card, not reject or read past EOF. */
+static void test_v17_save_usage_defaults(void) {
+    test_remove_save_files();
+    struct SaveData s;
+    memset(&s, 0, sizeof(s));
+    s.magic = SAVE_MAGIC;
+    s.version = 17;
+    s.ante = 4;
+    s.run.ante = 4;
+    /* v17 fields up to starting_deck_size, plus zero tails. */
+    s.starting_deck_size = 44;
+    size_t old_size = save_struct_size(17);
+    uint8_t *buf = (uint8_t *)malloc(old_size + 1);
+    assert(buf);
+    memcpy(buf, &s, old_size);
+    buf[old_size] = test_xorsum(buf, old_size);
+    FILE *f = fopen("save.dat", "wb");
+    assert(f);
+    assert(fwrite(buf, 1, old_size + 1, f) == old_size + 1);
+    fclose(f);
+    free(buf);
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.run.ante == 4);
+    assert(g_game_state.modifiers.starting_deck_size == 44);
+    assert(g_game_state.used_tarot_mask == 0);
+    assert(g_game_state.used_planet_mask == 0);
+    for (int i = 0; i < 5; i++)
+        assert(g_game_state.used_joker_mask[i] == 0);
+    assert(g_game_state.tarot_uses_total == 0);
+    assert(g_game_state.misc.last_used_consumable_item_type == -1);
+    assert(g_game_state.last_used_consumable_tarot_planet_type == -1);
+    assert(g_game_state.run_planets_used == 0);
+    test_remove_save_files();
+    printf("  PASS: v17 save loads with empty usage masks and last-used -1\n");
+}
+
+/* #2930: a v18 save predates the direct run_planets_used field. It still
+ * carries a Satellite's mirrored param1, and its hand levels must derive the
+ * reference chips/mult (level_up_hand formula) on load. */
+static void test_v18_save_planets_fallback(void) {
+    test_remove_save_files();
+    struct SaveData s;
+    memset(&s, 0, sizeof(s));
+    s.magic = SAVE_MAGIC;
+    s.version = 18;
+    s.ante = 3;
+    s.joker_count = 1;
+    s.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] = 2;
+    size_t old_size = save_struct_size(18);
+    struct SaveJokerEntry jk;
+    memset(&jk, 0, sizeof(jk));
+    jk.type = JOKER_TYPE_SATELLITE;
+    jk.edition = CARD_EDITION_BASE;
+    jk.param1 = (1 << PLANET_TYPE_MARS) | (1 << PLANET_TYPE_VENUS);
+    uint8_t *buf = (uint8_t *)malloc(old_size + sizeof(jk) + 1);
+    assert(buf);
+    memcpy(buf, &s, old_size);
+    memcpy(buf + old_size, &jk, sizeof(jk));
+    buf[old_size + sizeof(jk)] = test_xorsum(buf, old_size + sizeof(jk));
+    FILE *f = fopen("save.dat", "wb");
+    assert(f);
+    assert(fwrite(buf, 1, old_size + sizeof(jk) + 1, f) == old_size + sizeof(jk) + 1);
+    fclose(f);
+    free(buf);
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.run.ante == 3);
+    assert(g_game_state.run_planets_used == (uint16_t)((1 << PLANET_TYPE_MARS) | (1 << PLANET_TYPE_VENUS)));
+    assert(g_game_state.jokers.joker_count == 1);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 2);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_PAIR] == 25);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_PAIR] == 3);
+    assert(g_game_state.ecto_minus == 1); /* pre-v20 default */
+    test_remove_save_files();
+    printf("  PASS: v18 save reconstructs planet mask and derives hand chips/mult\n");
+}
+
+/* #2931: a v19 save predates ecto_minus; loading must default the cumulative
+ * Ectoplasm penalty counter to 1, not leave it zeroed. */
+static void test_v19_save_ecto_minus_default(void) {
+    test_remove_save_files();
+    struct SaveData s;
+    memset(&s, 0, sizeof(s));
+    s.magic = SAVE_MAGIC;
+    s.version = 19;
+    s.ante = 5;
+    s.run_planets_used = (1 << PLANET_TYPE_MARS);
+    size_t old_size = save_struct_size(19);
+    uint8_t *buf = (uint8_t *)malloc(old_size + 1);
+    assert(buf);
+    memcpy(buf, &s, old_size);
+    buf[old_size] = test_xorsum(buf, old_size);
+    FILE *f = fopen("save.dat", "wb");
+    assert(f);
+    assert(fwrite(buf, 1, old_size + 1, f) == old_size + 1);
+    fclose(f);
+    free(buf);
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.run.ante == 5);
+    assert(g_game_state.run_planets_used == (uint16_t)(1 << PLANET_TYPE_MARS));
+    assert(g_game_state.ecto_minus == 1);
+    test_remove_save_files();
+    printf("  PASS: v19 save defaults ecto_minus to 1\n");
+}
+
+/* #2933: a v20 save predates boss_uses/Pillar flags. It migrates its
+ * seen-boss bitmask to one use per seen boss, defaults most_played_poker_hand
+ * to the reference's initial High Card, and leaves Pillar flags clear. */
+static void test_v20_save_boss_fields_migrate(void) {
+    test_remove_save_files();
+    struct SaveData s;
+    memset(&s, 0, sizeof(s));
+    s.magic = SAVE_MAGIC;
+    s.version = 20;
+    s.ante = 8;
+    s.run.seen_bosses = ((uint64_t)1 << BOSS_TYPE_THE_WALL) | ((uint64_t)1 << BOSS_TYPE_THE_OX);
+    size_t old_size = save_struct_size(20);
+    uint8_t *buf = (uint8_t *)malloc(old_size + 1);
+    assert(buf);
+    memcpy(buf, &s, old_size);
+    buf[old_size] = test_xorsum(buf, old_size);
+    FILE *f = fopen("save.dat", "wb");
+    assert(f);
+    assert(fwrite(buf, 1, old_size + 1, f) == old_size + 1);
+    fclose(f);
+    free(buf);
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.run.ante == 8);
+    assert(g_game_state.boss_uses[BOSS_TYPE_THE_WALL] == 1);
+    assert(g_game_state.boss_uses[BOSS_TYPE_THE_OX] == 1);
+    assert(g_game_state.boss_uses[BOSS_TYPE_THE_CLUB] == 0);
+    assert(g_game_state.boss.boss_most_played_hand == GAME_POKER_HAND_HIGH_CARD);
+    test_remove_save_files();
+    printf("  PASS: v20 save migrates seen_bosses -> boss_uses, default High Card\n");
 }
 
 /* ═══ #2793: v16 stage + shop snapshot round-trip ═════════════════════ */
@@ -366,7 +519,7 @@ static void test_v12_save_migration(void)
 }
 
 /* ═══ #852/#1000/#1058: v2 profile is OUTSIDE the min-version window ═══
- * Window policy: ver >= PROFILE_VERSION - 4 (= 3 at v7), so v2 files are
+ * Window policy: ver >= PROFILE_VERSION - 4 (= 4 at v8), so v2 files are
  * rejected and the slot resets to defaults. The v2→v3 int→double path
  * still exists in profile_load for the v2 payload size arm, but v2 can no
  * longer reach it. */
@@ -965,6 +1118,127 @@ static void test_checkpoint_save(void)
     printf("  PASS: checkpoint skips while the #855 save guard is held\n");
 }
 
+/* #2868: an owned joker/consumable restored from save.dat must be marked
+ * discovered in the run-scoped collection state. The in-run tray paints the
+ * shared undiscovered '?' silhouette whenever those bytes are 0; collection.dat
+ * can lag a run save, so loading a run used to leave every restored joker drawn
+ * as the dark unknown card. */
+static void test_restored_owned_cards_mark_discovery(void) {
+    test_remove_save_files();
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    g_game_state.stage_state.stage = GAME_STAGE_BLINDS;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_BLINDS_DEFAULT;
+    g_game_state.jokers.joker_count = 2;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_GREEDY_JOKER;
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+    g_game_state.jokers.jokers[1].type = JOKER_TYPE_CHICOT; /* legendary source path */
+    g_game_state.jokers.jokers[1].edition = CARD_EDITION_NEGATIVE;
+    g_game_state.jokers.negative_count = 1;
+    g_game_state.consumables.item_count = 3;
+    g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
+    g_game_state.consumables.items[0].tarot.type = TAROT_TYPE_DEATH;
+    g_game_state.consumables.items[0].tarot.edition = CARD_EDITION_BASE;
+    g_game_state.consumables.items[1].type = ITEM_TYPE_PLANET;
+    g_game_state.consumables.items[1].planet.type = PLANET_TYPE_MARS;
+    g_game_state.consumables.items[1].planet.edition = CARD_EDITION_BASE;
+    g_game_state.consumables.items[2].type = ITEM_TYPE_SPECTRAL;
+    g_game_state.consumables.items[2].spectral.type = SPECTRAL_TYPE_SOUL;
+    g_game_state.consumables.items[2].spectral.edition = CARD_EDITION_BASE;
+    assert(game_save_run() == true);
+
+    /* Simulate a collection.dat older than the run save: no discoveries at all. */
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_load_run() == true);
+    assert(g_game_state.discoveries.discovered_jokers[JOKER_TYPE_GREEDY_JOKER] == 1);
+    assert(g_game_state.discoveries.discovered_jokers[JOKER_TYPE_CHICOT] == 1);
+    assert(g_game_state.discoveries.discovered_tarots[TAROT_TYPE_DEATH] == 1);
+    assert(g_game_state.discoveries.discovered_planets[PLANET_TYPE_MARS] == 1);
+    assert(g_game_state.discoveries.discovered_spectrals[SPECTRAL_TYPE_SOUL] == 1);
+    test_remove_save_files();
+    printf("  PASS: restored owned jokers/consumables are marked discovered\n");
+}
+
+/* #2937: resuming a checkpoint must rebuild the draw state of restored owned
+ * items, not leave zeroed DrawObjects at (0,0). */
+static void test_resume_restores_owned_card_layout(void) {
+    for (int pass = 0; pass < 2; pass++) {
+        enum GameStage stage = pass == 0 ? GAME_STAGE_BLINDS : GAME_STAGE_SHOP;
+        enum GameSubstage sub = pass == 0 ? GAME_SUBSTAGE_BLINDS_DEFAULT : GAME_SUBSTAGE_SHOP_MAIN;
+        test_remove_save_files();
+        memset(&g_game_state, 0, sizeof(g_game_state));
+        g_game_state.stage_state.stage = stage;
+        g_game_state.stage_state.sub_stage = sub;
+        g_game_state.jokers.joker_count = 2;
+        g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+        g_game_state.jokers.jokers[1].type = JOKER_TYPE_GREEDY_JOKER;
+        g_game_state.jokers.jokers[1].edition = CARD_EDITION_HOLOGRAPHIC;
+        g_game_state.consumables.item_count = 3;
+        g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
+        g_game_state.consumables.items[0].tarot.type = TAROT_TYPE_DEATH;
+        g_game_state.consumables.items[1].type = ITEM_TYPE_PLANET;
+        g_game_state.consumables.items[1].planet.type = PLANET_TYPE_PLUTO;
+        g_game_state.consumables.items[2].type = ITEM_TYPE_SPECTRAL;
+        g_game_state.consumables.items[2].spectral.type = SPECTRAL_TYPE_FAMILIAR;
+        g_game_state.all_cards.card_count = 1;
+        g_game_state.all_cards.cards[0].rank = CARD_RANK_ACE;
+        g_game_state.all_cards.cards[0].suit = 0;
+        g_game_state.full_deck.card_count = 1;
+        g_game_state.full_deck.cards[0] = &g_game_state.all_cards.cards[0];
+        assert(game_save_run() == true);
+
+        memset(&g_game_state, 0, sizeof(g_game_state));
+        g_settings.reduced_motion = true;
+        assert(game_continue_saved_run() == true);
+        game_transition_advance();
+        assert(g_game_state.stage_state.stage == stage);
+        assert(g_game_state.jokers.joker_count == 2);
+        for (int i = 0; i < 2; i++) {
+            struct DrawObject *d = &g_game_state.jokers.jokers[i].draw;
+            assert(d->alpha == 1.0f);
+            assert(d->scale == 1.0f);
+            assert(d->x == game_util_get_item_position(i, 2, PANEL_JOKER_TRAY_X, PANEL_JOKER_TRAY_W, CARD_WIDTH));
+            assert(d->initial_x == d->x && d->final_x == d->x);
+            assert(d->y == PANEL_OWNED_CARD_Y);
+            assert(d->initial_y == d->y && d->final_y == d->y);
+        }
+        assert(g_game_state.all_cards.card_count == 1);
+        assert(g_game_state.full_deck.card_count == 1);
+        assert(g_game_state.current_deck.card_count == 1);
+        assert(g_game_state.current_deck.cards[0] == &g_game_state.all_cards.cards[0]);
+        assert(g_game_state.consumables.item_count == 3);
+        struct DrawObject *cdraw[3] = {
+            &g_game_state.consumables.items[0].tarot.draw,
+            &g_game_state.consumables.items[1].planet.draw,
+            &g_game_state.consumables.items[2].spectral.draw,
+        };
+        for (int i = 0; i < 3; i++) {
+            struct DrawObject *d = cdraw[i];
+            assert(d->alpha == 1.0f);
+            assert(d->scale == 1.0f);
+            assert(d->x ==
+                   game_util_get_item_position(i, 3, PANEL_CONSUMABLE_TRAY_X, PANEL_CONSUMABLE_TRAY_W, CARD_WIDTH));
+            assert(d->initial_x == d->x && d->final_x == d->x);
+            assert(d->y == PANEL_OWNED_CARD_Y);
+            assert(d->initial_y == d->y && d->final_y == d->y);
+        }
+        /* #2937: the arrange helper must resolve the spectral draw object too. */
+        for (int i = 0; i < 3; i++) {
+            cdraw[i]->x = cdraw[i]->final_x = 0.0f;
+            cdraw[i]->y = cdraw[i]->final_y = 0.0f;
+        }
+        game_set_initial_final_consumable_position();
+        for (int i = 0; i < 3; i++) {
+            assert(cdraw[i]->final_x ==
+                   game_util_get_item_position(i, 3, PANEL_CONSUMABLE_TRAY_X, PANEL_CONSUMABLE_TRAY_W, CARD_WIDTH));
+            assert(cdraw[i]->final_y == PANEL_OWNED_CARD_Y);
+        }
+        test_remove_save_files();
+        printf("  PASS: resume restores owned joker/consumable draw layout (%s)\n", pass == 0 ? "blinds" : "shop");
+    }
+    g_settings.reduced_motion = false;
+}
+
 int main(void)
 {
     /* Set up a game state */
@@ -987,9 +1261,25 @@ int main(void)
     g_game_state.modifiers.enable_eternals = true;
     g_game_state.modifiers.enable_perishables = false;
     g_game_state.modifiers.enable_rentals = true;
+    g_game_state.modifiers.starting_deck_size = 40; /* #2927 Erosion base (Abandoned deck) */
     g_game_state.flush_five_enabled = true;
     g_game_state.flush_house_enabled = false;
     g_game_state.five_of_a_kind_enabled = true;
+    g_game_state.used_tarot_mask = (1u << TAROT_TYPE_DEATH) | (1u << TAROT_TYPE_TOWER);
+    g_game_state.used_planet_mask = (1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_ERIS);
+    memset(g_game_state.used_joker_mask, 0, sizeof(g_game_state.used_joker_mask));
+    g_game_state.used_joker_mask[JOKER_TYPE_JOKER / 32] |= (1u << (JOKER_TYPE_JOKER % 32));
+    g_game_state.used_joker_mask[JOKER_TYPE_SHOWMAN / 32] |= (1u << (JOKER_TYPE_SHOWMAN % 32));
+    g_game_state.tarot_uses_total = 7;
+    g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_PLANET;
+    g_game_state.last_used_consumable_tarot_planet_type = PLANET_TYPE_MARS;
+    g_game_state.run_planets_used =
+        (uint16_t)((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_VENUS) | (1u << PLANET_TYPE_ERIS));
+    g_game_state.ecto_minus = 4;
+    memset(g_game_state.boss_uses, 0, sizeof(g_game_state.boss_uses));
+    g_game_state.boss_uses[BOSS_TYPE_THE_WALL] = 2;
+    g_game_state.boss_uses[BOSS_TYPE_VIOLET_VESSEL] = 1;
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_FLUSH;
     g_game_state.stats.cards_played = 150;
     g_game_state.stats.cards_discarded = 45;
     g_game_state.stats.max_score = 9876.0;
@@ -1014,6 +1304,7 @@ int main(void)
     g_game_state.consumables.item_count = 1;
     g_game_state.consumables.items[0].type = ITEM_TYPE_TAROT;
     g_game_state.consumables.items[0].tarot.type = TAROT_TYPE_DEATH;
+    g_game_state.consumables.items[0].tarot.edition = CARD_EDITION_NEGATIVE; /* #2927 v17 */
 
     /* Set up 3 cards in full deck */
     g_game_state.all_cards.card_count = 3;
@@ -1034,6 +1325,9 @@ int main(void)
     g_game_state.all_cards.cards[2].edition = CARD_EDITION_POLYCHROME;
     g_game_state.all_cards.cards[2].seal = 3;  /* Purple seal */
     g_game_state.all_cards.cards[2].extra_chips = 0;
+    g_game_state.all_cards.cards[0].played_this_ante = false;
+    g_game_state.all_cards.cards[1].played_this_ante = true;
+    g_game_state.all_cards.cards[2].played_this_ante = true;
     g_game_state.full_deck.card_count = 3;
     for (int i = 0; i < 3; i++)
         g_game_state.full_deck.cards[i] = &g_game_state.all_cards.cards[i];
@@ -1080,6 +1374,22 @@ int main(void)
     assert(g_game_state.consumables.item_count == saved_consumable_count);
     assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == saved_poker_pair);
     assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_FLUSH] == saved_poker_flush);
+    /* #2930: chips/mult are derived from the restored levels (Pair lvl 3:
+     * 10+15*2 chips, 2+1*2 mult; Flush lvl 2: 35+15 chips, 4+2 mult). */
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_PAIR] == 40);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_PAIR] == 4);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_FLUSH] == 50);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_FLUSH] == 6);
+    assert(g_game_state.run_planets_used ==
+           (uint16_t)((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_VENUS) | (1u << PLANET_TYPE_ERIS)));
+    assert(g_game_state.ecto_minus == 4); /* #2931 v20 round-trip */
+    assert(g_game_state.boss_uses[BOSS_TYPE_THE_WALL] == 2);
+    assert(g_game_state.boss_uses[BOSS_TYPE_VIOLET_VESSEL] == 1);
+    assert(g_game_state.boss_uses[BOSS_TYPE_THE_CLUB] == 0);
+    assert(g_game_state.boss.boss_most_played_hand == GAME_POKER_HAND_FLUSH);
+    assert(!g_game_state.all_cards.cards[0].played_this_ante);
+    assert(g_game_state.all_cards.cards[1].played_this_ante);
+    assert(g_game_state.all_cards.cards[2].played_this_ante);
     assert(g_game_state.boss.current_boss == BOSS_TYPE_THE_MOUTH);
     assert(g_game_state.boss.boss_mouth_hand == GAME_POKER_HAND_PAIR);
     assert(g_game_state.run.discards_used_in_round == 1);
@@ -1087,6 +1397,15 @@ int main(void)
     assert(g_game_state.setup.selected_stake == 2);
     assert(g_game_state.modifiers.enable_eternals == true);
     assert(g_game_state.modifiers.enable_rentals == true);
+    assert(g_game_state.modifiers.starting_deck_size == 40); /* #2927 v17 round-trip */
+    /* #2929 v18 run usage/tarot accounting round-trip */
+    assert(g_game_state.used_tarot_mask == ((1u << TAROT_TYPE_DEATH) | (1u << TAROT_TYPE_TOWER)));
+    assert(g_game_state.used_planet_mask == ((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_ERIS)));
+    assert(g_game_state.used_joker_mask[JOKER_TYPE_JOKER / 32] & (1u << (JOKER_TYPE_JOKER % 32)));
+    assert(g_game_state.used_joker_mask[JOKER_TYPE_SHOWMAN / 32] & (1u << (JOKER_TYPE_SHOWMAN % 32)));
+    assert(g_game_state.tarot_uses_total == 7);
+    assert(g_game_state.misc.last_used_consumable_item_type == ITEM_TYPE_PLANET);
+    assert(g_game_state.last_used_consumable_tarot_planet_type == PLANET_TYPE_MARS);
     assert(g_game_state.flush_five_enabled == saved_flush_five);
     assert(g_game_state.five_of_a_kind_enabled == saved_five_kind);
     assert(g_game_state.stats.cards_played == saved_cards_played);
@@ -1103,6 +1422,7 @@ int main(void)
     /* Verify consumables */
     assert(g_game_state.consumables.items[0].type == ITEM_TYPE_TAROT);
     assert(g_game_state.consumables.items[0].tarot.type == TAROT_TYPE_DEATH);
+    assert(g_game_state.consumables.items[0].tarot.edition == CARD_EDITION_NEGATIVE);
 
     /* Verify cards */
     assert(g_game_state.all_cards.cards[0].rank == saved_card0_rank);
@@ -1368,6 +1688,10 @@ int main(void)
     printf("Testing #852 max_score overflow handling...\n");
     test_max_score_big_round_trip();
     test_blind_states_round_trip();
+    test_v17_save_usage_defaults();
+    test_v18_save_planets_fallback();
+    test_v19_save_ecto_minus_default();
+    test_v20_save_boss_fields_migrate();
     test_run_checkpoint_round_trip();
     test_v12_save_migration();
     test_v2_profile_migration();
@@ -1412,6 +1736,9 @@ int main(void)
     remove("profile1.dat");
     remove("profile2.dat");
     remove("profile3.dat");
+
+    test_restored_owned_cards_mark_discovery();
+    test_resume_restores_owned_card_layout();
 
     printf("OK: save/load round-trip + negative-path tests passed\n");
     return 0;

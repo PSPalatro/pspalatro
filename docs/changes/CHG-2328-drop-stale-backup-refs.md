@@ -18,7 +18,7 @@ tags: [chg, mainline, bootstrap, docs]
 The canonical working tree moved to `<local>/PSP-latro-clean` and the local bare
 backup mirror `<local>/psp-latro-backup.git` was deleted as part of the repo cleanup
 tracked by #2328. Both `origin` and `github` in the surviving checkouts now point at
-`github.com/PSPalatro/pspalatro`, so a difference between `origin/main` and `github/main`
+`github.com/scotthawes/PSP-latro`, so a difference between `origin/main` and `github/main`
 is fetch freshness, not two lines.
 
 Several places still described the deleted mirror as a live, separate line:

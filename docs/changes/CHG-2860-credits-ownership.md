@@ -7,7 +7,7 @@ tags: [credits,attribution,license]
 
 # CHG-2860-credits-ownership
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2860
+Issue: https://github.com/scotthawes/PSP-latro/issues/2860
 
 ## What changed
 

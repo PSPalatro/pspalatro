@@ -87,6 +87,18 @@ if [ ! -f "$DIR/Makefile" ]; then
     exit 2
 fi
 
+# One preflight for the real check phase: Pillow, derived assets, integration
+# refs. Sourced so PSP_LATRO_REF reaches the pooled checks. Skipped for the
+# pool selftest's throwaway --dir, whose output is compared byte-for-byte.
+if [ "$DIR" = "$SELF_DIR" ] && [ -f "$SELF_DIR/check_phase_preflight.sh" ]; then
+    # shellcheck source=check_phase_preflight.sh
+    . "$SELF_DIR/check_phase_preflight.sh"
+    _preflight_rc=$?
+    if [ "$_preflight_rc" -ne 0 ]; then
+        exit "$_preflight_rc"
+    fi
+fi
+
 # #2617 prototype: exclude the checks that cannot assert in this tree, by name, BEFORE
 # running them. `make` collapses every recipe's exit code to 2, so after the fact a
 # check that chose exit 3 ("not recorded here") is indistinguishable from a broken one.

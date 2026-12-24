@@ -126,6 +126,12 @@ bool input_was_button_pressed(unsigned int button)
 
 bool input_was_button_released(unsigned int button)
 {
+    // #2938: a press queued during a panel lock is replayed on unlock. If the
+    // button is already up by then, the physical press+release happened inside
+    // the lock: report the release too so release-gated actions (hand card
+    // selection, play/discard/cancel) fire once on the unlock frame.
+    if ((g_replay_press & button) && !(g_pad.Buttons & button))
+        return true;
     return (g_last_pad.Buttons & button) && !(g_pad.Buttons & button);
 }
 

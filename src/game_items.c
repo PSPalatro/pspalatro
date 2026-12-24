@@ -12,8 +12,10 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
     joker->perishable_timer = 0;
     joker->rental = false;
     joker->pulse_timer = 0;
-    joker->value = g_joker_types[joker->type].value;
+    joker->value = 0; // #2928: Card:set_cost extra_value (0 at creation)
     game_init_draw_object(&(joker->draw));
+    if (joker->type < JOKER_TYPE_COUNT)
+        g_game_state.used_joker_mask[joker->type / 32] |= (1u << (joker->type % 32));
 
     // Challenge: all jokers eternal — applied BEFORE the sticker poll so an
     // all_eternal joker never also rolls perishable (reference create_card
@@ -89,7 +91,7 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
         joker->param1 = 0;
         break;
     case JOKER_TYPE_SELTZER:
-        joker->param1 = 3;
+        joker->param1 = 10; // #2927: reference extra = 10 hands (was 3)
         break;
     case JOKER_TYPE_CASTLE:
         joker->param1 = 0;
@@ -110,7 +112,7 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
         joker->param1 = 0;
         break;
     case JOKER_TYPE_EGG:
-        joker->param1 = 4; // initial sell price
+        joker->param1 = 0;
         break;
     case JOKER_TYPE_RUNNER:
         joker->param1 = 0; // accumulated chips
@@ -134,7 +136,7 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
         joker->param1 = 100; // 1.0x mult (stored as *100), each card adds 25 (0.25x)
         break;
     case JOKER_TYPE_CLOUD_9:
-        joker->param1 = 8; // chips per 9 in deck
+        joker->param1 = 1; // #2927: $1 per 9 at end of round
         break;
     case JOKER_TYPE_OBELISK:
         joker->param1 = 100; // 1.0x mult (stored as *100), adjusts dynamically
@@ -150,10 +152,10 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
         joker->param1 = 0; // jack counter
         break;
     case JOKER_TYPE_INVISIBLE_JOKER:
-        joker->param1 = 3; // round counter (starts at 3, counts down)
+        joker->param1 = 2; // #2928: reference extra=2 rounds to ready
         break;
     case JOKER_TYPE_SATELLITE:
-        joker->param1 = 0; // planets used counter
+        joker->param1 = (int)g_game_state.run_planets_used; // #2928: unique-planet mask
         break;
     case JOKER_TYPE_MERRY_ANDY:
         joker->param1 = 0;
@@ -188,7 +190,8 @@ void game_init_joker(struct Joker *joker, bool poll_stickers) {
         joker->param1 = 200; // 2.0x mult (×100), decrements per hand
         break;
     case JOKER_TYPE_FORTUNE_TELLER:
-        joker->param1 = 0; // accumulated mult
+        // #2929: reference scores the run-global Tarot-use total.
+        joker->param1 = g_game_state.tarot_uses_total;
         break;
     case JOKER_TYPE_BOOTSTRAPS:
         joker->param1 = 0;
@@ -242,7 +245,7 @@ bool game_use_consumable(void) {
         automated_event_set(AUTOMATED_EVENT_USE_PLANET, 0);
     } else if (g_game_state.consumables.items[g_game_state.ui_anim.highlighted_item].type == ITEM_TYPE_TAROT) {
         struct Tarot *tarot = &(g_game_state.consumables.items[g_game_state.ui_anim.highlighted_item].tarot);
-        if (!game_util_can_tarot_be_used(tarot->type)) {
+        if (!game_util_can_tarot_be_used_from(tarot->type, true)) {
             return false;
         }
         automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
@@ -295,7 +298,7 @@ bool game_use_booster_item(void) {
     }
     case ITEM_TYPE_TAROT: {
         struct Tarot *tarot = &(g_game_state.shop.booster_items[g_game_state.ui_anim.highlighted_item].info.tarot);
-        if (!game_util_can_tarot_be_used(tarot->type)) {
+        if (!game_util_can_tarot_be_used_from(tarot->type, false)) {
             return false;
         }
         automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
@@ -331,12 +334,10 @@ void game_sell_joker(void) {
     if (g_game_state.jokers.jokers[g_game_state.ui_anim.highlighted_item].eternal)
         return;
 
-    // #2754: Verdant Leaf's one-time release belongs to its own blind.
-    if (game_util_active_boss() == BOSS_TYPE_VERDANT_LEAF && !g_game_state.boss.boss_verdant_disabled) {
-        g_game_state.boss.boss_verdant_disabled = true;
-        for (int i = 0; i < g_game_state.full_deck.card_count; i++)
-            g_game_state.full_deck.cards[i]->debuffed = false;
-    }
+    // #2754/#2933: reference Card:sell (card.lua:1618-1622) disables a Verdant
+    // Leaf blind when any Joker is sold; Blind:disable clears its debuffs.
+    if (game_util_active_boss() == BOSS_TYPE_VERDANT_LEAF)
+        game_util_disable_boss();
     automated_event_set(AUTOMATED_EVENT_SELL_JOKER, 0);
 }
 
@@ -448,11 +449,10 @@ void game_set_joker_position(void) {
 }
 
 void game_set_initial_final_consumable_position(void) {
-    struct DrawObject *draw = NULL;
     for (int i = 0; i < g_game_state.consumables.item_count; i++) {
-        draw = (g_game_state.consumables.items[i].type == ITEM_TYPE_PLANET
-                    ? &(g_game_state.consumables.items[i].planet.draw)
-                    : &(g_game_state.consumables.items[i].tarot.draw));
+        struct DrawObject *draw = game_consumable_draw(&g_game_state.consumables.items[i]);
+        if (!draw)
+            continue;
         draw->initial_x = draw->x;
         draw->final_x = game_util_get_item_position(i, g_game_state.consumables.item_count, PANEL_CONSUMABLE_TRAY_X,
                                                     PANEL_CONSUMABLE_TRAY_W, CARD_WIDTH);
@@ -463,21 +463,49 @@ void game_set_initial_final_consumable_position(void) {
     }
 }
 
+void game_set_consumable_position(void) {
+    for (int i = 0; i < g_game_state.consumables.item_count; i++) {
+        struct DrawObject *draw = game_consumable_draw(&g_game_state.consumables.items[i]);
+        if (!draw)
+            continue;
+        draw->initial_x = draw->final_x = draw->x = game_util_get_item_position(
+            i, g_game_state.consumables.item_count, PANEL_CONSUMABLE_TRAY_X, PANEL_CONSUMABLE_TRAY_W, CARD_WIDTH);
+        draw->initial_y = draw->final_y = draw->y = PANEL_OWNED_CARD_Y;
+        draw->angle = 0.0f;
+        draw->scale = 1.0f;
+    }
+}
+
+void game_restore_run_layout(void) {
+    game_set_joker_position();
+    game_set_consumable_position();
+}
+
 void game_init_tarot(struct Tarot *tarot, int type, int edition) {
     tarot->type = type;
     tarot->edition = edition;
+    tarot->extra_value = 0;
     game_init_draw_object(&(tarot->draw));
+    // #2929: reference Card:set_ability marks every created center in
+    // G.GAME.used_jokers; tarot pool culling reads this run-scoped mask.
+    if (type >= 0 && type < TAROT_TYPE_COUNT)
+        g_game_state.used_tarot_mask |= (1u << type);
 }
 
 void game_init_planet(struct Planet *planet, int type, int edition) {
     planet->type = type;
     planet->edition = edition;
+    planet->extra_value = 0;
     game_init_draw_object(&(planet->draw));
+    if (type >= 0 && type < PLANET_TYPE_COUNT)
+        g_game_state.used_planet_mask |= (1u << type);
 }
 
 void game_add_joker(struct Joker *joker) {
-    if (joker->type >= 0 && joker->type < JOKER_TYPE_COUNT)
+    if (joker->type >= 0 && joker->type < JOKER_TYPE_COUNT) {
         g_game_state.discoveries.discovered_jokers[joker->type] = 1;
+        g_game_state.used_joker_mask[joker->type / 32] |= (1u << (joker->type % 32));
+    }
     // #897: seeing a joker with an edition marks it discovered (covers
     // save-load, spectral/tarot application, and shop purchases)
     game_mark_edition_discovered(joker->edition);
@@ -492,6 +520,10 @@ void game_add_joker(struct Joker *joker) {
     g_game_state.jokers.joker_count++;
     if (joker->edition == CARD_EDITION_NEGATIVE)
         g_game_state.jokers.negative_count++;
+    // #2933: reference Card:add_to_deck (card.lua:596-600) — acquiring Chicot
+    // while a Boss Blind is active disables it immediately.
+    if (joker->type == JOKER_TYPE_CHICOT && game_util_active_boss() >= 0)
+        game_util_disable_boss();
     // #2054: negative_count is a cache of "how many jokers in the row are
     // NEGATIVE", so it can never exceed the row it counts. If it does,
     // game_util_has_room_in_jokers() computes a negative used_slots and reports
@@ -504,6 +536,17 @@ void game_add_joker(struct Joker *joker) {
 }
 
 void game_skip_booster(void) {
+    // #2927: Red Card gains +3 Mult when any Booster Pack is skipped
+    // (reference card.lua:2443-2446, G.FUNCS.skip_booster calls every joker
+    // with skipping_booster). Debuffed Red Cards do nothing.
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        if (!game_util_is_joker_debuffed(&g_game_state.boss, i) &&
+            game_util_get_real_joker_type(i) == JOKER_TYPE_RED_CARD) {
+            int p = game_util_get_joker_param(i);
+            game_util_set_joker_param(i, p + 3);
+            event_add_pop_joker(i, 30);
+        }
+    }
     g_game_state.ui_anim.highlighted_item = 0;
     // Tag booster: return to blinds; shop booster: return to shop main
     if (g_game_state.modifiers.tag_booster_return_to_blinds) {
@@ -514,5 +557,53 @@ void game_skip_booster(void) {
         g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND;
     } else {
         game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
+    }
+}
+
+/* #2927: Perkeo's ending_shop effect (reference game.lua:531 config {},
+ * card.lua:2414-2428): for each non-debuffed Perkeo copy, create a Negative
+ * copy of a random held consumable. A Negative consumable does not consume a
+ * slot (card.lua:630-640 adds +1 card_limit), so bump consumable_slots.
+ */
+void game_apply_ending_shop_jokers(void) {
+    int joker_n = g_game_state.jokers.joker_count;
+    for (int i = 0; i < joker_n; i++) {
+        if (game_util_is_joker_debuffed(&g_game_state.boss, i))
+            continue;
+        if (game_util_get_joker_type(i) != JOKER_TYPE_PARKEO)
+            continue;
+        if (g_game_state.consumables.item_count <= 0)
+            break;
+        if (g_game_state.consumables.item_count >= MAX_CONSUMABLES)
+            break;
+
+        int pick = game_util_rand(0, g_game_state.consumables.item_count - 1);
+        struct ConsumableItem *src = &g_game_state.consumables.items[pick];
+        struct ConsumableItem *dst = &g_game_state.consumables.items[g_game_state.consumables.item_count];
+        memset(dst, 0, sizeof(*dst));
+        dst->type = src->type;
+        switch (src->type) {
+        case ITEM_TYPE_TAROT:
+            game_init_tarot(&dst->tarot, src->tarot.type, CARD_EDITION_NEGATIVE);
+            game_set_object_off_screen(&dst->tarot.draw);
+            break;
+        case ITEM_TYPE_PLANET:
+            game_init_planet(&dst->planet, src->planet.type, CARD_EDITION_NEGATIVE);
+            game_set_object_off_screen(&dst->planet.draw);
+            break;
+        case ITEM_TYPE_SPECTRAL:
+            dst->spectral.type = src->spectral.type;
+            dst->spectral.edition = CARD_EDITION_NEGATIVE;
+            dst->spectral.extra_value = 0;
+            game_init_draw_object(&dst->spectral.draw);
+            game_set_object_off_screen(&dst->spectral.draw);
+            break;
+        default:
+            break;
+        }
+        g_game_state.consumables.item_count++;
+        g_game_state.economy.consumable_slots++; // Negative edition: +1 slot
+        game_mark_edition_discovered(CARD_EDITION_NEGATIVE);
+        event_add_pop_item(game_consumable_draw(dst), 30);
     }
 }

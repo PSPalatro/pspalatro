@@ -122,6 +122,25 @@ git -C "$D" checkout -- src/main.c
 gate "$D" PSP_LATRO_FORCE_COMMIT 1; expect_exit "lane-wide bypass is not the marker" 1
 expect_text "narrowness case" "PSP_LATRO_ALLOW_MAIN_C=1"
 
+# 8. --main-c-only is the local fallback when semgrep is not installed: it still
+#    fails a leftover main.c edit and passes a clean tree without needing semgrep.
+git -C "$D" reset -q --hard HEAD
+rm -f "$D/bin/semgrep"
+MAIN_C_ONLY_OUT="$(cd "$D" && bash scripts/semgrep-check.sh --main-c-only 2>&1)"; MAIN_C_ONLY_RC=$?
+if [ "$MAIN_C_ONLY_RC" -ne 0 ]; then problem "main-c-only clean tree: expected exit 0, got $MAIN_C_ONLY_RC"; fi
+case "$MAIN_C_ONLY_OUT" in
+    *"--main-c-only"*) : ;;
+    *) problem "main-c-only output does not name the skipped semgrep step" ;;
+esac
+printf 'int main(void) { return 4; }\n' > "$D/src/main.c"
+MAIN_C_ONLY_OUT="$(cd "$D" && bash scripts/semgrep-check.sh --main-c-only 2>&1)"; MAIN_C_ONLY_RC=$?
+if [ "$MAIN_C_ONLY_RC" -eq 1 ]; then :; else problem "main-c-only leftover edit: expected exit 1, got $MAIN_C_ONLY_RC"; fi
+case "$MAIN_C_ONLY_OUT" in
+    *"does not carry"*) : ;;
+    *) problem "main-c-only leftover edit did not report the main.c rule" ;;
+esac
+git -C "$D" checkout -- src/main.c
+
 if [ "$fail" -ne 0 ]; then
     echo "  fix: step 1 of scripts/semgrep-check.sh must fail a main.c change the commit does not"
     echo "       carry, and pass a staged change only with PSP_LATRO_ALLOW_MAIN_C=1 (not a"
@@ -129,4 +148,4 @@ if [ "$fail" -ne 0 ]; then
     exit 1
 fi
 
-printf 'check-main-c-protection: OK — 7 cases (clean, leftover, staged, marked, committed, marked+dirty, wrong-marker)\n'
+printf 'check-main-c-protection: OK — 9 cases (clean, leftover, staged, marked, committed, marked+dirty, wrong-marker, main-c-only clean/dirty)\n'

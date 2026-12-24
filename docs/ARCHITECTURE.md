@@ -19,7 +19,7 @@ make                        # Build EBOOT.PBP (release)
 make TEST_MODE=1            # Build deterministic test binary
 make DEBUG=1                # Build with debug printf
 make deploy-ppsspp          # Copy EBOOT + runtime files to PSPALATRO PPSSPP dir
-make pre-merge-check        # Clean build + unit tests (pre-merge guardrail)
+make release-gate        # Clean build + unit tests (release guardrail)
 make -C tests/unit run      # Run host-side unit tests
 ```
 
@@ -379,13 +379,24 @@ All major screens migrated to tree. Legacy direct-draw remains for:
 
 ```c
 #define SAVE_MAGIC   0x5053504C  // "PSPL"
-#define SAVE_VERSION 16
+#define SAVE_VERSION 22
 ```
 
 `struct SaveData` (game_types.h) — binary format. Every version bump since v13 is an APPEND at
 the end of the struct, and `save_struct_size()` (src/save.c) carries one boundary per version so
 an older file is read at its own length — v15 (#2751) added the three per-blind states there,
-and v16 (#2793) appends the checkpoint stage/substage + shop snapshot. Magic + version header, then run state (ante, blind, round), economy, totals, hand_size, poker hand table, boss state, discoveries (v5), deck/stake selection, modifiers (v5), stats (v6 — cards_played, cards_discarded, max_score, cards_purchased, times_rerolled), flush/five flags (v6).
+v16 (#2793) appends the checkpoint stage/substage + shop snapshot, v17 (#2927) appends
+the run-start deck size (Erosion) and consumable editions (Perkeo Negative copies), v18
+(#2929) appends the live used-card masks, run-global Tarot-use total and last-used card,
+v19 (#2930) appends the run-global unique-planet mask (`run_planets_used`), v20 (#2931)
+appends the cumulative Ectoplasm hand-size penalty counter (`ecto_minus`), v21 (#2933)
+appends the boss-use counters (`boss_uses[]`) and Pillar per-card ante flags
+(`card_played_ante_bits[]`), and v22 (#2960) appends the Handy/Garbage run tag counters
+(`run_hands_played_total`, `run_unused_discards`) and the Voucher Tag second voucher
+(`voucher_type2`, `voucher_available2`). Profile files are
+append-only too: profile format v8 (#2932) appends voucher unlock career counters, minimum hand
+size and the unlocked-plus bitmask after the v7 deck/stake win matrix (v7 saves zero-fill the
+new block). Magic + version header, then run state (ante, blind, round), economy, totals, hand_size, poker hand table, boss state, discoveries (v5), deck/stake selection, modifiers (v5), stats (v6 — cards_played, cards_discarded, max_score, cards_purchased, times_rerolled), flush/five flags (v6).
 
 ### PSP Path
 
@@ -507,7 +518,7 @@ AUTOMATED_EVENT_ADD_BOOSTER_CARD     → add card from booster
 ```
 make -C tests/unit           # Build all test binaries
 make -C tests/unit run       # Run all test suites
-make pre-merge-check         # Full build + test pipeline
+make release-gate         # Full build + test pipeline
 ```
 
 ### Suites

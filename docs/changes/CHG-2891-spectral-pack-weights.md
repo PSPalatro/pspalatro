@@ -7,7 +7,7 @@ tags: [shop,boosters,odds]
 
 # CHG-2891-spectral-pack-weights
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2891
+Issue: https://github.com/scotthawes/PSP-latro/issues/2891
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md` §Booster packs
 
 | Field | Value |

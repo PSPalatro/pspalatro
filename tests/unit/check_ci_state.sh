@@ -56,7 +56,7 @@ export PATH="$WORK/bin:$PATH"
 
 # run <expect> — runs the check with a given permissions payload; sets RC and OUT.
 run_expect() {
-    OUT="$(PERM_JSON="$1" PERM_RC="${2:-0}" python3 "$CHECK" --expect "$3" --repo PSPalatro/pspalatro 2>&1)"
+    OUT="$(PERM_JSON="$1" PERM_RC="${2:-0}" python3 "$CHECK" --expect "$3" --repo scotthawes/PSP-latro 2>&1)"
     RC=$?
 }
 
@@ -101,7 +101,7 @@ else
 fi
 
 # The default stays exactly as it was: no --expect, no runs → NO RUNS (4).
-OUT="$(PERM_JSON='{"enabled":false}' python3 "$CHECK" --repo PSPalatro/pspalatro --branch some-branch 2>&1)"
+OUT="$(PERM_JSON='{"enabled":false}' python3 "$CHECK" --repo scotthawes/PSP-latro --branch some-branch 2>&1)"
 RC=$?
 if [ "$RC" -eq 4 ]; then
     pass "with no --expect the old verdict is unchanged (NO RUNS = 4)"

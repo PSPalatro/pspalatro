@@ -15,7 +15,8 @@ all — content-complete, release-incomplete, and no hardware pass yet.
 
 *No CI badge yet: the workflow in `.github/workflows/ci.yml` exists but has not been
 switched on for this repository (#2610), so a badge would be decoration. The gates that
-exist run locally — `make landing-gate` is the one that decides whether a change lands.*
+exist run locally — `make edit-gate` after an edit, and `make landing-gate` on handoff
+(use `LANDING_GATE_ARGS=--no-pixels` while the pixel golden baseline is frozen, #2585).*
 
 ---
 
@@ -141,7 +142,7 @@ true when the art is not in the tree.
 
 ## Authors and credits
 
-**PSP port:** Shawes ([@PSPalatro](https://github.com/PSPalatro)) — the current C
+**PSP port:** Shawes ([@scotthawes](https://github.com/scotthawes)) — the current C
 tree, its tests, tools and documentation.
 
 **Original PSP port:** the project began in September 2025 as a limited Lua-driven

@@ -269,6 +269,7 @@ struct Planet {
     struct DrawObject draw;
     uint8_t type;
     int edition;
+    int extra_value; // #2928: Gift Card sell value bonus
 };
 
 // ============================================================================
@@ -316,6 +317,7 @@ struct Tarot {
     struct DrawObject draw;
     uint8_t type;
     int edition;
+    int extra_value; // #2928: Gift Card sell value bonus
 };
 
 // ============================================================================
@@ -359,6 +361,7 @@ struct Spectral {
     struct DrawObject draw;
     uint8_t type;
     int edition;
+    int extra_value; // #2928: Gift Card sell value bonus
 };
 
 // ============================================================================
@@ -534,6 +537,7 @@ struct BoosterPack {
     int type;
     int size;
     int image;
+    bool couponed; // Coupon Tag: free this shop
 };
 
 struct BoosterPackType {
@@ -796,10 +800,43 @@ struct Consumables {
     int item_count;
 };
 
+/* The draw object for a consumable's active type. ConsumableItem stores its
+ * planet/tarot/spectral members separately (not a union), so the pointer must
+ * follow item->type; using tarot.draw for a spectral card leaves the real
+ * spectral draw zeroed. */
+static inline int game_consumable_edition(struct ConsumableItem *item) {
+    if (!item)
+        return CARD_EDITION_BASE;
+    switch (item->type) {
+    case ITEM_TYPE_PLANET:
+        return item->planet.edition;
+    case ITEM_TYPE_SPECTRAL:
+        return item->spectral.edition;
+    case ITEM_TYPE_TAROT:
+    default:
+        return item->tarot.edition;
+    }
+}
+
+static inline struct DrawObject *game_consumable_draw(struct ConsumableItem *item) {
+    if (!item)
+        return NULL;
+    switch (item->type) {
+    case ITEM_TYPE_PLANET:
+        return &item->planet.draw;
+    case ITEM_TYPE_SPECTRAL:
+        return &item->spectral.draw;
+    case ITEM_TYPE_TAROT:
+    default:
+        return &item->tarot.draw;
+    }
+}
+
 #define MAX_BOOSTERS 30
 
 struct Item {
     bool available;
+    bool couponed; // free for this shop (Coupon Tag / Uncommon/Rare/edition tag)
     enum ItemType type;
     union {
         struct Joker joker;
@@ -931,6 +968,10 @@ struct ScoringState {
     double current_base_chips;
     double current_base_mult;
     double current_xmult; // accumulated xMult factor during scoring (initialized to 1.0)
+    // #2934: G.GAME.last_hand_played (state_events.lua:576), set when a hand is
+    // played and kept after current_poker_hand resets. Blue Seal creates the
+    // Planet for this hand at end of round (card.lua:1048-1052).
+    int last_poker_hand;
 };
 
 // ─── Input dispatch zones ───────────────────────────────────────────────────
@@ -971,6 +1012,8 @@ enum InputFocusedZone {
     INPUT_FOCUSED_ZONE_BLIND_SKIP = 25,
     INPUT_FOCUSED_ZONE_MENU_NEW_RUN = 26,
     INPUT_FOCUSED_ZONE_BLIND_REROLL = 27,
+    INPUT_FOCUSED_ZONE_TAG = 28,
+    INPUT_FOCUSED_ZONE_BLIND_TAG = 29,
     INPUT_FOCUSED_ZONE_COUNT
 };
 
@@ -1024,6 +1067,11 @@ struct Modifiers {
     int full_deck_nine_count;   // # of rank 9 cards in full_deck (Cloud 9 hint)
     int full_deck_stone_count;  // # of stone cards in full_deck (Stone Joker hint)
     int full_deck_steel_count;  // # of steel cards in full_deck (Steel Joker hint)
+    // #2927: run-start full deck size for Erosion (reference
+    // G.GAME.starting_deck_size; e.g. 40 for Abandoned, challenge sizes).
+    int starting_deck_size;
+    // #2927: Castle's per-round suit (reference current_round.castle_card.suit).
+    int castle_suit;
 };
 
 // ponytail: voucher flag helper macro — bit position = voucher type enum
@@ -1085,6 +1133,7 @@ enum HandSortCriteria { SORT_CRITERIA_RANK = 0, SORT_CRITERIA_SUIT = 1 };
 // hand overlay sort mode.
 struct UiAnimState {
     int highlighted_item;
+    int tag_focus_index; // #2964: selected collected tag while in TAG zone
     int splash_ticks;
     int splash_fade;
     int menu_ticks;
@@ -1152,6 +1201,9 @@ struct ShopState {
     int booster_reveal_tick; // #313: flip animation counter, incremented each frame
     int voucher_type;
     bool voucher_available;
+    // #2960: Voucher Tag queues a second purchasable voucher in this shop
+    int voucher_type2;
+    bool voucher_available2;
 #ifdef HOST_TEST
     int test_force_booster_type;   // -1 = normal, BOOSTER_PACK_TYPE_* = force all boosters to this type
     int test_force_booster_size;   // BOOSTER_PACK_SIZE_* when forcing
@@ -1299,7 +1351,10 @@ struct Profile {
     // P_TAGS[].discovered (tag.lua). Appended so the v4→v5 migration uses the
     // same offsetof zero-fill trick as v3→v4 (see profile_load in save.c).
     //   discovered_vouchers[i]  — voucher i purchased (incl. + variants)
-    //   discovered_boosters[i]  — booster (type×3 + size) purchased
+    //   discovered_boosters[i] — bitmask of reference booster art variants
+    //     discovered for (type×3 + size); bit N = image N (max 4 bits/byte,
+    //     32 distinct reference pack variants across the 15 slots; old 1
+    //     bytes remain valid as bit 0)
     //   discovered_tags[i]      — tag i obtained
     //   discovered_blinds[i]    — blind i faced (0-2 generic, 3+ = BOSS_TYPE_*)
     //   discovered_enhancements / discovered_seals — indexed by CARD_*_* value
@@ -1335,6 +1390,20 @@ struct Profile {
     // this matrix) — it drives the existing unlock gates untouched.
     // Sizes use literals: BACK_DECK_COUNT/STAKE_COUNT defines live below.
     uint16_t deck_stake_wins[15][8]; // [BACK_DECK_COUNT][STAKE_COUNT]
+    // ── v8 fields (#2932: voucher unlock progress) ──
+    // Appended so v7 → v8 zero-fills the block via the same offsetof trick.
+    // Reference conditions live in game.lua:614-629; the career counters
+    // match inc_career_stat (misc_functions.lua:1430) and the per-voucher
+    // usage counters match check_for_unlock (common_events.lua:1359-1522).
+    int shop_dollars_spent;   // c_shop_dollars_spent (Overstock Plus: 2500)
+    int shop_rerolls;         // c_shop_rerolls (Reroll Glut: 100)
+    int tarot_reading_used;   // c_tarot_reading_used (Omen Globe: 25)
+    int planetarium_used;     // c_planetarium_used (Observatory: 25)
+    int playing_cards_bought; // c_playing_cards_bought (Illusion: 20)
+    int interest_cap_streak;  // c_round_interest_cap_streak (Money Tree: 10)
+    int blank_redeems;        // voucher_usage['v_blank'].count (Antimatter: 10)
+    int min_hand_size;        // lowest effective hand size seen (Palette: <=5)
+    uint32_t voucher_unlocks; // bit i = Plus form of base voucher i unlocked
 };
 // Define BACK_DECK_COUNT here so it's available to Profile struct above
 // and all downstream code. The original define at line 1370 is now a
@@ -1390,6 +1459,21 @@ struct GameState {
     // collection.dat (COLLECTION_VERSION 3).
     uint8_t discovered_editions;
 
+    // #2928: per-round custom-joker targets. Not part of SaveData (rounds
+    // resume only at a stable checkpoint, and game_start_ingame refills these
+    // when the next blind starts).
+    int round_mail_rank;       // Mail-In Rebate target rank
+    uint16_t run_planets_used; // bitmask of unique Planet types used this run
+    int ecto_minus;            // #2931: next Ectoplasm hand-size penalty (1,2,3…)
+    bool mr_bones_saved;       // Mr. Bones rescued this round
+
+    // #2929: reference G.GAME.used_jokers (live held + shelf/pack cards, not a
+    // permanent history) and consumeable_usage_total (run-global).
+    uint32_t used_tarot_mask;    // bit N = tarot type N currently in use
+    uint32_t used_planet_mask;   // bit N = planet type N currently in use
+    uint32_t used_joker_mask[5]; // 150 joker types, bit N in word N/32
+    int tarot_uses_total;        // tarots used this run (Fortune Teller global)
+
     // cashout state (extracted to struct CashoutState in R3.7)
     struct CashoutState cashout;
 
@@ -1410,6 +1494,9 @@ struct GameState {
     int pending_tag_jokers;       // shop joker slots from Uncommon/Rare tags
     int pending_tag_joker_rarity; // rarity for pending tag joker (JOKER_RARITY_*)
     int pending_tag_edition;      // edition from Foil/Holo/Poly tag (CARD_EDITION_*, 0=none)
+    int run_hands_played_total;   // #2960: Handy Tag (G.GAME.hands_played)
+    int run_unused_discards;      // #2960: Garbage Tag (G.GAME.unused_discards)
+    int temp_hand_size;           // #2960: Juggle Tag (+3 for the current round)
 
     // Profile system
     struct {
@@ -1469,6 +1556,15 @@ struct GameState {
     // fields. The save carries it as a v15 field appended to SaveData instead
     // (src/save_run.c), and game_load_run() mirrors it back.
     uint8_t blind_states[GAME_BLIND_COUNT];
+
+    // #2933: boss-lifecycle state. These are run-time transients (saves only
+    // happen at the BLINDS/SHOP checkpoints, outside a boss round), except
+    // boss_uses which SaveData v21 persists at its tail.
+    bool boss_disabled;             // Blind:disable() — one-way for this blind
+    bool boss_manacle_applied;      // The Manacle's -1 is still in base_hand_size
+    int boss_needle_hands_saved;    // The Needle's hands_sub for disable()
+    int boss_water_discards_saved;  // The Water's discards_sub for disable()
+    int boss_uses[BOSS_TYPE_COUNT]; // reference G.GAME.bosses_used
 };
 
 extern struct GameState g_game_state;
@@ -1631,7 +1727,13 @@ extern const int g_stake_chip_tex_index[STAKE_COUNT];
 //   pre-v13 files still load with exactly the bytes they were written with.
 // v15 (#2751): per-blind row states (blind_states).
 // v16 (#2793): checkpoint stage/substage + shop snapshot.
-#define SAVE_VERSION 16
+// v17 (#2927): run-start deck size for Erosion.
+// v18 (#2929): run-scoped used-card masks, tarot-use total and last-used card.
+// v19 (#2930): unique planet types used this run (Satellite).
+// v20 (#2931): cumulative Ectoplasm hand-size penalty counter (ecto_minus).
+// v21 (#2933): boss-use counters for reference avoidance and the per-card
+// played-this-ante flags that feed The Pillar.
+#define SAVE_VERSION 22
 #define SAVE_VERSION_MIN_SUPPORTED 8
 
 struct SaveJokerEntry {
@@ -1649,6 +1751,13 @@ struct SaveJokerEntry {
 struct SaveConsumableEntry {
     uint8_t type;
     uint8_t subtype;
+};
+
+// v17 (#2927): persist consumable edition (Perkeo's Negative copy).
+struct SaveConsumableEntryV17 {
+    uint8_t type;
+    uint8_t subtype;
+    uint8_t edition;
 };
 
 struct SaveCardEntry {
@@ -1765,6 +1874,29 @@ struct SaveData {
     uint8_t stage;     // enum GameStage
     uint8_t sub_stage; // enum GameSubstage
     struct SaveShop shop;
+    // ── v17 fields (#2927): Erosion's starting deck size.
+    int starting_deck_size;
+    // ── v18 fields (#2929): run-scoped card usage and tarot accounting.
+    uint32_t used_tarot_mask;
+    uint32_t used_planet_mask;
+    uint32_t used_joker_mask[5];
+    int tarot_uses_total;
+    int last_used_consumable_item_type;
+    int last_used_consumable_tarot_planet_type;
+    // ── v19 fields (#2930): unique planet types used this run.
+    int run_planets_used;
+    // ── v20 fields (#2931): cumulative Ectoplasm hand-size penalty counter.
+    int ecto_minus;
+    // ── v21 fields (#2933): reference boss-use counters (get_new_boss,
+    // common_events.lua:2338-2383) and The Pillar's per-card ante flags.
+    int boss_uses[BOSS_TYPE_COUNT];
+    uint8_t card_played_ante_bits[(MAX_CARDS + 7) / 8];
+    // ── v22 fields (#2960): run-scoped tag counters for Handy/Garbage,
+    // plus the Voucher Tag's second shop voucher.
+    int run_hands_played_total;
+    int run_unused_discards;
+    int voucher_type2;
+    uint8_t voucher_available2;
 };
 
 #include "save.h"

@@ -1,7 +1,7 @@
 # Plan: #2254 — a freshness bound on docs/STATUS.md's stamp
 
 **Current** — the plan being implemented for #2254; once merged it is the record of the decision.
-**Issue:** https://github.com/PSPalatro/pspalatro/issues/2254
+**Issue:** https://github.com/scotthawes/PSP-latro/issues/2254
 
 ## Goal
 

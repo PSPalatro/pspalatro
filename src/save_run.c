@@ -118,6 +118,7 @@ static bool save_shop_item_unpack(const struct SaveShopItem *in, struct Item *it
             return false;
         it->info.spectral.type = in->subtype;
         it->info.spectral.edition = in->edition;
+        it->info.spectral.extra_value = 0;
         game_init_draw_object(&it->info.spectral.draw);
         return true;
     default:
@@ -142,6 +143,8 @@ bool game_save_run() {
     save.run = g_game_state.run;
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++) {
         save.poker_hands.poker_hand_level[i] = g_game_state.poker_hands.poker_hand_level[i];
+        save.poker_hands.poker_hand_base_chips[i] = g_game_state.poker_hands.poker_hand_base_chips[i];
+        save.poker_hands.poker_hand_base_mult[i] = g_game_state.poker_hands.poker_hand_base_mult[i];
     }
     save.scores_gotten = 0;
     save.boss.current_boss = g_game_state.boss.current_boss;
@@ -197,6 +200,29 @@ bool game_save_run() {
     // here is BLINDS or SHOP (or an open booster, which is SHOP).
     save.stage = (uint8_t)g_game_state.stage_state.stage;
     save.sub_stage = (uint8_t)g_game_state.stage_state.sub_stage;
+    // v17 (#2927): Erosion counts against the run-start deck size.
+    save.starting_deck_size = g_game_state.modifiers.starting_deck_size;
+    // v18 (#2929): run-scoped used-card masks, tarot count and last used card.
+    save.used_tarot_mask = g_game_state.used_tarot_mask;
+    save.used_planet_mask = g_game_state.used_planet_mask;
+    memcpy(save.used_joker_mask, g_game_state.used_joker_mask, sizeof(save.used_joker_mask));
+    save.tarot_uses_total = g_game_state.tarot_uses_total;
+    save.last_used_consumable_item_type = g_game_state.misc.last_used_consumable_item_type;
+    save.last_used_consumable_tarot_planet_type = g_game_state.last_used_consumable_tarot_planet_type;
+    // v19 (#2930): run-global unique planet type mask (Satellite).
+    save.run_planets_used = (int)g_game_state.run_planets_used;
+    // v20 (#2931): cumulative Ectoplasm penalty counter.
+    save.ecto_minus = g_game_state.ecto_minus > 0 ? g_game_state.ecto_minus : 1;
+    // v21 (#2933): boss-use counters, most-played hand and Pillar flags.
+    save.boss.boss_most_played_hand = g_game_state.boss.boss_most_played_hand;
+    memset(save.boss_uses, 0, sizeof(save.boss_uses));
+    for (int i = 0; i < BOSS_TYPE_COUNT; i++)
+        save.boss_uses[i] = g_game_state.boss_uses[i] > 0 ? g_game_state.boss_uses[i] : 0;
+    memset(save.card_played_ante_bits, 0, sizeof(save.card_played_ante_bits));
+    for (int i = 0; i < g_game_state.all_cards.card_count && i < MAX_CARDS; i++) {
+        if (g_game_state.all_cards.cards[i].played_this_ante)
+            save.card_played_ante_bits[i / 8] |= (uint8_t)(1u << (i % 8));
+    }
     memset(&save.shop, 0, sizeof(save.shop));
     save.shop.total_items = g_game_state.shop.total_items;
     save.shop.total_boosters = g_game_state.shop.total_boosters;
@@ -231,6 +257,12 @@ bool game_save_run() {
     save.cosmetic_rng_state = g_cosmetic_rng.state;
     memcpy(save.blind_states, g_game_state.blind_states, sizeof(save.blind_states));
 
+    // ── v22 (#2960): tag run counters (Handy / Garbage) and Voucher Tag slot.
+    save.run_hands_played_total = g_game_state.run_hands_played_total;
+    save.run_unused_discards = g_game_state.run_unused_discards;
+    save.voucher_type2 = g_game_state.shop.voucher_type2;
+    save.voucher_available2 = g_game_state.shop.voucher_available2 ? 1 : 0;
+
     // save.dat embeds magic+version as the first two struct fields, so the
     // blob payload starts at offsetof(version)+4; assemble the struct tail +
     // variable tails into one contiguous payload and let save_blob write the
@@ -239,7 +271,7 @@ bool game_save_run() {
     // XOR is associative, so the trailing checksum byte is unchanged.
     _Static_assert(offsetof(struct SaveData, version) == 4, "save.dat envelope: magic/version must lead the struct");
     size_t joker_bytes = (size_t)save.joker_count * sizeof(struct SaveJokerEntry);
-    size_t cons_bytes = (size_t)save.consumable_count * sizeof(struct SaveConsumableEntry);
+    size_t cons_bytes = (size_t)save.consumable_count * sizeof(struct SaveConsumableEntryV17);
     size_t card_bytes = (size_t)save.card_count * sizeof(struct SaveCardEntry);
     size_t payload_size = sizeof(save) - 8 + joker_bytes + cons_bytes + card_bytes;
     uint8_t *payload = (uint8_t *)malloc(payload_size);
@@ -264,7 +296,7 @@ bool game_save_run() {
     }
 
     for (int i = 0; i < save.consumable_count; i++) {
-        struct SaveConsumableEntry e;
+        struct SaveConsumableEntryV17 e;
         memset(&e, 0, sizeof(e));
         e.type = (uint8_t)g_game_state.consumables.items[i].type;
         if (g_game_state.consumables.items[i].type == ITEM_TYPE_TAROT)
@@ -273,6 +305,7 @@ bool game_save_run() {
             e.subtype = (uint8_t)g_game_state.consumables.items[i].planet.type;
         else if (g_game_state.consumables.items[i].type == ITEM_TYPE_SPECTRAL)
             e.subtype = (uint8_t)g_game_state.consumables.items[i].spectral.type;
+        e.edition = (uint8_t)game_consumable_edition(&g_game_state.consumables.items[i]);
         memcpy(p, &e, sizeof(e));
         p += sizeof(e);
     }
@@ -297,6 +330,9 @@ bool game_save_run() {
 }
 
 void game_delete_save() {
+#ifdef SAVE_WRITES_DISABLED
+    return; // #2961: diagnostic/capture builds never touch the player's save
+#endif
     save_guard_begin(); // #855: removing save.dat + its backup is save I/O too
     remove(SAVE_PATH "save.dat");
     remove(SAVE_PATH "save.dat.bak"); // a stale backup must not resurrect a deleted run
@@ -357,7 +393,51 @@ bool game_load_run() {
     }
     for (int i = 0; i < GAME_POKER_HAND_COUNT; i++) {
         g_game_state.poker_hands.poker_hand_level[i] = save.poker_hands.poker_hand_level[i];
+        if (i > GAME_POKER_HAND_NONE)
+            game_util_sync_poker_hand_level(i);
     }
+    if (save.version >= 19)
+        g_game_state.run_planets_used = (uint16_t)((uint32_t)save.run_planets_used & ((1u << PLANET_TYPE_COUNT) - 1u));
+    else
+        g_game_state.run_planets_used = 0;
+    if (save.version >= 20 && save.ecto_minus >= 1)
+        g_game_state.ecto_minus = save.ecto_minus;
+    else
+        g_game_state.ecto_minus = 1;
+    // v22 (#2960): tag run counters and second voucher. Older saves default zero.
+    if (save.version >= 22) {
+        g_game_state.run_hands_played_total = save.run_hands_played_total > 0 ? save.run_hands_played_total : 0;
+        g_game_state.run_unused_discards = save.run_unused_discards > 0 ? save.run_unused_discards : 0;
+        g_game_state.shop.voucher_type2 =
+            (save.voucher_type2 >= -1 && save.voucher_type2 < VOUCHER_TYPE_COUNT) ? save.voucher_type2 : -1;
+        g_game_state.shop.voucher_available2 = save.voucher_available2 != 0;
+    } else {
+        g_game_state.run_hands_played_total = 0;
+        g_game_state.run_unused_discards = 0;
+        g_game_state.shop.voucher_type2 = -1;
+        g_game_state.shop.voucher_available2 = false;
+    }
+
+    // v21 (#2933): boss-use counters and most-played hand. Older saves migrate
+    // the seen-boss bitmask to one use each; most_played falls back to the
+    // reference's initial High Card.
+    memset(g_game_state.boss_uses, 0, sizeof(g_game_state.boss_uses));
+    if (save.version >= 21) {
+        for (int i = 0; i < BOSS_TYPE_COUNT; i++)
+            g_game_state.boss_uses[i] = save.boss_uses[i] > 0 ? save.boss_uses[i] : 0;
+        int mph = save.boss.boss_most_played_hand;
+        g_game_state.boss.boss_most_played_hand =
+            (mph > GAME_POKER_HAND_NONE && mph < GAME_POKER_HAND_COUNT) ? mph : GAME_POKER_HAND_HIGH_CARD;
+    } else {
+        uint64_t seen = save.run.seen_bosses;
+        for (int i = 0; i < BOSS_TYPE_COUNT && i < 64; i++)
+            g_game_state.boss_uses[i] = (seen & ((uint64_t)1 << i)) ? 1 : 0;
+        g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    }
+    g_game_state.boss_disabled = false;
+    g_game_state.boss_manacle_applied = false;
+    g_game_state.boss_needle_hands_saved = 0;
+    g_game_state.boss_water_discards_saved = 0;
 
     // Load jokers — count clamped to MAX_JOKERS; entries with out-of-range
     // type/edition are skipped so corrupt saves cannot poison effect tables.
@@ -383,10 +463,23 @@ bool game_load_run() {
         j->param1 = e.param1;
         j->repeat = e.repeat;
         j->value = e.value;
+        game_init_draw_object(&j->draw);
         if (j->edition == CARD_EDITION_NEGATIVE)
             g_game_state.jokers.negative_count++;
         // #897: a restored edition joker means the player has seen that edition
         game_mark_edition_discovered(j->edition);
+        // #2868: an owned joker is discovered in the run-scoped collection
+        // state. game_load_collection() can lag behind a run save (collection
+        // is flushed by checkpoints/settings, not every game_save_run), and
+        // the in-run tray draws the shared undiscovered silhouette whenever
+        // this byte is 0. Re-mark the restored row on load.
+        g_game_state.discoveries.discovered_jokers[j->type] = 1;
+        if (j->type == JOKER_TYPE_SATELLITE) {
+            if (save.version >= 19)
+                j->param1 = (int)g_game_state.run_planets_used;
+            else
+                g_game_state.run_planets_used |= (uint16_t)j->param1;
+        }
         g_game_state.jokers.joker_count++;
     }
 
@@ -397,20 +490,42 @@ bool game_load_run() {
     if (consumable_count > MAX_CONSUMABLES)
         consumable_count = MAX_CONSUMABLES;
     for (int i = 0; i < consumable_count; i++) {
-        struct SaveConsumableEntry e;
-        memcpy(&e, p, sizeof(e));
-        p += sizeof(e);
-        if (e.type == ITEM_TYPE_TAROT && e.subtype < TAROT_TYPE_COUNT) {
-            g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
-            g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.type = e.subtype;
+        uint8_t e_type, e_subtype, e_edition = CARD_EDITION_BASE;
+        if (save.version >= 17) {
+            struct SaveConsumableEntryV17 e;
+            memcpy(&e, p, sizeof(e));
+            p += sizeof(e);
+            e_type = e.type;
+            e_subtype = e.subtype;
+            if (e.edition < CARD_EDITION_COUNT)
+                e_edition = e.edition;
+        } else {
+            struct SaveConsumableEntry e;
+            memcpy(&e, p, sizeof(e));
+            p += sizeof(e);
+            e_type = e.type;
+            e_subtype = e.subtype;
+        }
+        struct ConsumableItem *item = &g_game_state.consumables.items[g_game_state.consumables.item_count];
+        if (e_type == ITEM_TYPE_TAROT && e_subtype < TAROT_TYPE_COUNT) {
+            memset(item, 0, sizeof(*item));
+            item->type = ITEM_TYPE_TAROT;
+            game_init_tarot(&item->tarot, e_subtype, e_edition);
+            g_game_state.discoveries.discovered_tarots[e_subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
-        } else if (e.type == ITEM_TYPE_PLANET && e.subtype < PLANET_TYPE_COUNT) {
-            g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_PLANET;
-            g_game_state.consumables.items[g_game_state.consumables.item_count].planet.type = e.subtype;
+        } else if (e_type == ITEM_TYPE_PLANET && e_subtype < PLANET_TYPE_COUNT) {
+            memset(item, 0, sizeof(*item));
+            item->type = ITEM_TYPE_PLANET;
+            game_init_planet(&item->planet, e_subtype, e_edition);
+            g_game_state.discoveries.discovered_planets[e_subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
-        } else if (e.type == ITEM_TYPE_SPECTRAL && e.subtype < SPECTRAL_TYPE_COUNT) {
-            g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_SPECTRAL;
-            g_game_state.consumables.items[g_game_state.consumables.item_count].spectral.type = e.subtype;
+        } else if (e_type == ITEM_TYPE_SPECTRAL && e_subtype < SPECTRAL_TYPE_COUNT) {
+            memset(item, 0, sizeof(*item));
+            item->type = ITEM_TYPE_SPECTRAL;
+            item->spectral.type = e_subtype;
+            item->spectral.edition = e_edition;
+            game_init_draw_object(&item->spectral.draw);
+            g_game_state.discoveries.discovered_spectrals[e_subtype] = 1; // #2868
             g_game_state.consumables.item_count++;
         }
     }
@@ -446,12 +561,59 @@ bool game_load_run() {
             c->edition = e.edition;
             c->seal = e.seal;
             c->facing = false;
+            c->played_this_ante = false;
+            if (save.version >= 21 && i < MAX_CARDS)
+                c->played_this_ante = (save.card_played_ante_bits[i / 8] & (1u << (i % 8))) != 0;
             game_init_draw_object(&c->draw);
             // Add to full_deck references
             g_game_state.full_deck.cards[write_idx] = &g_game_state.all_cards.cards[write_idx];
             g_game_state.all_cards.card_count++;
             g_game_state.full_deck.card_count++;
             write_idx++;
+        }
+    }
+
+    // A stable checkpoint has no live hand/played row (the save stores only the
+    // full deck). Clear them so a resume in the same process cannot carry stale
+    // card pointers from the previous run into the restored checkpoint. The
+    // current deck is the full-deck copy the blinds/shop HUD and deck-size
+    // jokers read outside a round, so rebuild it rather than leaving it empty.
+    g_game_state.hand.card_count = 0;
+    g_game_state.played_hand.card_count = 0;
+    game_util_copy_deck(&g_game_state.full_deck, &g_game_state.current_deck);
+    // v17 (#2927): restore the run-start deck size; legacy saves approximate
+    // it from the restored deck (exact for a fresh legacy save).
+    g_game_state.modifiers.starting_deck_size = (save.version >= 17 && save.starting_deck_size > 0)
+                                                    ? save.starting_deck_size
+                                                    : g_game_state.full_deck.card_count;
+
+    // v18 (#2929): restore run-scoped card usage / tarot accounting. Legacy
+    // saves rebuild the used masks from cards still held; last-used is unknown.
+    if (save.version >= 18) {
+        g_game_state.used_tarot_mask = save.used_tarot_mask;
+        g_game_state.used_planet_mask = save.used_planet_mask;
+        memcpy(g_game_state.used_joker_mask, save.used_joker_mask, sizeof(g_game_state.used_joker_mask));
+        g_game_state.tarot_uses_total = save.tarot_uses_total;
+        g_game_state.misc.last_used_consumable_item_type = save.last_used_consumable_item_type;
+        g_game_state.last_used_consumable_tarot_planet_type = save.last_used_consumable_tarot_planet_type;
+    } else {
+        g_game_state.used_tarot_mask = 0;
+        g_game_state.used_planet_mask = 0;
+        memset(g_game_state.used_joker_mask, 0, sizeof(g_game_state.used_joker_mask));
+        g_game_state.tarot_uses_total = 0;
+        g_game_state.misc.last_used_consumable_item_type = -1;
+        g_game_state.last_used_consumable_tarot_planet_type = -1;
+        for (int ci = 0; ci < g_game_state.consumables.item_count; ci++) {
+            struct ConsumableItem *it = &g_game_state.consumables.items[ci];
+            if (it->type == ITEM_TYPE_TAROT && it->tarot.type < TAROT_TYPE_COUNT)
+                g_game_state.used_tarot_mask |= (1u << it->tarot.type);
+            else if (it->type == ITEM_TYPE_PLANET && it->planet.type < PLANET_TYPE_COUNT)
+                g_game_state.used_planet_mask |= (1u << it->planet.type);
+        }
+        for (int ji = 0; ji < g_game_state.jokers.joker_count; ji++) {
+            int jt = g_game_state.jokers.jokers[ji].type;
+            if (jt >= 0 && jt < JOKER_TYPE_COUNT)
+                g_game_state.used_joker_mask[jt / 32] |= (1u << (jt % 32));
         }
     }
 
@@ -637,6 +799,7 @@ bool game_continue_saved_run(void) {
         return false;
     g_restore_run_checkpoint = true;
     game_go_to_stage(s_saved_stage, s_saved_sub_stage);
+    game_restore_run_layout();
     return true;
 }
 

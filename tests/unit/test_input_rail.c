@@ -42,7 +42,7 @@ extern unsigned int g_test_button_value;
  * and game_util.c are both in this link set, so the real ones run. The two
  * src/game.c entry points it calls are not in this link set, and nothing in the
  * bottom-rail path reaches them.
- * https://github.com/PSPalatro/pspalatro/issues/1948 */
+ * https://github.com/scotthawes/PSP-latro/issues/1948 */
 void game_init_booster_items(void) {
 }
 void game_start_ingame(void) {
@@ -145,6 +145,12 @@ void ui_sort_layer_walk(struct UINode *node) {
  * buttons be held in one frame the way #1909 required. ── */
 static bool s_btn_mask = false;
 static unsigned int s_btn_bits = 0;
+static unsigned int s_release_bits = 0;
+
+/* #2938: hand selection toggles on release; model the release edge too. */
+bool input_was_button_released(unsigned int button) {
+    return (s_release_bits & button) != 0;
+}
 
 bool input_was_button_pressed(unsigned int button) {
     if (s_btn_mask && (s_btn_bits & button)) {
@@ -159,6 +165,7 @@ bool input_was_button_pressed(unsigned int button) {
 static void clear_buttons(void) {
     s_btn_mask = false;
     s_btn_bits = 0;
+    s_release_bits = 0;
     g_test_button_pressed = false;
     g_test_button_value = 0;
 }
@@ -168,6 +175,15 @@ static void press_button(unsigned int button) {
     g_test_button_value = button;
     s_btn_mask = true;
     s_btn_bits = button;
+}
+
+static void tap_cross(void) {
+    press_button(INPUT_BUTTON_CROSS);
+    game_input_update_hand_select(false);
+    clear_buttons();
+    s_release_bits = INPUT_BUTTON_CROSS;
+    game_input_update_hand_select(false);
+    clear_buttons();
 }
 
 /* ── Fixture: the real run-UI tree, so the ids under test are the real ones ── */
@@ -260,14 +276,15 @@ static void test_each_zone_focuses_its_node(void) {
         unsigned int button;
         void (*handler)(bool);
     } cases[4] = {
-        /* sort_rank: LEFT → discard (84) */
-        {INPUT_FOCUSED_ZONE_HAND_DISCARD, 84, "SORT_HAND_RANK", INPUT_BUTTON_LEFT, game_input_update_sort_rank},
+        /* #2744: left-to-right visual order is Play, Rank, Suit, Discard. */
+        /* sort_rank: LEFT → play (83) */
+        {INPUT_FOCUSED_ZONE_HAND_PLAY, 83, "SORT_HAND_RANK", INPUT_BUTTON_LEFT, game_input_update_sort_rank},
         /* sort_suit: LEFT → rank (81) */
         {INPUT_FOCUSED_ZONE_SORT_HAND_RANK, 81, "SORT_HAND_SUIT", INPUT_BUTTON_LEFT, game_input_update_sort_suit},
-        /* hand_play: RIGHT → discard (84) */
-        {INPUT_FOCUSED_ZONE_HAND_DISCARD, 84, "HAND_PLAY", INPUT_BUTTON_RIGHT, game_input_update_hand_play},
-        /* hand_discard: LEFT → play (83) */
-        {INPUT_FOCUSED_ZONE_HAND_PLAY, 83, "HAND_DISCARD", INPUT_BUTTON_LEFT, game_input_update_hand_discard},
+        /* hand_play: RIGHT → rank (81) */
+        {INPUT_FOCUSED_ZONE_SORT_HAND_RANK, 81, "HAND_PLAY", INPUT_BUTTON_RIGHT, game_input_update_hand_play},
+        /* hand_discard: LEFT → suit (82) */
+        {INPUT_FOCUSED_ZONE_SORT_HAND_SUIT, 82, "HAND_DISCARD", INPUT_BUTTON_LEFT, game_input_update_hand_discard},
     };
 
     for (int i = 0; i < 4; i++) {
@@ -303,47 +320,49 @@ static void test_each_zone_focuses_its_node(void) {
 static void test_moving_along_the_rail_leaves_one_focused(void) {
     printf("── test_moving_along_the_rail_leaves_one_focused ──\n");
 
-    /* Rank → Suit (sort_rank RIGHT) → [no forward from suit on the rail] */
+    /* Play RIGHT → Rank → Suit → Discard, then LEFT back to Play. One
+     * focused node at every step. */
     park_in_hand_zone();
-    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_SORT_HAND_RANK;
-    press_button(INPUT_BUTTON_RIGHT);
-    game_input_update_sort_rank(false);
-    clear_buttons();
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_PLAY;
     struct UINode *rank = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 81);
     struct UINode *suit = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 82);
     struct UINode *play = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 83);
     struct UINode *discard = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 84);
-    assert(g_focused_node == suit);
-    assert(suit->focused == true);
-
-    /* Suit LEFT → rank: the suit node must lose the flag. */
-    press_button(INPUT_BUTTON_LEFT);
-    game_input_update_sort_suit(false);
-    clear_buttons();
-    assert(g_focused_node == rank);
-    assert(rank->focused == true);
-    if (suit->focused)
-        printf("  FAIL: node 82 still focused after leaving it\n");
-    assert(suit->focused == false);
-    printf("PASS: rail movement leaves exactly one node focused\n");
-
-    /* Play RIGHT → discard, then Discard LEFT → play. */
-    park_in_hand_zone();
-    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_PLAY;
     press_button(INPUT_BUTTON_RIGHT);
     game_input_update_hand_play(false);
     clear_buttons();
-    assert(g_focused_node == discard);
-    assert(discard->focused == true);
-    assert(play->focused == false);
+    assert(g_focused_node == rank && rank->focused == true);
+
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_sort_rank(false);
+    clear_buttons();
+    assert(g_focused_node == suit && suit->focused == true);
+    assert(rank->focused == false);
+
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_sort_suit(false);
+    clear_buttons();
+    assert(g_focused_node == discard && discard->focused == true);
+    assert(suit->focused == false);
 
     press_button(INPUT_BUTTON_LEFT);
     game_input_update_hand_discard(false);
     clear_buttons();
-    assert(g_focused_node == play);
-    assert(play->focused == true);
+    assert(g_focused_node == suit && suit->focused == true);
     assert(discard->focused == false);
-    printf("PASS: play<->discard focus is exclusive in both directions\n");
+
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_sort_suit(false);
+    clear_buttons();
+    assert(g_focused_node == rank && rank->focused == true);
+    assert(suit->focused == false);
+
+    press_button(INPUT_BUTTON_LEFT);
+    game_input_update_sort_rank(false);
+    clear_buttons();
+    assert(g_focused_node == play && play->focused == true);
+    assert(rank->focused == false);
+    printf("PASS: rail movement leaves exactly one node focused (Play→Rank→Suit→Discard→back)\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -429,18 +448,34 @@ static void test_down_from_the_hand_enters_the_rail(void) {
     assert(g_focused_node == NULL);
     printf("PASS: DOWN off the in-game screen goes to the pack, not the rail\n");
 
-    /* The remaining uncovered rail entry: DISCARD RIGHT → RANK. */
+    /* The remaining uncovered rail entry: PLAY RIGHT → RANK, and DISCARD
+     * RIGHT → DECK (the rightmost rail control now exits to the deck). */
     park_in_hand_zone();
     g_game_state.stage_state.stage = GAME_STAGE_INGAME;
     g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
-    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_DISCARD;
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_PLAY;
     press_button(INPUT_BUTTON_RIGHT);
-    game_input_update_hand_discard(false);
+    game_input_update_hand_play(false);
     clear_buttons();
     struct UINode *rank = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 81);
     assert(g_focused_node == rank);
     assert(rank->focused == true);
-    printf("PASS: DISCARD RIGHT enters the rail on Rank (id 81)\n");
+    printf("PASS: PLAY RIGHT enters the rail on Rank (id 81)\n");
+
+    /* Entering the deck from the rail's right edge must clear the rail's focus
+     * ring: g_focused_node is Discard when RIGHT is pressed. */
+    struct UINode *discard = ui_find_by_id(ui_screen_root(UI_SCREEN_RUN), 84);
+    assert(discard != NULL);
+    g_focused_node = discard;
+    discard->focused = true;
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND_DISCARD;
+    press_button(INPUT_BUTTON_RIGHT);
+    game_input_update_hand_discard(false);
+    clear_buttons();
+    assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_DECK);
+    assert(g_focused_node == NULL);
+    assert(discard->focused == false);
+    printf("PASS: DISCARD RIGHT leaves the rail for the deck zone and clears its focus\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -479,13 +514,12 @@ static void test_null_root_is_a_no_op_not_a_crash(void) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
- *  7. A zone with no rail node leaves focus alone
+ *  7. A zone with no rail node clears the rail's focus
  * ═══════════════════════════════════════════════════════════════════════ */
-/* The switch's default: a transition into a non-rail zone must not touch the
- * pointer. Pinned because the default branch is the one place a future
- * "always refocus" edit would silently change. */
-static void test_non_rail_transition_leaves_focus_alone(void) {
-    printf("── test_non_rail_transition_leaves_focus_alone ──\n");
+/* Leaving the rail for a zone that owns no rail node must CLEAR the tree
+ * focus, not leave a stale highlight on the node it came from. */
+static void test_non_rail_transition_clears_focus(void) {
+    printf("── test_non_rail_transition_clears_focus ──\n");
 
     /* hand_play LEFT → RUN_INFO, a zone with no bottom-rail node. */
     park_in_hand_zone();
@@ -500,10 +534,9 @@ static void test_non_rail_transition_leaves_focus_alone(void) {
     clear_buttons();
 
     assert(g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_RUN_INFO);
-    assert(g_focused_node == play); /* untouched — RUN_INFO owns no rail node */
-    assert(play->focused == true);
-    play->focused = false;
-    printf("PASS: a transition to a non-rail zone leaves tree focus alone\n");
+    assert(g_focused_node == NULL);
+    assert(play->focused == false);
+    printf("PASS: a transition to a non-rail zone clears tree focus\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -731,6 +764,32 @@ static void test_rail_edge_leaves_the_zone(void) {
     printf("PASS: no_input suppresses the transition at the hand edge\n");
 }
 
+/* #2938: the five-card cap must follow the cards' selected flags, not a stale
+ * counter; a stale 5 with nothing selected used to block the first selection. */
+static void test_five_card_selection_uses_actual_flags(void) {
+    printf("── test_five_card_selection_uses_actual_flags ──\n");
+    g_game_state.stage_state.stage = GAME_STAGE_INGAME;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
+    set_hand(5, 0);
+    for (int i = 0; i < 5; i++)
+        g_game_state.hand.cards[i]->selected = false;
+    g_game_state.scoring.selected_cards_count = 5; /* stale high counter */
+    g_game_state.input_state.cross_pressed = false;
+    g_game_state.misc.moving_card = false;
+    for (int i = 0; i < 5; i++) {
+        if (i > 0) {
+            press_button(INPUT_BUTTON_RIGHT);
+            game_input_update_hand_select(false);
+            clear_buttons();
+            assert(g_game_state.ui_anim.highlighted_item == i);
+        }
+        tap_cross();
+        assert(g_game_state.hand.cards[i]->selected);
+        assert(g_game_state.scoring.selected_cards_count == i + 1);
+    }
+    printf("PASS: five cards select with a stale counter, and the counter tracks the flags\n");
+}
+
 int main(void) {
     printf("=== test_input_rail ===\n\n");
 
@@ -742,9 +801,10 @@ int main(void) {
     test_up_clears_tree_focus();
     test_down_from_the_hand_enters_the_rail();
     test_null_root_is_a_no_op_not_a_crash();
-    test_non_rail_transition_leaves_focus_alone();
+    test_non_rail_transition_clears_focus();
     test_no_input_suppresses_transitions();
     test_rail_edge_leaves_the_zone();
+    test_five_card_selection_uses_actual_flags();
 
     printf("\nOK: all input_rail tests passed\n");
     return 0;

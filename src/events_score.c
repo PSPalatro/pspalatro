@@ -35,10 +35,12 @@ void automated_event_score_init_jokers() {
         if (type < 0 || type >= JOKER_TYPE_COUNT)
             continue;
         const struct JokerEffect *eff = &g_joker_effects[type];
-        // ponytail: Hack uses JP_CARD_RANK_RANGE with pred_arg0/pred_arg1,
-        // can't set JE_TRIGGER_INIT. Handle as one-line special case.
+        // #2927: Hack's rank-range predicate uses pred_arg0/pred_arg1, so its
+        // INIT repeat cannot come from the table args. Reference config
+        // extra = 1 means every qualifying card retriggers once; repeat must
+        // not depend on param1 (no init case sets it, so that was always 0).
         if (type == JOKER_TYPE_HACK) {
-            g_game_state.jokers.jokers[i].repeat = g_game_state.jokers.jokers[i].param1 > 0 ? 1 : 0;
+            g_game_state.jokers.jokers[i].repeat = 1;
             continue;
         }
         if (!(eff->trigger & JE_TRIGGER_INIT))
@@ -135,10 +137,13 @@ static bool events_score_phase_setup(void) {
             }
         }
 
-        for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
-            if (g_game_state.played_hand.cards[i]->selected)
-                g_game_state.played_hand.cards[i]->played_this_ante = true;
-        }
+        // #2933: reference play_cards_from_highlighted marks EVERY played
+        // card (not only scoring cards) played_this_ante before evaluate_play
+        // (state_events.lua:481). The old selected check ran after
+        // game_move_selected_cards_to_played_cards cleared `selected`, so The
+        // Pillar never saw any card marked.
+        for (int i = 0; i < g_game_state.played_hand.card_count; i++)
+            g_game_state.played_hand.cards[i]->played_this_ante = true;
         // #1000: per-card played counter (Lua set_card_stats, profile.lua)
         stats_record_played_hand_card(0);
     }
@@ -173,6 +178,8 @@ static bool events_score_phase_setup(void) {
         g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER] = 0;
         g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] = 0;
         g_automated_event->params[SCORE_PARAM_CURRENT_JOKER_FOR_CARD] = 0;
+        g_automated_event->params[SCORE_PARAM_SCORING_CARD_REPEAT] = 0;
+        g_automated_event->params[SCORE_PARAM_HAND_REPEATS_CHECKED] = 0;
     }
 
     AUTO_EVENT_STAGE_WAIT_MOTION(SCORE_WAIT_SCORING, EVENT_CARD_LOCATION_PLAYED)
@@ -189,16 +196,13 @@ static bool events_score_phase_setup(void) {
     // *************
 
     AUTO_EVENT_STAGE(SCORE_BOSS_EFFECTS) {
-        // Chicot disables the Boss Blind ability
-        if (game_util_has_joker_type(JOKER_TYPE_CHICOT)) {
-            // Skip all boss effects
-        } else if (game_util_active_boss() == BOSS_TYPE_THE_FLINT) { // #2754: its blind only
-            // Halve base chips and mult, preserving the original integer
-            // (x+1)/2 semantics (odd values round up). #852 made the fields
-            // double; ceil(x/2.0) == (x+1)/2 exactly for integer inputs.
-            g_game_state.scoring.current_base_chips = ceil(g_game_state.scoring.current_base_chips / 2.0);
-            g_game_state.scoring.current_base_mult = ceil(g_game_state.scoring.current_base_mult / 2.0);
-        }
+        // #2933: reference evaluate_play -> Blind:debuff_hand (state_events.lua:
+        // 614, blind.lua:519-570): The Eye/The Mouth record the played hand,
+        // The Arm levels it down before chips/mult are read, The Ox zeroes
+        // dollars on a most-played hand, and a debuffed scoring card arms
+        // Matador. Runs after the played cards are moved/selected and before
+        // pre-score jokers; The Flint's modify_hand runs after pre-score jokers.
+        game_util_apply_hand_start_boss_effects();
     }
 
     // *************
@@ -270,8 +274,10 @@ static bool events_score_phase_pre_jokers(void) {
                 break;
             }
             case JOKER_TYPE_SUPERPOSITION: {
-                if (g_game_state.scoring.current_poker_hand == GAME_POKER_HAND_STRAIGHT &&
-                    game_util_has_scoring_cards_rank(CARD_RANK_ACE)) {
+                // #2928: reference context.poker_hands["Straight"] also holds
+                // for Straight Flush/Royal Flush; test hand qualifies as a
+                // straight (Four Fingers/Shortcut aware), not exact type.
+                if (game_util_played_hand_contains_straight() && game_util_has_scoring_cards_rank(CARD_RANK_ACE)) {
                     event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), VARIABLE_TIME(30));
                     if (game_util_has_room_in_consumables()) {
                         int excluded_tarots[MAX_CONSUMABLES];
@@ -297,17 +303,10 @@ static bool events_score_phase_pre_jokers(void) {
             case JOKER_TYPE_SPACE_JOKER: {
                 if (game_util_chance_occurs(1, 4)) {
                     event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), VARIABLE_TIME(30));
-                    int planet_type = game_util_get_planet_type_of_poker_hand(g_game_state.scoring.current_poker_hand);
-                    g_game_state.poker_hands.poker_hand_base_chips[g_game_state.scoring.current_poker_hand] +=
-                        g_planet_types[planet_type].chips;
-                    g_game_state.poker_hands.poker_hand_base_mult[g_game_state.scoring.current_poker_hand] +=
-                        g_planet_types[planet_type].mult;
-                    g_game_state.poker_hands.poker_hand_level[g_game_state.scoring.current_poker_hand]++;
-
-                    g_game_state.scoring.current_base_chips =
-                        g_game_state.poker_hands.poker_hand_base_chips[g_game_state.scoring.current_poker_hand];
-                    g_game_state.scoring.current_base_mult =
-                        g_game_state.poker_hands.poker_hand_base_mult[g_game_state.scoring.current_poker_hand];
+                    int hand = g_game_state.scoring.current_poker_hand;
+                    game_util_level_up_hand(hand, 1);
+                    g_game_state.scoring.current_base_chips = g_game_state.poker_hands.poker_hand_base_chips[hand];
+                    g_game_state.scoring.current_base_mult = g_game_state.poker_hands.poker_hand_base_mult[hand];
                     AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, VARIABLE_TIME(30))
                 }
                 break;
@@ -321,45 +320,10 @@ static bool events_score_phase_pre_jokers(void) {
                 break;
             }
             case JOKER_TYPE_SIXTH_SENSE: {
-                // x6 Mult when a 6 is played, create spectral if 6 is only card
-                if (g_game_state.played_hand.card_count == 1 && g_game_state.run.hands_played_in_round == 0) {
-                    struct Card *only_card = NULL;
-                    // find the selected (scoring) card
-                    for (int si = 0; si < g_game_state.played_hand.card_count; si++) {
-                        if (g_game_state.played_hand.cards[si]->selected) {
-                            only_card = g_game_state.played_hand.cards[si];
-                            break;
-                        }
-                    }
-                    if (only_card && only_card->rank == CARD_RANK_6) {
-                        // Apply x6 mult
-                        AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 600, 0,
-                                        AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), EVENT_CARD_LOCATION_JOKER,
-                                        -1)
-                        // Create a spectral card
-                        if (game_util_has_room_in_consumables()) {
-                            event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), VARIABLE_TIME(30));
-                            int excluded_spectrals[100];
-                            int excluded_spectrals_count = 0;
-                            for (int j = 0; j < g_game_state.consumables.item_count; j++) {
-                                if (g_game_state.consumables.items[j].type == ITEM_TYPE_SPECTRAL)
-                                    excluded_spectrals[excluded_spectrals_count++] =
-                                        g_game_state.consumables.items[j].spectral.type;
-                            }
-                            int spectral_type =
-                                game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
-                            int idx = g_game_state.consumables.item_count;
-                            g_game_state.consumables.items[idx].type = ITEM_TYPE_SPECTRAL;
-                            g_game_state.consumables.items[idx].spectral.type = (uint8_t)spectral_type;
-                            g_game_state.consumables.items[idx].spectral.edition = CARD_EDITION_BASE;
-                            game_init_draw_object(&(g_game_state.consumables.items[idx].spectral.draw));
-                            game_set_object_off_screen(&(g_game_state.consumables.items[idx].spectral.draw));
-                            g_game_state.consumables.item_count++;
-                            event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-                            AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, VARIABLE_TIME(30))
-                        }
-                    }
-                }
+                // #2928: reference context.destroying_card (card.lua:2606)
+                // only destroys a lone played 6 on the first hand and creates
+                // a Spectral — it does NOT grant x6 Mult. Handled after
+                // scoring in events_score_phase_glass().
                 break;
             }
             }
@@ -393,9 +357,15 @@ static bool events_score_phase_pre_jokers(void) {
             case JOKER_TYPE_MIDAS_MASK: {
                 bool used = false;
                 for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
-                    if (g_game_state.played_hand.cards[i]->selected &&
+                    if (g_game_state.played_hand.cards[i]->selected && !g_game_state.played_hand.cards[i]->debuffed &&
                         game_util_is_card_face(g_game_state.played_hand.cards[i])) {
                         g_game_state.played_hand.cards[i]->enhancement = CARD_ENHANCEMENT_GOLD;
+                        // set_ability recomputes boss debuff (card.lua:365); face->Gold
+                        // keeps rank/suit, but mirror the reference state transition.
+                        int active_boss = game_util_active_boss();
+                        g_game_state.played_hand.cards[i]->debuffed =
+                            (active_boss >= 0 &&
+                             game_util_is_card_debuffed_by_boss(g_game_state.played_hand.cards[i], active_boss));
                         event_add_pop_item(&(g_game_state.played_hand.cards[i]->draw), VARIABLE_TIME(30));
                         used = true;
 
@@ -417,19 +387,16 @@ static bool events_score_phase_pre_jokers(void) {
             case JOKER_TYPE_RUNNER: {
                 if (game_util_played_hand_contains_straight()) {
                     int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD));
-                    game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), param + 5);
+                    // #2927 reference config chip_mod = 15 (game.lua:424),
+                    // card.lua:3437-3443 adds chip_mod per Straight hand.
+                    game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), param + 15);
                     event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), 30);
                 }
                 break;
             }
             // ---- Batch 4 PRE_SCORE_JOKER ----
-            case JOKER_TYPE_MAIL_IN_REBATE: {
-                if (game_util_played_hand_contains_four_of_a_kind()) {
-                    AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 0, 2,
-                                    AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), EVENT_CARD_LOCATION_JOKER, -1)
-                }
-                break;
-            }
+            // #2928: Mail-In Rebate is a discard effect (rank target), not a
+            // four-of-a-kind payout; see automated_event_discard().
             case JOKER_TYPE_SQUARE_JOKER: {
                 if (g_game_state.played_hand.card_count == 4) {
                     int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD));
@@ -439,18 +406,25 @@ static bool events_score_phase_pre_jokers(void) {
                 break;
             }
             case JOKER_TYPE_VAMPIRE: {
-                bool removed = false;
+                // #2927 reference (card.lua:3467-3485): remove the enhancement
+                // from each non-debuffed enhanced scoring card, then gain
+                // extra (0.1x = +10) per enhanced card removed.
+                int removed = 0;
                 for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
                     struct Card *card = g_game_state.played_hand.cards[i];
-                    if (card->selected && card->enhancement != CARD_ENHANCEMENT_NONE) {
+                    if (card->selected && !card->debuffed && card->enhancement != CARD_ENHANCEMENT_NONE) {
                         card->enhancement = CARD_ENHANCEMENT_NONE;
-                        removed = true;
+                        // set_ability(c_base) recomputes boss debuff (card.lua:365).
+                        int active_boss = game_util_active_boss();
+                        card->debuffed = (active_boss >= 0 && game_util_is_card_debuffed_by_boss(card, active_boss));
+                        removed++;
                         event_add_pop_item(&(card->draw), 30);
                     }
                 }
-                if (removed) {
+                if (removed > 0) {
                     int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD));
-                    game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), param + 10); // +0.1x
+                    game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD),
+                                              param + 10 * removed); // +0.1x each
                     event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), 30);
                     AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, VARIABLE_TIME(30))
                 }
@@ -474,6 +448,7 @@ static bool events_score_phase_pre_jokers(void) {
                         g_game_state.consumables.items[idx].type = ITEM_TYPE_SPECTRAL;
                         g_game_state.consumables.items[idx].spectral.type = (uint8_t)spectral_type;
                         g_game_state.consumables.items[idx].spectral.edition = CARD_EDITION_BASE;
+                        g_game_state.consumables.items[idx].spectral.extra_value = 0;
                         game_init_draw_object(&(g_game_state.consumables.items[idx].spectral.draw));
                         game_set_object_off_screen(&(g_game_state.consumables.items[idx].spectral.draw));
                         g_game_state.consumables.item_count++;
@@ -522,6 +497,10 @@ static bool events_score_phase_pre_jokers(void) {
     // *************
     //  Score cards
     // *************
+
+    // #2933: Blind:modify_hand runs after the pre-score jokers (state_events.lua:
+    // 640-646): The Flint halves the post-pre-joker base chips and mult.
+    game_util_apply_hand_modify_boss_effects();
 
     /* Phase complete — advance to SCORE_ADD_CHIPS in the same call. */
     g_automated_event->stage = SCORE_ADD_CHIPS;
@@ -596,22 +575,21 @@ static bool events_score_phase_cards(void) {
     AUTO_EVENT_STAGE(SCORE_ENHANCEMENTS) {
         g_automated_event->params[SCORE_PARAM_CURRENT_JOKER_FOR_CARD] = 0;
 
-        if (g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)]->debuffed) {
+        struct Card *scored_card = g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)];
+        if (scored_card->debuffed) {
             AUTO_EVENT_GO_TO_STAGE(SCORE_NEXT_CARD)
         }
 
-        switch (g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)]->enhancement) {
+        int enh_chips = 0, enh_mult = 0, enh_xmult = 0, enh_money = 0;
+        switch (scored_card->enhancement) {
         case CARD_ENHANCEMENT_BONUS:
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 30, 0, 0, 0,
-                            g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD], EVENT_CARD_LOCATION_PLAYED, -1)
+            enh_chips = 30;
             break;
         case CARD_ENHANCEMENT_MULT:
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 4, 0, 0,
-                            g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD], EVENT_CARD_LOCATION_PLAYED, -1)
+            enh_mult = 4;
             break;
         case CARD_ENHANCEMENT_GLASS:
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 200, 0,
-                            g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD], EVENT_CARD_LOCATION_PLAYED, -1)
+            enh_xmult = 200;
             break;
         case CARD_ENHANCEMENT_LUCKY: {
             bool has_mult = game_util_chance_occurs(1, 5);
@@ -620,21 +598,33 @@ static bool events_score_phase_cards(void) {
                 // Unlock Lucky Cat when a lucky card successfully triggers
                 g_joker_types[JOKER_TYPE_LUCKY_CAT].enabled = true;
                 for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
-                    if (game_util_get_real_joker_type(i) == JOKER_TYPE_LUCKY_CAT) {
+                    if (game_util_get_real_joker_type(i) == JOKER_TYPE_LUCKY_CAT &&
+                        !game_util_is_joker_debuffed(&g_game_state.boss, i)) {
                         g_game_state.jokers.jokers[i].param1 += 25;
                         event_add_pop_joker(i, VARIABLE_TIME(30));
                     }
                 }
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, (has_mult ? 20 : 0), 0, (has_money ? 20 : 0),
-                                AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD), EVENT_CARD_LOCATION_PLAYED, -1)
+                if (has_mult)
+                    enh_mult = 20;
+                if (has_money)
+                    enh_money = 20;
             }
-        } break;
+            break;
+        }
         case CARD_ENHANCEMENT_GOLD:
             // Scoring a gold card unlocks Golden Ticket
             g_joker_types[JOKER_TYPE_GOLDEN_TICKET].enabled = true;
             break;
         default:
             break;
+        }
+        // #2934: Gold Seal is card p_dollars (card.lua:1069-1091), paid as
+        // each scoring pass evaluates the card, including retriggers.
+        if (scored_card->seal == CARD_SEAL_GOLD)
+            enh_money += 3;
+        if (enh_chips || enh_mult || enh_xmult || enh_money) {
+            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, enh_chips, enh_mult, enh_xmult, enh_money,
+                            AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD), EVENT_CARD_LOCATION_PLAYED, -1)
         }
     }
 
@@ -703,9 +693,11 @@ static bool events_score_phase_cards(void) {
         // R1.3: Walkie Talkie, Smiley Face, Rough Gem, Arrowhead, Onyx Agate
         //       handled by default→joker_run_card_effect (table rows in g_joker_effects).
         case JOKER_TYPE_BLOODSTONE:
-            if (game_util_chance_occurs(1, 2) &&
-                game_util_is_card_suit(g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)],
-                                       CARD_SUIT_HEARTS)) {
+            // #2928: reference card.lua checks the suit first and only then
+            // rolls the 1-in-2, so non-Heart cards do not consume the roll.
+            if (game_util_is_card_suit(g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)],
+                                       CARD_SUIT_HEARTS) &&
+                game_util_chance_occurs(1, 2)) {
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD), EVENT_CARD_LOCATION_PLAYED,
                                 AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD))
@@ -754,10 +746,13 @@ static bool events_score_phase_cards(void) {
             break;
         }
         case JOKER_TYPE_WEE_JOKER: {
+            // #2928: reference card.lua:3085 — +8 Chips each time a played 2
+            // is scored (config extra.chip_mod = 8, game.lua:504; not the old
+            // 2-10 / +10 rule).
             struct Card *card = g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)];
-            if (card->rank <= CARD_RANK_10 && card->enhancement != CARD_ENHANCEMENT_STONE) {
+            if (game_util_is_card_rank(card, CARD_RANK_2)) {
                 int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD));
-                game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), param + 10);
+                game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), param + 8);
                 event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_JOKER_FOR_CARD), VARIABLE_TIME(SCORE_TIMESPAN));
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, VARIABLE_TIME(SCORE_TIMESPAN))
             }
@@ -802,11 +797,12 @@ static bool events_score_phase_cards(void) {
         if (g_automated_event->params[SCORE_PARAM_CURRENT_JOKER_FOR_CARD] < g_game_state.jokers.joker_count) {
             AUTO_EVENT_GO_TO_STAGE(SCORE_CARD_JOKER)
         }
-        // Red Seal: retrigger entire card scoring (add chips, enhance, jokers) once
+        // Red Seal: retrigger entire card scoring (add chips, enhance, jokers) once per card
         {
             int cidx = g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD];
             if (cidx >= 0 && g_automated_event->params[SCORE_PARAM_SCORING_CARD_REPEAT] == 0 &&
-                g_game_state.played_hand.cards[cidx]->seal == CARD_SEAL_RED) {
+                g_game_state.played_hand.cards[cidx]->seal == CARD_SEAL_RED &&
+                !g_game_state.played_hand.cards[cidx]->debuffed) {
                 g_automated_event->params[SCORE_PARAM_SCORING_CARD_REPEAT] = 1;
                 g_automated_event->params[SCORE_PARAM_CURRENT_JOKER_FOR_CARD] = 0;
                 AUTO_EVENT_GO_TO_STAGE(SCORE_ADD_CHIPS)
@@ -821,6 +817,7 @@ static bool events_score_phase_cards(void) {
             AUTO_EVENT_GO_TO_STAGE(SCORE_ADD_CHIPS)
         } else {
             automated_event_score_init_jokers();
+            g_automated_event->params[SCORE_PARAM_SCORING_CARD_REPEAT] = 0;
             g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER]++;
             if (g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER] < g_game_state.scoring.scoring_card_count) {
                 AUTO_EVENT_GO_TO_STAGE(SCORE_ADD_CHIPS)
@@ -854,14 +851,15 @@ static bool events_score_phase_hand(void) {
     {
         if (g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER] == g_game_state.hand.card_count) {
             g_automated_event->params[SCORE_PARAM_FINAL_JOKER_COUNTER] = 0;
-            g_automated_event->stage = SCORE_JOKERS;
+            g_automated_event->stage = SCORE_JOKER_EDITION_PRE;
             g_automated_event->frame_count = 0;
-            return false; /* cross-phase handoff to SCORE_JOKERS */
+            return false; /* cross-phase handoff to SCORE_JOKER_EDITION_PRE */
         }
 
         g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 0;
 
-        if (card_is_steel(g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]])) {
+        struct Card *held_card = g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]];
+        if (card_is_steel(held_card) && !held_card->debuffed) {
             AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0, AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER),
                             EVENT_CARD_LOCATION_HAND, -1)
             g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
@@ -881,16 +879,13 @@ static bool events_score_phase_hand(void) {
         }
 
         switch (game_util_get_joker_type(g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER])) {
-        case JOKER_TYPE_MIME:
-            joker_run_hand_card_again(g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER],
-                                      g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]);
-            break;
         case JOKER_TYPE_BARON: {
             // #2404: a Stone card keeps its old rank but is not a King — read
             // through game_util_is_card_rank(), the helper that owns the Stone
             // exclusion (same fix class as #2308's table-driven rank branches).
             struct Card *baron_card = g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]];
-            if (game_util_is_card_rank(baron_card, CARD_RANK_KING)) {
+            if (game_util_is_card_rank(baron_card, CARD_RANK_KING) && !baron_card->debuffed) {
+                g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER), EVENT_CARD_LOCATION_HAND,
                                 AUTO_EVENT_VAL(SCORE_PARAM_HAND_JOKER_COUNTER))
@@ -898,11 +893,54 @@ static bool events_score_phase_hand(void) {
             break;
         }
         case JOKER_TYPE_SHOOT_THE_MOON: {
+            // #2928: reference card.lua:3274 — each Queen held in hand gives
+            // +13 Mult (game.lua:521 extra = 13), not +40 chips/+4 mult.
             struct Card *hc = g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]];
-            if (hc->rank == CARD_RANK_QUEEN && hc->enhancement != CARD_ENHANCEMENT_STONE) {
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 40, 4, 0, 0,
+            if (game_util_is_card_rank(hc, CARD_RANK_QUEEN) && !hc->debuffed) {
+                g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 13, 0, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER), EVENT_CARD_LOCATION_HAND,
                                 AUTO_EVENT_VAL(SCORE_PARAM_HAND_JOKER_COUNTER))
+            }
+            break;
+        }
+        case JOKER_TYPE_RESERVED_PARKING: {
+            // #2934: reference card.lua:3304-3321 is a held-in-hand individual
+            // effect during scoring, not end-of-round cashout. Each non-debuffed
+            // face card held in hand rolls 1 in 2 for $1; Retriggers repeat it.
+            struct Card *hc = g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]];
+            if (!hc->debuffed && game_util_is_card_face(hc) && game_util_chance_occurs(1, 2)) {
+                g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 0, 1, AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER),
+                                EVENT_CARD_LOCATION_HAND, AUTO_EVENT_VAL(SCORE_PARAM_HAND_JOKER_COUNTER))
+            }
+            break;
+        }
+        case JOKER_TYPE_RAISED_FIST: {
+            // #2934: reference card.lua:3322-3341 picks the last held card with
+            // the smallest base.id (Stone excluded) and gives h_mult = 2*nominal
+            // for that card; it is an individual held effect, so Red Seal/Mime
+            // repeat it. A debuffed chosen card gives no Mult.
+            int chosen = -1;
+            int best_rank = 100;
+            for (int hi = 0; hi < g_game_state.hand.card_count; hi++) {
+                struct Card *c = g_game_state.hand.cards[hi];
+                if (card_is_stone(c))
+                    continue;
+                if (c->rank <= best_rank) {
+                    best_rank = c->rank;
+                    chosen = hi;
+                }
+            }
+            if (chosen == g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]) {
+                struct Card *hc = g_game_state.hand.cards[chosen];
+                if (!hc->debuffed) {
+                    int mv = game_util_get_card_original_chips(hc) * 2;
+                    g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
+                    AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, mv, 0, 0,
+                                    AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER), EVENT_CARD_LOCATION_HAND,
+                                    AUTO_EVENT_VAL(SCORE_PARAM_HAND_JOKER_COUNTER))
+                }
             }
             break;
         }
@@ -918,14 +956,41 @@ static bool events_score_phase_hand(void) {
     AUTO_EVENT_NAMED_STAGE(SCORE_NEXT_CARD_HAND) // Move to next hand card
     {
         g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER] = 0;
-        if (g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] > 0) {
+        if (g_automated_event->params[SCORE_PARAM_HAND_REPEATS_CHECKED] == 0) {
+            g_automated_event->params[SCORE_PARAM_HAND_REPEATS_CHECKED] = 1;
+            if (g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] == 1) {
+                // #2934: Red Seal and Mime retrigger held-card effects only when
+                // the card produced an effect on this pass (state_events.lua:
+                // 809-829; card.lua:2244-2254, 3388-3396).
+                int extras = 0;
+                struct Card *hc = g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]];
+                if (hc->seal == CARD_SEAL_RED && !hc->debuffed)
+                    extras++;
+                for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+                    if (game_util_is_joker_debuffed(&g_game_state.boss, j))
+                        continue;
+                    if (game_util_get_joker_type(j) == JOKER_TYPE_MIME) {
+                        extras++;
+                        event_add_pop_joker(j, VARIABLE_TIME(SCORE_TIMESPAN));
+                        event_add_juice(&g_game_state.jokers.jokers[j].draw, 0.6f, 0.1f);
+                        event_add_show_number_joker(0.0, j, SCORE_NUMBER_AGAIN, VARIABLE_TIME(SCORE_TIMESPAN));
+                    }
+                }
+                if (extras > 0) {
+                    g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] = extras - 1;
+                    AUTO_EVENT_GO_TO_STAGE(SCORE_HAND)
+                }
+            }
+        } else if (g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] > 0) {
             g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT]--;
             AUTO_EVENT_GO_TO_STAGE(SCORE_HAND)
-        } else {
-            automated_event_score_init_jokers();
-            g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]++;
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND)
         }
+        automated_event_score_init_jokers();
+        g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]++;
+        g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER] = 0;
+        g_automated_event->params[SCORE_PARAM_HAND_REPEATS_CHECKED] = 0;
+        g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] = 0;
+        AUTO_EVENT_GO_TO_STAGE(SCORE_HAND)
     }
 
     // **************
@@ -942,26 +1007,47 @@ default:
 return true;
 }
 
-// jokers phase — stages SCORE_JOKERS, SCORE_JOKER_EDITIONS, SCORE_NEXT_JOKER
+// jokers phase — stages SCORE_JOKER_EDITION_PRE, SCORE_JOKERS, SCORE_JOKER_EDITIONS, SCORE_NEXT_JOKER
 // Returns true if the coroutine yielded (WAIT pending / sub-event CALLed /
 // event ended) and control returns to automated_event_run; false if the
 // phase completed and control falls through to the next phase in the same call.
 static bool events_score_phase_jokers(void) {
     AUTO_EVENT_START()
+
+    // #2934: reference state_events.lua:880-902 applies Foil (+50 Chips) and
+    // Holographic (+10 Mult) BEFORE the Joker's own ability; Polychrome X1.5
+    // applies AFTER it (state_events.lua:932-943). Debuffed Jokers get neither.
+    AUTO_EVENT_NAMED_STAGE(SCORE_JOKER_EDITION_PRE) {
+        int jidx = AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER);
+        if (jidx >= g_game_state.jokers.joker_count) {
+            AUTO_EVENT_GO_TO_STAGE(SCORE_JOKERS)
+        }
+        if (game_util_is_joker_debuffed(&g_game_state.boss, jidx)) {
+            AUTO_EVENT_GO_TO_STAGE(SCORE_NEXT_JOKER)
+        }
+        switch (g_game_state.jokers.jokers[jidx].edition) {
+        case CARD_EDITION_FOIL:
+            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 50, 0, 0, 0, jidx, EVENT_CARD_LOCATION_JOKER, -1)
+            break;
+        case CARD_EDITION_HOLOGRAPHIC:
+            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 10, 0, 0, jidx, EVENT_CARD_LOCATION_JOKER, -1)
+            break;
+        default:
+            break;
+        }
+        AUTO_EVENT_GO_TO_STAGE(SCORE_JOKERS)
+    }
+
     AUTO_EVENT_NAMED_STAGE(SCORE_JOKERS) // Score Jokers
     {
         if (g_automated_event->params[SCORE_PARAM_FINAL_JOKER_COUNTER] == g_game_state.jokers.joker_count) {
-            // #854: SCORE_HAND_2 (held Gold cards $3, Mime retriggers) runs every
-            // hand regardless of outcome — real Balatro pays per hand, not per win.
-            // The win/lose branch is decided later in DISCARD_DEALT_HAND using the
-            // actual final score; the old projected-score shortcut skipped the
-            // per-hand economy payouts on losing hands.
-            g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER] = 0;
-            g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER] = 0;
-            automated_event_score_init_jokers();
-            g_automated_event->stage = SCORE_HAND_2;
+            // #2932: the reference joker_main loop runs over jokers first and
+            // consumables second (state_events.lua:877-905). Evaluate held
+            // Planet cards for Observatory before moving on to HAND_2.
+            g_automated_event->params[SCORE_PARAM_CONSUMABLE_COUNTER] = 0;
+            g_automated_event->stage = SCORE_CONSUMABLE;
             g_automated_event->frame_count = 0;
-            return false; /* cross-phase handoff to SCORE_HAND_2 */
+            return false;
         }
 
         // #822: debuffed jokers (expired perishable) have no ability and no
@@ -973,25 +1059,17 @@ static bool events_score_phase_jokers(void) {
         switch (game_util_get_joker_type(g_automated_event->params[SCORE_PARAM_FINAL_JOKER_COUNTER])) {
         // R1.5: 10 specials stay as code; 29 converted to table → handled by default.
         case JOKER_TYPE_JOKER_STENCIL: {
-            // Empty slots = total_slots - occupied = joker_slots - (joker_count - negative_count)
-            // Each empty slot gives x1 (including Stencil itself, hence +1)
+            // #2928: reference Card:update (card.lua:4200) sets x_mult =
+            // (card_limit - #jokers) + number of Joker Stencil copies, and
+            // pays only when card_limit - #jokers > 0.
             int empty =
                 g_game_state.economy.joker_slots + g_game_state.jokers.negative_count - g_game_state.jokers.joker_count;
+            int stencils = 0;
+            for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+                if (game_util_get_real_joker_type(i) == JOKER_TYPE_JOKER_STENCIL)
+                    stencils++;
             if (empty > 0) {
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, (empty + 1) * 100, 0,
-                                AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
-            }
-            break;
-        }
-        case JOKER_TYPE_RAISED_FIST: {
-            int rank = game_util_get_lowest_rank_held_in_hand();
-            if (rank > -1) {
-                int mv = (rank + 2) * 2;
-                if (rank == CARD_RANK_ACE)
-                    mv = 11 * 2;
-                if (rank >= CARD_RANK_JACK && rank <= CARD_RANK_KING)
-                    mv = 10 * 2;
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, mv, 0, 0,
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, (empty + stencils) * 100, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
             }
             break;
@@ -1010,58 +1088,115 @@ static bool events_score_phase_jokers(void) {
             break;
         }
         case JOKER_TYPE_BLACKBOARD: {
+            // #2928: reference card.lua:3908 counts every held card with
+            // is_suit(Clubs/Spades, nil, true): Stone false, Wild true unless
+            // debuffed, Smeared maps red/black pairs. Empty hand counts as all
+            // black (0 == 0) in the reference, so no card_count > 0 guard.
             bool all_black = true;
             for (int i = 0; i < g_game_state.hand.card_count; i++) {
-                bool is_black = game_util_is_card_suit(g_game_state.hand.cards[i], CARD_SUIT_SPADES) ||
-                                game_util_is_card_suit(g_game_state.hand.cards[i], CARD_SUIT_CLUBS);
+                struct Card *c = g_game_state.hand.cards[i];
+                bool is_black;
+                if (card_is_wild(c))
+                    is_black = !c->debuffed;
+                else
+                    is_black =
+                        game_util_is_card_suit(c, CARD_SUIT_SPADES) || game_util_is_card_suit(c, CARD_SUIT_CLUBS);
                 if (!is_black) {
                     all_black = false;
                     break;
                 }
             }
-            if (all_black && g_game_state.hand.card_count > 0)
+            if (all_black)
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 300, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
             break;
         }
         case JOKER_TYPE_FLOWERPOT: {
-            bool has_hearts = false, has_diamonds = false, has_spades = false, has_clubs = false;
+            // #2928: reference card.lua:3815 — count only SCORING cards; a
+            // Wild card fills at most one missing suit (old code let one Wild
+            // satisfy all four through game_util_is_card_suit()).
+            bool suits[4] = {false, false, false, false}; // H, C, D, S
+            int non_wild_order[4] = {CARD_SUIT_HEARTS, CARD_SUIT_DIAMONDS, CARD_SUIT_SPADES, CARD_SUIT_CLUBS};
             for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
-                if (g_game_state.played_hand.cards[i]->selected) {
-                    if (game_util_is_card_suit(g_game_state.played_hand.cards[i], CARD_SUIT_HEARTS))
-                        has_hearts = true;
-                    if (game_util_is_card_suit(g_game_state.played_hand.cards[i], CARD_SUIT_DIAMONDS))
-                        has_diamonds = true;
-                    if (game_util_is_card_suit(g_game_state.played_hand.cards[i], CARD_SUIT_SPADES))
-                        has_spades = true;
-                    if (game_util_is_card_suit(g_game_state.played_hand.cards[i], CARD_SUIT_CLUBS))
-                        has_clubs = true;
+                struct Card *c = g_game_state.played_hand.cards[i];
+                if (!c->selected || card_is_wild(c))
+                    continue;
+                for (int s = 0; s < 4; s++) {
+                    int suit = non_wild_order[s];
+                    if (!suits[suit] && game_util_is_card_suit(c, suit)) {
+                        suits[suit] = true;
+                        break;
+                    }
                 }
             }
-            if (has_hearts && has_diamonds && has_spades && has_clubs)
+            for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
+                struct Card *c = g_game_state.played_hand.cards[i];
+                if (!c->selected || !card_is_wild(c) || c->debuffed)
+                    continue;
+                for (int s = 0; s < 4; s++) {
+                    int suit = non_wild_order[s];
+                    if (!suits[suit]) {
+                        suits[suit] = true;
+                        break;
+                    }
+                }
+            }
+            if (suits[CARD_SUIT_HEARTS] && suits[CARD_SUIT_DIAMONDS] && suits[CARD_SUIT_SPADES] &&
+                suits[CARD_SUIT_CLUBS])
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 300, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
             break;
         }
         case JOKER_TYPE_SEEING_DOUBLE: {
-            bool has_club = false;
+            // #2928: reference card.lua:3842 — X2 needs a scoring Club and a
+            // scoring card of another suit; one Wild only fills one missing
+            // suit (old code fired on any Club).
+            bool suits[4] = {false, false, false, false}; // H, C, D, S
             for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
-                if (g_game_state.played_hand.cards[i]->selected &&
-                    game_util_is_card_suit(g_game_state.played_hand.cards[i], CARD_SUIT_CLUBS)) {
-                    has_club = true;
-                    break;
+                struct Card *c = g_game_state.played_hand.cards[i];
+                if (!c->selected || c->debuffed || card_is_wild(c))
+                    continue;
+                for (int s = 0; s < 4; s++) {
+                    if (game_util_is_card_suit(c, s))
+                        suits[s] = true;
                 }
             }
-            if (has_club)
+            int wild_order[4] = {CARD_SUIT_CLUBS, CARD_SUIT_DIAMONDS, CARD_SUIT_SPADES, CARD_SUIT_HEARTS};
+            for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
+                struct Card *c = g_game_state.played_hand.cards[i];
+                if (!c->selected || c->debuffed || !card_is_wild(c))
+                    continue;
+                for (int s = 0; s < 4; s++) {
+                    int suit = wild_order[s];
+                    if (!suits[suit]) {
+                        suits[suit] = true;
+                        break;
+                    }
+                }
+            }
+            if ((suits[CARD_SUIT_HEARTS] || suits[CARD_SUIT_DIAMONDS] || suits[CARD_SUIT_SPADES]) &&
+                suits[CARD_SUIT_CLUBS])
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 200, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
             break;
         }
-        case JOKER_TYPE_MATADOR: {
-            if (g_game_state.boss.boss_triggered && g_game_state.boss.current_boss >= 0) {
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 8, 0, 0, 0,
+        case JOKER_TYPE_WEE_JOKER: {
+            // #2928: Wee Joker contributes its accumulated chips (reference
+            // card.lua:3875 chip_mod = ability.extra.chips).
+            int chips = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER));
+            if (chips > 0)
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, chips, 0, 0, 0,
                                 AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
-                g_game_state.boss.boss_triggered = false;
+            break;
+        }
+        case JOKER_TYPE_MATADOR: {
+            // #2928/#2933: reference card.lua:3721 — earn $8 when the Boss
+            // Blind triggers (money, not +8 chips). triggered stays true for
+            // the hand, so each Matador pays (it is cleared at the next
+            // hand's play/debuff_hand reset, not here).
+            if (g_game_state.boss.boss_triggered && game_util_active_boss() >= 0) {
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 0, 8,
+                                AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), EVENT_CARD_LOCATION_JOKER, -1)
             }
             break;
         }
@@ -1088,15 +1223,9 @@ static bool events_score_phase_jokers(void) {
     }
 
     AUTO_EVENT_STAGE(SCORE_JOKER_EDITIONS) {
+        // #2934: Polychrome only here (after the Joker's ability); Foil/Holo
+        // run in SCORE_JOKER_EDITION_PRE before it (state_events.lua:880-943).
         switch (g_game_state.jokers.jokers[AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)].edition) {
-        case CARD_EDITION_FOIL:
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 50, 0, 0, 0, AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER),
-                            EVENT_CARD_LOCATION_JOKER, -1)
-            break;
-        case CARD_EDITION_HOLOGRAPHIC:
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 10, 0, 0, AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER),
-                            EVENT_CARD_LOCATION_JOKER, -1)
-            break;
         case CARD_EDITION_POLYCHROME:
             AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0, AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER),
                             EVENT_CARD_LOCATION_JOKER, -1)
@@ -1109,114 +1238,39 @@ static bool events_score_phase_jokers(void) {
     AUTO_EVENT_NAMED_STAGE(SCORE_NEXT_JOKER) // Go to next Joker
     {
         g_automated_event->params[SCORE_PARAM_FINAL_JOKER_COUNTER]++;
-        AUTO_EVENT_GO_TO_STAGE(SCORE_JOKERS)
+        AUTO_EVENT_GO_TO_STAGE(SCORE_JOKER_EDITION_PRE)
     }
 
-    // ***************************************
-    //  Process cards in hand at end of round
-    //  Score hand cards #2
-    // ***************************************
-
-    /* Phase complete — advance to SCORE_HAND_2 in the same call. */
-    g_automated_event->stage = SCORE_HAND_2;
-    g_automated_event->frame_count = 0;
-    return false;
-default:
-    break;
-}
-return true;
-}
-
-// hand2 phase — stages SCORE_HAND_2, SCORE_WAIT_HAND2, SCORE_HAND_CARD_JOKER_2, SCORE_WAIT_HAND2_JOKER,
-// SCORE_HAND_CARD_NEXT_JOKER_2, SCORE_NEXT_CARD_HAND_2 Returns true if the coroutine yielded (WAIT pending / sub-event
-// CALLed / event ended) and control returns to automated_event_run; false if the phase completed and control falls
-// through to the next phase in the same call.
-static bool events_score_phase_hand2(void) {
-    AUTO_EVENT_START()
-    AUTO_EVENT_NAMED_STAGE(SCORE_HAND_2) // Score hand cards
-    {
-        if (g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER] == g_game_state.hand.card_count) {
-            AUTO_EVENT_SET_VAL(SCORE_PARAM_SCORING_CARD_COUNTER, 0)
+    // #2932: consumables share the joker_main scoring pass in the reference
+    // (state_events.lua:877-905). Observatory (v_observatory, card.lua:2295-
+    // 2303) gives X1.5 Mult for each held Planet whose poker hand matches the
+    // scoring hand. Cards without Observatory do nothing here.
+    AUTO_EVENT_NAMED_STAGE(SCORE_CONSUMABLE) {
+        int ci = g_automated_event->params[SCORE_PARAM_CONSUMABLE_COUNTER];
+        if (ci >= g_game_state.consumables.item_count) {
+            // Handoff to CHECK_GLASS_CARDS (end-of-round held effects run in
+            // SCORE_END_ROUND on the winning hand, not after every hand).
+            g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER] = 0;
             g_automated_event->stage = CHECK_GLASS_CARDS;
             g_automated_event->frame_count = 0;
-            return false; /* cross-phase handoff to CHECK_GLASS_CARDS */
+            return false;
         }
-
-        g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 0;
-
-        if (g_game_state.hand.cards[g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]]->enhancement ==
-            CARD_ENHANCEMENT_GOLD) {
-            AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 0, 3, AUTO_EVENT_VAL(SCORE_PARAM_HAND_CARD_COUNTER),
-                            EVENT_CARD_LOCATION_HAND, -1)
-            g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] = 1;
-        } else {
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_CARD_JOKER_2)
-        }
-    }
-
-    AUTO_EVENT_STAGE_WAIT(SCORE_WAIT_HAND2, VARIABLE_TIME(SCORE_TIMESPAN))
-
-    AUTO_EVENT_NAMED_STAGE(SCORE_HAND_CARD_JOKER_2) // Check each Joker for each card in hand
-    {
-        if (g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER] >= g_game_state.jokers.joker_count) {
-            AUTO_EVENT_GO_TO_STAGE(SCORE_NEXT_CARD_HAND_2)
-        }
-
-        // #822: debuffed jokers have no ability
-        if (game_util_is_joker_debuffed(&g_game_state.boss,
-                                        g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER])) {
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_CARD_NEXT_JOKER_2)
-        }
-
-        g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] = 0;
-        struct Joker *joker = &(g_game_state.jokers.jokers[g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER]]);
-        switch (game_util_get_joker_type(g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER])) {
-        case JOKER_TYPE_MIME: {
-            joker->repeat--;
-            if (joker->repeat >= 0 && g_automated_event->params[SCORE_PARAM_HAND_CARD_HAS_SCORED] == 1) {
-                event_add_pop_joker(g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER],
-                                    VARIABLE_TIME(SCORE_TIMESPAN));
-                event_add_show_number_joker(0.0, g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER],
-                                            SCORE_NUMBER_AGAIN, VARIABLE_TIME(SCORE_TIMESPAN));
-                g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] = 1;
-                break;
+        if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_TELESCOPE) && g_game_state.consumables.items[ci].type == ITEM_TYPE_PLANET) {
+            int ptype = g_game_state.consumables.items[ci].planet.type;
+            if (ptype >= 0 && ptype < PLANET_TYPE_COUNT &&
+                g_planet_types[ptype].poker_hand == g_game_state.scoring.current_poker_hand) {
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 150, 0, ci, EVENT_CARD_LOCATION_CONSUMABLES, -1)
             }
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_CARD_NEXT_JOKER_2)
-            break;
-        }
-        default:
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_CARD_NEXT_JOKER_2)
         }
     }
 
-    AUTO_EVENT_STAGE_WAIT(SCORE_WAIT_HAND2_JOKER, VARIABLE_TIME(SCORE_TIMESPAN))
-
-    AUTO_EVENT_NAMED_STAGE(SCORE_HAND_CARD_NEXT_JOKER_2) // Move to next Joker for each card in hand
-    {
-        if (g_automated_event->params[SCORE_PARAM_HAND_CARD_REPEAT] == 1) {
-            AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_2)
-        }
-        g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER]++;
-        AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_CARD_JOKER_2)
+    AUTO_EVENT_STAGE(SCORE_NEXT_CONSUMABLE) {
+        g_automated_event->params[SCORE_PARAM_CONSUMABLE_COUNTER]++;
+        AUTO_EVENT_GO_TO_STAGE(SCORE_CONSUMABLE)
     }
-
-    AUTO_EVENT_NAMED_STAGE(SCORE_NEXT_CARD_HAND_2) // Move to next hand card
-    {
-        automated_event_score_init_jokers();
-        g_automated_event->params[SCORE_PARAM_HAND_CARD_COUNTER]++;
-        g_automated_event->params[SCORE_PARAM_HAND_JOKER_COUNTER] = 0;
-        AUTO_EVENT_GO_TO_STAGE(SCORE_HAND_2)
-    }
-
-// ********************
-//  Check glass cards
-// ********************
-
-// #998: remove at 0.55× of the 0.7 s shatter burn (42 frames) = 0.385 s
-// ≈ 23 frames (spec §3 row 11, card.lua:2081-2130). 0 under reduced_motion.
-#define GLASS_SHATTER_REMOVE_FRAMES (g_settings.reduced_motion ? 0 : 23)
 
     /* Phase complete — advance to CHECK_GLASS_CARDS in the same call. */
+    g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER] = 0;
     g_automated_event->stage = CHECK_GLASS_CARDS;
     g_automated_event->frame_count = 0;
     return false;
@@ -1225,6 +1279,10 @@ default:
 }
 return true;
 }
+
+// #998: remove at 0.55× of the 0.7 s shatter burn (42 frames) = 0.385 s
+// ≈ 23 frames (spec §3 row 11, card.lua:2081-2130). 0 under reduced_motion.
+#define GLASS_SHATTER_REMOVE_FRAMES (g_settings.reduced_motion ? 0 : 23)
 
 // glass phase — stages CHECK_GLASS_CARDS, GLASS_SHATTER_WAIT, GLASS_SHATTER_REMOVE, SCORE_CHECK_NEXT_GLASS
 // Returns true if the coroutine yielded (WAIT pending / sub-event CALLed /
@@ -1236,8 +1294,65 @@ static bool events_score_phase_glass(void) {
         g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD] =
             get_scoring_card_index(g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER]);
 
+        // #2928: Sixth Sense — reference context.destroying_card
+        // (card.lua:2606): if this is the first hand, the played hand is a
+        // single 6 and a non-debuffed Sixth Sense is held, destroy the 6 and
+        // (if there is room) create a Spectral. It grants no Mult.
         if (g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD] >= 0 &&
-            card_is_glass(g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)])) {
+            g_game_state.played_hand.card_count == 1 && g_game_state.run.hands_played_in_round == 0) {
+            struct Card *only = g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)];
+            bool has_sixth_sense = false;
+            for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+                if (game_util_get_joker_type(j) == JOKER_TYPE_SIXTH_SENSE &&
+                    !game_util_is_joker_debuffed(&g_game_state.boss, j)) {
+                    has_sixth_sense = true;
+                    break;
+                }
+            }
+            if (has_sixth_sense && game_util_is_card_rank(only, CARD_RANK_6)) {
+                if (game_util_has_room_in_consumables()) {
+                    int excluded_spectrals[100];
+                    int excluded_spectrals_count = 0;
+                    for (int j = 0; j < g_game_state.consumables.item_count; j++) {
+                        if (g_game_state.consumables.items[j].type == ITEM_TYPE_SPECTRAL)
+                            excluded_spectrals[excluded_spectrals_count++] =
+                                g_game_state.consumables.items[j].spectral.type;
+                    }
+                    int spectral_type = game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
+                    int idx = g_game_state.consumables.item_count;
+                    g_game_state.consumables.items[idx].type = ITEM_TYPE_SPECTRAL;
+                    g_game_state.consumables.items[idx].spectral.type = (uint8_t)spectral_type;
+                    g_game_state.consumables.items[idx].spectral.edition = CARD_EDITION_BASE;
+                    g_game_state.consumables.items[idx].spectral.extra_value = 0;
+                    game_init_draw_object(&(g_game_state.consumables.items[idx].spectral.draw));
+                    game_set_object_off_screen(&(g_game_state.consumables.items[idx].spectral.draw));
+                    g_game_state.consumables.item_count++;
+                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
+                }
+                // #2934: a Glass Card destroyed by Sixth Sense is still marked
+                // shattered and fires Glass Joker (card.lua:2649-2672; the
+                // destroying_card hook sets shattered=true even if the 1-in-4
+                // roll was not reached or failed, state_events.lua:961-971).
+                if (card_is_glass(only)) {
+                    for (int gj = 0; gj < g_game_state.jokers.joker_count; gj++) {
+                        if (!game_util_is_joker_debuffed(&g_game_state.boss, gj) &&
+                            game_util_get_real_joker_type(gj) == JOKER_TYPE_GLASS_JOKER) {
+                            int p = game_util_get_joker_param(gj);
+                            game_util_set_joker_param(gj, p + 75);
+                            event_add_pop_joker(gj, 30);
+                        }
+                    }
+                }
+                game_remove_card_from_full_deck(only);
+                game_remove_card_from_played_hand(AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD));
+                AUTO_EVENT_GO_TO_STAGE(SCORE_CHECK_NEXT_GLASS)
+            }
+        }
+
+        struct Card *glass_card = g_automated_event->params[SCORE_PARAM_CURRENT_SCORING_CARD] >= 0
+                                      ? g_game_state.played_hand.cards[AUTO_EVENT_VAL(SCORE_PARAM_CURRENT_SCORING_CARD)]
+                                      : NULL;
+        if (glass_card && card_is_glass(glass_card) && !glass_card->debuffed) {
             if (game_util_chance_occurs(1, 4)) {
                 // #998: glass shatter (spec §3 row 11, card.lua:2081-2130) —
                 // dissolve burn + pale-white shard burst (event-owned, gated by
@@ -1286,12 +1401,13 @@ static bool events_score_phase_glass(void) {
         g_automated_event->params[SCORE_PARAM_SCORING_CARD_COUNTER]--;
         g_game_state.scoring.scoring_card_count--;
 
-        // Glass Joker: +0.5x Mult for each Glass card that breaks
+        // Glass Joker: +0.75x Mult for each Glass card that breaks
+        // (#2927: reference extra = 0.75, card.lua:2649-2661).
         for (int gj = 0; gj < g_game_state.jokers.joker_count; gj++) {
             if (!game_util_is_joker_debuffed(&g_game_state.boss, gj) &&
                 game_util_get_real_joker_type(gj) == JOKER_TYPE_GLASS_JOKER) {
                 int p = game_util_get_joker_param(gj);
-                game_util_set_joker_param(gj, p + 50); // +0.5x (×100 scale)
+                game_util_set_joker_param(gj, p + 75); // +0.75x (×100 scale)
                 event_add_pop_joker(gj, 30);
             }
         }
@@ -1531,6 +1647,62 @@ default:
 return true;
 }
 
+// #2934: end_round() held-card effects (state_events.lua:171-233):
+//   * Gold Card h_dollars=$3 (card.lua:1037-1040, game.lua:657)
+//   * Blue Seal creates the Planet for G.GAME.last_hand_played
+//     (card.lua:1041-1064) when room exists
+//   * debuffed cards return {} (card.lua:1035)
+//   * Red Seal and Mime repeat the card's own effects when the first pass
+//     produced one (state_events.lua:189-208)
+static void apply_end_of_round_held_card_effects(void) {
+    int n = g_game_state.hand.card_count;
+    for (int i = 0; i < n; i++) {
+        struct Card *card = g_game_state.hand.cards[i];
+        if (!card)
+            continue;
+        bool debuffed = card->debuffed;
+        bool gives_gold = !debuffed && card->enhancement == CARD_ENHANCEMENT_GOLD;
+        bool gives_blue = !debuffed && card->seal == CARD_SEAL_BLUE;
+        if (!gives_gold && !(gives_blue && game_util_has_room_in_consumables()))
+            continue; // no effect on the first pass -> no Red Seal/Mime repetition
+
+        int reps = 1;
+        if (card->seal == CARD_SEAL_RED && !debuffed)
+            reps++;
+        for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+            if (game_util_is_joker_debuffed(&g_game_state.boss, j))
+                continue;
+            if (game_util_get_joker_type(j) == JOKER_TYPE_MIME) {
+                reps++;
+                event_add_pop_joker(j, VARIABLE_TIME(SCORE_TIMESPAN));
+                event_add_juice(&g_game_state.jokers.jokers[j].draw, 0.6f, 0.1f);
+                event_add_show_number_joker(0.0, j, SCORE_NUMBER_AGAIN, VARIABLE_TIME(SCORE_TIMESPAN));
+            }
+        }
+        for (int r = 0; r < reps; r++) {
+            if (gives_gold) {
+                g_game_state.economy.wealth += 3;
+                g_game_state.stats.money_earned += 3;
+                audio_play_sfx(SFX_COIN, 0.4f);
+                event_add_show_number(3.0, i, EVENT_CARD_LOCATION_HAND, SCORE_NUMBER_ADD_MONEY,
+                                      VARIABLE_TIME(SCORE_TIMESPAN));
+                event_add_pop_item(&card->draw, VARIABLE_TIME(SCORE_TIMESPAN));
+            }
+            if (gives_blue && game_util_has_room_in_consumables()) {
+                int pt = game_util_get_planet_type_of_poker_hand(g_game_state.scoring.last_poker_hand);
+                if (pt < 0)
+                    pt = PLANET_TYPE_PLUTO;
+                int idx = g_game_state.consumables.item_count;
+                g_game_state.consumables.items[idx].type = ITEM_TYPE_PLANET;
+                game_init_planet(&g_game_state.consumables.items[idx].planet, pt, CARD_EDITION_BASE);
+                game_set_object_off_screen(&g_game_state.consumables.items[idx].planet.draw);
+                g_game_state.consumables.item_count++;
+                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
+            }
+        }
+    }
+}
+
 // end_round phase — stages SCORE_CHECK_IF_END_ROUND, SCORE_END_ROUND_JOKERS, SCORE_END_ROUND_NEXT_JOKER,
 // SCORE_END_ROUND Returns true if the coroutine yielded (WAIT pending / sub-event CALLed / event ended) and control
 // returns to automated_event_run; false if the phase completed and control falls through to the next phase in the same
@@ -1538,35 +1710,14 @@ return true;
 static bool events_score_phase_end_round(void) {
     AUTO_EVENT_START()
     AUTO_EVENT_NAMED_STAGE(SCORE_CHECK_IF_END_ROUND) {
-        int boss = game_util_active_boss(); // #2754: not the ante's display boss
-        // Chicot disables the Boss Blind ability
-        if (game_util_has_joker_type(JOKER_TYPE_CHICOT))
-            boss = -1;
-
-        if (boss == BOSS_TYPE_THE_ARM && g_game_state.scoring.current_poker_hand >= 0) {
-            int level = g_game_state.poker_hands.poker_hand_level[g_game_state.scoring.current_poker_hand];
-            if (level > 1) {
-                g_game_state.poker_hands.poker_hand_level[g_game_state.scoring.current_poker_hand]--;
-                g_game_state.poker_hands.poker_hand_base_chips[g_game_state.scoring.current_poker_hand] -=
-                    5; // approximate level-down
-                g_game_state.poker_hands.poker_hand_base_mult[g_game_state.scoring.current_poker_hand] -=
-                    2; // approximate level-down
-            }
-        }
-
-        if (boss == BOSS_TYPE_THE_EYE && g_game_state.scoring.current_poker_hand >= 0)
-            g_game_state.boss.boss_eyes_used[g_game_state.scoring.current_poker_hand] = true;
-
-        if (boss == BOSS_TYPE_THE_MOUTH && g_game_state.boss.boss_mouth_hand < 0)
-            g_game_state.boss.boss_mouth_hand = g_game_state.scoring.current_poker_hand;
-
-        if (boss == BOSS_TYPE_THE_OX && g_game_state.scoring.current_poker_hand >= 0) {
-            if (g_game_state.scoring.current_poker_hand == g_game_state.stats.most_played_poker_hand)
-                g_game_state.economy.wealth = 0;
-        }
-
+        // #2933: The Eye/The Mouth/The Arm/The Ox moved to SCORE_BOSS_EFFECTS
+        // (the hand type is reset to NONE in the discard phase before this
+        // stage, so this block used to record/level the NONE index).
+        g_game_state.mr_bones_saved = false;
         g_game_state.run.hands_played_in_round++;
+        g_game_state.run_hands_played_total++;
         AUTO_EVENT_SET_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER, 0)
+        AUTO_EVENT_SET_VAL(SCORE_PARAM_END_ROUND_LOST, 0)
         if (g_game_state.scoring.current_hands > 0 && g_game_state.scoring.score < game_get_current_blind_score()) {
             int draw_needed = game_util_get_draw_count();
             if (draw_needed > 0) {
@@ -1575,32 +1726,32 @@ static bool events_score_phase_end_round(void) {
                 AUTO_EVENT_GO_TO_END()
             }
         }
-        // ponytail: game-over guard — when current_hands == 0 and score < blind,
-        // skip SCORE_END_ROUND_JOKERS and trigger LOST_END directly.
-        // This bypasses the automated event stack to avoid any desync in
-        // the AUTO_EVENT_EXIT_AND_CALL / AUTO_EVENT_POP / AUTO_EVENT_PUSH
-        // chain.  game_go_to_stage is same-stage (INGAME→INGAME) so it
-        // updates sub_stage/screen_layer/input_zone immediately.
-        // SCORE_END_ROUND would handle Mr. Bones, but at this point the
-        // player has no hands and score < blind — the run is over.
+        // #2935: reference end_round() runs the Joker end-of-round loop on a
+        // LOST round too (state_events.lua:99-110: calculate_joker end_of_round
+        // with game_over=true, then rental and perishable per Joker), before the
+        // game_over branch ends the run. Only the held-card loop and cashout are
+        // skipped. Route through SCORE_END_ROUND_JOKERS with the loss flag.
         else if (g_game_state.scoring.current_hands == 0 &&
                  g_game_state.scoring.score < game_get_current_blind_score()) {
-            g_game_state.cashout.cash_out_done = false;
-            {
-                int s = g_settings.profile;
-                if (s >= 0 && s < PROFILE_COUNT)
-                    g_profiles[s].losses++;
+            // #2928: Mr. Bones rescues a losing hand when scoring at least
+            // 25% of the blind (card.lua:3049-3069): self-destructs and the
+            // round proceeds as cleared via cashout.
+            bool saved = false;
+            if (g_game_state.scoring.score >= game_get_current_blind_score() * 0.25) {
+                for (int mb = 0; mb < g_game_state.jokers.joker_count; mb++) {
+                    if (!game_util_is_joker_debuffed(&g_game_state.boss, mb) &&
+                        game_util_get_real_joker_type(mb) == JOKER_TYPE_MR_BONES && game_util_get_joker_param(mb) > 0) {
+                        game_util_set_joker_param(mb, 0);
+                        game_remove_joker(mb);
+                        event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, MOVE_TIMESPAN);
+                        g_game_state.mr_bones_saved = true;
+                        saved = true;
+                        break;
+                    }
+                }
             }
-            // #1000: per-card loss — the hand that exhausted hands without
-            // beating the blind (Lua game_over → set_card_stats(card, 'lost')).
-            stats_record_played_hand_card(2);
-            profile_sync_from_run();
-            // #1334: the endgame panel's tree is owned by the screen router;
-            // this asks for a fresh one for the loss layer it is about to
-            // enter (same immediate destroy, one module owning the lifetime).
-            ui_screen_invalidate(UI_SCREEN_ENDGAME);
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_LOST_END);
-            AUTO_EVENT_GO_TO_END()
+            if (!saved)
+                g_automated_event->params[SCORE_PARAM_END_ROUND_LOST] = 1;
         }
     }
 
@@ -1648,13 +1799,34 @@ static bool events_score_phase_end_round(void) {
             break;
         }
         case JOKER_TYPE_ANCIENT_JOKER: {
-            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), game_util_rand(0, 3));
+            // #2928: reference reset_ancient_card (common_events.lua:2303-2310)
+            // excludes the previous suit: the suit changes every round.
+            int old_suit = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER));
+            int pick = game_util_rand(0, 2);
+            int new_suit = 0;
+            for (int su = 0; su < 4; su++) {
+                if (su == old_suit)
+                    continue;
+                if (pick-- == 0) {
+                    new_suit = su;
+                    break;
+                }
+            }
+            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), new_suit);
             event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
             break;
         }
         case JOKER_TYPE_TO_DO_LIST: {
-            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER),
-                                      game_util_get_random_poker_hand());
+            // #2928: reference Card:init (card.lua:311-323) rerolls the target
+            // hand at end of round to a visible hand different from the old one.
+            int old_hand = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER));
+            int new_hand = old_hand;
+            for (int tries = 0; tries < 64; tries++) {
+                new_hand = game_util_get_random_poker_hand();
+                if (new_hand != old_hand)
+                    break;
+            }
+            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), new_hand);
             event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
             break;
         }
@@ -1668,10 +1840,17 @@ static bool events_score_phase_end_round(void) {
             break;
         }
         case JOKER_TYPE_DELAYED_GRAT: {
-            if (g_game_state.run.discards_used_in_round == 0) {
-                // Earn $2 per discard if no discards were used this round
-                int money = g_game_state.run.total_discards * 2;
-                g_game_state.economy.wealth += money;
+            // #2928: reference calculate_dollar_bonus (card.lua:1677) — $2 per
+            // *remaining* discard when no discard was used and discards_left
+            // > 0; it is a cashout bonus row, not immediate wealth (so it
+            // cannot feed interest).
+            int discards_left = g_game_state.scoring.current_discards;
+            if (g_game_state.run.discards_used_in_round == 0 && discards_left > 0) {
+                int money = discards_left * 2;
+                if (g_game_state.cashout.cash_out_jokers < 0)
+                    g_game_state.cashout.cash_out_jokers = 0;
+                g_game_state.cashout.cash_out_jokers += money;
+                g_game_state.cashout.cash_out_value += money;
                 audio_play_sfx(SFX_COIN, 0.4f);
                 event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
                 event_add_show_number((double)money, AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER),
@@ -1680,57 +1859,28 @@ static bool events_score_phase_end_round(void) {
             break;
         }
         case JOKER_TYPE_EGG: {
-            int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER));
-            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), param + 3);
+            // #2928: reference card.lua:2988 — extra_value += 3 each round.
+            g_game_state.jokers.jokers[AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)].value += 3;
             event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
-            break;
-        }
-        case JOKER_TYPE_MADNESS: {
-            // Add 0.5x mult (stored as 50 in param1)
-            int param = game_util_get_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER));
-            game_util_set_joker_param(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), param + 50);
-            // #914: big-hit juice — reference juice_up(0.8, 0.8)
-            event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)].draw, 0.8f,
-                            0.8f);
-            event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
-            // Destroy a random Joker (not self, not eternal)
-            int destructable_indices[100];
-            int destructable_count = 0;
-            for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
-                if (i != AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)) {
-                    destructable_indices[destructable_count++] = i;
-                }
-            }
-            if (destructable_count > 0) {
-                int target = destructable_indices[game_util_rand(0, destructable_count - 1)];
-                // #918: destroy feedback — spray + sound at the target.
-                // No dissolve event here: game_remove_joker shifts the rail
-                // array, so a 42-frame burn on &jokers[target].draw would
-                // animate the WRONG joker (the one that slides into the slot).
-                // ponytail: burn skipped for Madness, add when the score flow
-                // supports deferred removal (the issue keeps this simple).
-                struct Joker *victim = &g_game_state.jokers.jokers[target];
-                static const uint32_t s_madness_spray[] = {COLOR_BLIND_RED, COLOR_PLAY_ORANGE, COLOR_RGBA_BLACK};
-                particles_spawn_chip_palette_burst(victim->draw.x + CARD_WIDTH / 2.0f,
-                                                   victim->draw.y + CARD_HEIGHT / 2.0f, 12, s_madness_spray, 3);
-                audio_play_sfx(SFX_WHOOSH, 0.3f);
-                audio_play_sfx(SFX_CRUMPLE, 0.4f);
-                game_remove_joker(target);
-                if (target < AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)) {
-                    AUTO_EVENT_DEC(SCORE_PARAM_FINAL_JOKER_COUNTER)
-                }
-                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, MOVE_TIMESPAN);
-            }
             break;
         }
         // ---- Batch 2 end-of-round jokers ----
         case JOKER_TYPE_GIFT_CARD: {
-            // All jokers gain $1 sell value (stored as param1)
+            // #2928: reference card.lua:2995 — every Joker (including this
+            // one) gains $1 of extra sell value. Held in joker->value, not
+            // param1 (param1 is per-joker ability state).
             for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
-                if (i != AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER)) {
-                    int p = game_util_get_joker_param(i);
-                    game_util_set_joker_param(i, p + 1);
-                }
+                g_game_state.jokers.jokers[i].value += 1;
+            }
+            // #2928: every held consumable gains $1 extra sell value too.
+            for (int i = 0; i < g_game_state.consumables.item_count; i++) {
+                struct ConsumableItem *item = &g_game_state.consumables.items[i];
+                if (item->type == ITEM_TYPE_TAROT)
+                    item->tarot.extra_value += 1;
+                else if (item->type == ITEM_TYPE_PLANET)
+                    item->planet.extra_value += 1;
+                else if (item->type == ITEM_TYPE_SPECTRAL)
+                    item->spectral.extra_value += 1;
             }
             event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
             break;
@@ -1790,26 +1940,8 @@ static bool events_score_phase_end_round(void) {
             }
             break;
         }
-        case JOKER_TYPE_CARTOMANCER: {
-            if (game_util_has_room_in_consumables()) {
-                int excluded_tarots[MAX_CONSUMABLES];
-                int excluded_tarots_count = 0;
-                for (int j = 0; j < g_game_state.consumables.item_count; j++) {
-                    if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT)
-                        excluded_tarots[excluded_tarots_count++] = g_game_state.consumables.items[j].tarot.type;
-                }
-                int tarot_type = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
-                g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
-                game_init_tarot(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot),
-                                tarot_type, CARD_EDITION_BASE);
-                game_set_object_off_screen(
-                    &(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.draw));
-                g_game_state.consumables.item_count++;
-                event_add_pop_joker(AUTO_EVENT_VAL(SCORE_PARAM_FINAL_JOKER_COUNTER), SCORE_TIMESPAN);
-                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-            }
-            break;
-        }
+        // #2928: Cartomancer is a setting_blind effect in the reference
+        // (card.lua:2547), handled in automated_event_select_blind().
         default:
             break;
         }
@@ -1825,37 +1957,33 @@ static bool events_score_phase_end_round(void) {
         debug_log_scoring("end_round", g_game_state.scoring.current_base_chips, g_game_state.scoring.current_base_mult,
                           g_game_state.scoring.score, g_poker_hand_names[g_game_state.scoring.current_poker_hand],
                           g_game_state.scoring.current_hands, g_game_state.scoring.current_discards);
+        // #2960: reference end_round adds unused discards on a won round and
+        // clears the Juggle temp_handsize at round evaluation (state_events.lua:124,
+        // 270). Both must happen before cashout/loss routing.
+        g_game_state.temp_hand_size = 0;
+        if (g_game_state.scoring.score >= game_get_current_blind_score() || g_game_state.mr_bones_saved)
+            g_game_state.run_unused_discards += g_game_state.scoring.current_discards;
         // #822: perishable countdown — reference end_round() calls
         // calculate_perishable per joker (state_events.lua:109); expiry
         // DEBUFFS the joker (stays, disabled) instead of removing it
-        // (card.lua:2280-2294 set_debuff → debuff=true).
+        // (card.lua:2280-2294 set_debuff → debuff=true). Runs on losses too.
         if (game_tick_perishable_jokers() > 0)
             audio_play_sfx(SFX_NEGATIVE, 0.5f);
 
-        // Blue Seal: create a random Planet per blue-sealed card held in hand
-        for (int si = 0; si < g_game_state.hand.card_count; si++) {
-            if (g_game_state.hand.cards[si]->seal == CARD_SEAL_BLUE && game_util_has_room_in_consumables()) {
-                int pt = game_util_get_new_planet_type(NULL, 0);
-                int idx = g_game_state.consumables.item_count;
-                g_game_state.consumables.items[idx].type = ITEM_TYPE_PLANET;
-                game_init_planet(&g_game_state.consumables.items[idx].planet, pt, CARD_EDITION_BASE);
-                game_set_object_off_screen(&g_game_state.consumables.items[idx].planet.draw);
-                g_game_state.consumables.item_count++;
-                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-            }
+        // #2935: a LOST round ends here after the Joker end-of-round loop and
+        // perishable/rental costs, without the held-card loop or cashout
+        // (reference state_events.lua:115-122 skips the held branch on game_over).
+        if (AUTO_EVENT_VAL(SCORE_PARAM_END_ROUND_LOST)) {
+            game_charge_rental_fees(); // calculate_rental per Joker, no $0 floor
+            stats_record_played_hand_card(2);
+            AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_GOTO_LOST_END, 0, 0)
         }
-        // Purple Seal: create a random Tarot per purple-sealed card held in hand
-        for (int si = 0; si < g_game_state.hand.card_count; si++) {
-            if (g_game_state.hand.cards[si]->seal == CARD_SEAL_PURPLE && game_util_has_room_in_consumables()) {
-                int tt = game_util_get_new_tarot_type(NULL, 0);
-                int idx = g_game_state.consumables.item_count;
-                g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
-                game_init_tarot(&g_game_state.consumables.items[idx].tarot, tt, CARD_EDITION_BASE);
-                game_set_object_off_screen(&g_game_state.consumables.items[idx].tarot.draw);
-                g_game_state.consumables.item_count++;
-                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
-            }
-        }
+
+        // #2934: held-card end-of-round effects only on a won round (end_round
+        // skips the held loop on game_over). Gold Card h_dollars and Blue Seal
+        // planets, with Red Seal/Mime repetition and the exact last-hand Planet.
+        if (g_game_state.scoring.score >= game_get_current_blind_score() || g_game_state.mr_bones_saved)
+            apply_end_of_round_held_card_effects();
 
         game_util_copy_deck(&g_game_state.full_deck, &g_game_state.current_deck);
         game_util_shuffle_deck(&g_game_state.current_deck);
@@ -1874,7 +2002,7 @@ static bool events_score_phase_end_round(void) {
                     g_profiles[s].high_score_round = g_game_state.run.round;
             }
         }
-        if (g_game_state.scoring.score >= game_get_current_blind_score()) {
+        if (g_game_state.scoring.score >= game_get_current_blind_score() || g_game_state.mr_bones_saved) {
             // #823: every cleared round records held-joker usage (Lua end_round
             // → set_joker_usage, state_events.lua:155). Covers both the regular
             // CASH_OUT path and the final-boss WON_END path below.
@@ -1894,31 +2022,6 @@ static bool events_score_phase_end_round(void) {
                 AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_GOTO_WON_END, 0, 0)
             } else {
                 AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_CASH_OUT, 0, 0)
-            }
-        } else if (g_game_state.scoring.current_hands == 0) {
-            // Mr. Bones: Prevents death once per run if score >= 25% of blind
-            bool saved = false;
-            if (g_game_state.scoring.score >= game_get_current_blind_score() * 0.25) {
-                for (int mb = 0; mb < g_game_state.jokers.joker_count; mb++) {
-                    if (!game_util_is_joker_debuffed(&g_game_state.boss, mb) &&
-                        game_util_get_real_joker_type(mb) == JOKER_TYPE_MR_BONES) {
-                        int alive = game_util_get_joker_param(mb);
-                        if (alive > 0) {
-                            game_util_set_joker_param(mb, 0);
-                            g_game_state.scoring.current_hands = 1;
-                            event_add_pop_joker(mb, 30);
-                            saved = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (!saved) {
-                g_game_state.stats.max_score = MAX(g_game_state.stats.max_score, g_game_state.scoring.score);
-                // #1000: per-card loss (same as the early game-over guard;
-                // mirrors the losses++ on the guard path).
-                stats_record_played_hand_card(2);
-                AUTO_EVENT_EXIT_AND_CALL(AUTOMATED_EVENT_GOTO_LOST_END, 0, 0)
             }
         }
     }
@@ -1967,19 +2070,13 @@ bool automated_event_score(void) {
             if (events_score_phase_hand())
                 return true;
             break;
+        case SCORE_JOKER_EDITION_PRE:
         case SCORE_JOKERS:
         case SCORE_JOKER_EDITIONS:
         case SCORE_NEXT_JOKER:
+        case SCORE_CONSUMABLE:
+        case SCORE_NEXT_CONSUMABLE:
             if (events_score_phase_jokers())
-                return true;
-            break;
-        case SCORE_HAND_2:
-        case SCORE_WAIT_HAND2:
-        case SCORE_HAND_CARD_JOKER_2:
-        case SCORE_WAIT_HAND2_JOKER:
-        case SCORE_HAND_CARD_NEXT_JOKER_2:
-        case SCORE_NEXT_CARD_HAND_2:
-            if (events_score_phase_hand2())
                 return true;
             break;
         case CHECK_GLASS_CARDS:

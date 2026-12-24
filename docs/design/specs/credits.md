@@ -8,68 +8,66 @@ tags: [credits]
 # Screen: Credits
 
 **Current** — Screen: Credits.
-**Purpose:** Attribution — fan recreation disclaimer, original author, port team, and tech credits.
+**Purpose:** Attribution — fan recreation disclaimer, original author, port authors, source link, and the homebrew tooling and libraries the port is built with.
 **Source:** Original Balatro — CREDITS (Options → Credits)
-**Build approach:** `ui_create_subpage_root()` + `ui_create_subpage_panel()` manual tree, single focusable Back button
+**Build approach:** `ui_create_subpage_root()` + `ui_create_subpage_panel()` manual tree, two columns, single focusable Back button
 
 ---
 
 ## 1. Layout
 
+Two columns: the left says what the project is and whose work it builds on,
+the right says what it was built with. The single column could not hold the
+source link, the homebrew tooling and the library list without dropping the body
+below the 6x11 font's legibility floor (#2810).
+
 ```
 ┌──────────────────────────────────────────────────────────┐
 │  (dimmed main menu behind)                               │
-│                                                          │
-│              ┌──────────────────────────────────────┐    │
-│              │           CREDITS                     │    │
-│              │                                      │    │
-│              │         PSPalatro                     │    │
-│              │   A PSP fan recreation of Balatro     │    │
-│              │                                      │    │
-│              │   Original Balatro by LocalThunk      │    │
-│              │                                      │    │
-│              │   PSP port (c) 2026 Shawes       │    │
-│              │                                      │    │
-│              │  Original PSP port by InternalRegister│    │
-│              │           and Wheeler, 2025          │    │
-│              │                                      │    │
-│              │        Powered by PSPSDK              │    │
-│              │  Assets from Balatro (c) LocalThunk   │    │
-│              │                                      │    │
-│              │  This is a fan project. Not affiliated│    │
-│              │  with LocalThunk or Playstack.        │    │
-│              │                                      │    │
-│              │          [ ← Back ]                   │    │
-│              └──────────────────────────────────────┘    │
+│      ┌────────────────────────────────────────────┐      │
+│      │                                            │      │
+│      │   PSP-latro            Built with          │      │
+│      │   A PSP fan            PSPSDK and the      │      │
+│      │   recreation of        pspdev toolchain    │      │
+│      │   Balatro              PSP homebrew        │      │
+│      │                        community           │      │
+│      │   Original Balatro     PPSSPP emulator     │      │
+│      │   by LocalThunk        (hrydgard) and      │      │
+│      │   Published by         contributors        │      │
+│      │   Playstack                                │      │
+│      │                        Libraries           │      │
+│      │   PSP port (c) 2026    libvorbis, libogg   │      │
+│      │   Shawes               (Xiph.Org)          │      │
+│      │   Original PSP port    libzip, zlib,       │      │
+│      │   by InternalRegister  bzip2, liblzma      │      │
+│      │   and Wheeler, 2025    mbedTLS, newlib     │      │
+│      │   Source on GitHub     stb_image,          │      │
+│      │                        stb_truetype        │      │
+│      │   Assets from          LOVE (love2d.org)   │      │
+│      │   Balatro (c)          for the original    │      │
+│      │   LocalThunk           game                │      │
+│      │   Fan project, not                         │      │
+│      │   affiliated with                          │      │
+│      │   LocalThunk or                            │      │
+│      │   Playstack.                               │      │
+│      │                                            │      │
+│      │              [ < Back ]                    │      │
+│      └────────────────────────────────────────────┘      │
 └──────────────────────────────────────────────────────────┘
 ```
 
 ### Coordinates
 
-| Element | X | Y | W | H | Notes |
-|---------|---|---|---|---|-------|
-| Modal panel | 80 | 18 | 320 | 236 | Centered |
-| Title "CREDITS" | 80 | 18 | 320 | 18 | Centered, large font |
-| Line: PSPalatro | 80 | 44 | 320 | 14 | Centered, large font, white |
-| Line: tagline | 80 | 60 | 320 | 14 | Centered, body, grey |
-| Line: gap | 80 | 74 | 320 | 12 | — |
-| Line: Original Balatro by LocalThunk | 80 | 88 | 320 | 14 | Centered, large, white |
-| Line: gap | 80 | 102 | 320 | 12 | — |
-| Line: PSP port (c) 2026 Shawes | 80 | 116 | 320 | 14 | Centered, large, white |
-| Line: gap | 80 | 130 | 320 | 12 | — |
-| Line: Original PSP port by InternalRegister | 80 | 144 | 320 | 14 | Centered, body, grey |
-| Line: and Wheeler, 2025 | 80 | 158 | 320 | 14 | Centered, body, grey |
-| Line: gap | 80 | 172 | 320 | 12 | — |
-| Line: Powered by PSPSDK | 80 | 186 | 320 | 14 | Centered, body, grey |
-| Line: Assets from Balatro (c) LocalThunk | 80 | 200 | 320 | 14 | Centered, body, grey |
-| Line: gap | 80 | 214 | 320 | 12 | — |
-| Line: fan disclaimer 1 | 80 | 228 | 320 | 14 | Centered, subtle |
-| Line: fan disclaimer 2 | 80 | 242 | 320 | 14 | Centered, subtle |
-| Back button | 190 | 266 | 100 | 22 | Amber, centered |
+| Element | Notes |
+|---------|-------|
+| Modal panel | `ui_create_subpage_panel(440, 234)` — centered on the 480x272 screen |
+| Columns row | `ui_hbox(0, 174, 12)`, `expand_w=true`; the 174px height stops a zero-height hbox inflating the panel to 409px |
+| Left / right columns | `ui_vbox`, `expand_w=true`, `no_fill=true`; split the panel width evenly |
+| Back button | Amber, centered; the only focusable node |
 
-The Y column is the original design intent. The shipped screen lays the lines out as a VBOX
-flow, 12 px per line, in a 320x240 panel and carries no "CREDITS" title, so the flow is the
-authority and two credits lines were added in #2860 without re-cutting this table.
+Rows use `min_h=16` for LARGE 0.7 headings and `min_h=10` for BODY 0.7/0.65
+lines. Row Y positions are derived by the vbox layout, not declared per line.
+The CREDITS title is not drawn: the subpages dropped their titles in #2850.
 
 ---
 
@@ -85,31 +83,52 @@ authority and two credits lines were added in #2860 without re-cutting this tabl
 - Standard full-screen overlay (`OVERLAY_BACKDROP_COLOR`, layer `OVERLAY_LAYER_BACKDROP`).
 
 #### 2. Modal panel
-- `ui_create_subpage_panel(320, 0)` — centered VBOX, auto height.
+- `ui_create_subpage_panel(440, 234)` — centered VBOX.
 
-#### 3. Title
-- `ui_create_subpage_title("CREDITS")`.
+#### 3. Columns
+- `ui_hbox(0, 174, 12)` with `expand_w=true`; two `ui_vbox(0, 0, 0)` children with
+  `expand_w=true` and `no_fill=true`, so the two split the panel width evenly.
+  The 174px row height is declared because a zero-height hbox takes the panel's
+  remaining height, and the panel's vertical centring then inflated it to 409px
+  (off-screen) instead of 234.
+- `credits_line()` builds one row: `ui_label`, `halign=UI_ALIGN_CENTER`,
+  `min_h=16` + `FONT_ROLE_LARGE` for headings, `min_h=10` otherwise.
 
-#### 4. Credit lines
-Static `ui_label` nodes, `halign=UI_ALIGN_CENTER`, `min_h=12` (legacy used 14). Heading lines (project name, original author, port owner) get `FONT_ROLE_LARGE`; body lines `FONT_ROLE_BODY`.
-
-| Line | Text | Font | Color |
-|------|------|------|-------|
-| 1 | PSPalatro | LARGE | `COLOR_TITLE_TEXT` |
-| 2 | A PSP fan recreation of Balatro | BODY | `COLOR_BODY_TEXT` |
-| 4 | Original Balatro by LocalThunk | LARGE | `COLOR_TITLE_TEXT` |
-| 6 | PSP port (c) 2026 Shawes | LARGE | `COLOR_TITLE_TEXT` |
-| 8 | Original PSP port by InternalRegister | BODY | `COLOR_BODY_TEXT` |
-| 9 | and Wheeler, 2025 | BODY | `COLOR_BODY_TEXT` |
-| 11 | Powered by PSPSDK | BODY | `COLOR_BODY_TEXT` |
-| 12 | Assets from Balatro (c) LocalThunk | BODY | `COLOR_BODY_TEXT` |
-| 14-15 | This is a fan project. Not affiliated / with LocalThunk or Playstack. | BODY | `COLOR_SUBTLE_TEXT` |
+| Column | Text | Font | Color |
+|--------|------|------|-------|
+| Left | PSP-latro | LARGE 0.9 | `COLOR_TITLE_TEXT` |
+| Left | A PSP fan recreation of Balatro | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Left | Original Balatro by LocalThunk | LARGE 0.7 | `COLOR_TITLE_TEXT` |
+| Left | Published by Playstack | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Left | PSP port (c) 2026 Shawes | LARGE 0.7 | `COLOR_TITLE_TEXT` |
+| Left | Original PSP port by InternalRegister | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Left | and Wheeler, 2025 | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Left | `pspalatro_source_label()` — "Source on GitHub" or the URL | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Left | Assets from Balatro (c) LocalThunk | BODY 0.65 | `COLOR_BODY_TEXT` |
+| Left | Fan project, not affiliated with / LocalThunk or Playstack. | BODY 0.65 | `COLOR_SUBTLE_TEXT` |
+| Right | Built with | BODY 0.65 | `COLOR_TEXT_DIM` |
+| Right | PSPSDK and the pspdev toolchain | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | PSP homebrew community | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | PPSSPP emulator (hrydgard) / and contributors | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | Libraries | BODY 0.65 | `COLOR_TEXT_DIM` |
+| Right | libvorbis, libogg (Xiph.Org) | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | libzip, zlib, bzip2, liblzma | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | mbedTLS, newlib | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | stb_image, stb_truetype | BODY 0.7 | `COLOR_BODY_TEXT` |
+| Right | LOVE (love2d.org) / for the original game | BODY 0.7 | `COLOR_BODY_TEXT` |
 
 Blank spacer labels fill the gap rows.
 
-#### 5. Back button
+#### 4. Back button
 - `ui_create_subpage_back_button(900)` — HBOX (button + B-icon). Button `userdata=900`, `on_activate = credits_on_back` → `game_return_to_main_menu()`.
 - Only focusable node on screen.
+
+### Source link
+
+`pspalatro_source_label()` lives in `src/project_info.h` and is shared with the
+boot splash. `PSP_LATRO_GITHUB_URL` is deliberately empty until the project has
+a public handle that is not a person's name; while empty the label reads
+"Source on GitHub". Setting the macro to the bare URL updates both screens.
 
 ### Focus navigation
 - Single focusable node (Back). UP/DOWN call `ui_navigate()` (no-op in effect — Back is the only focusable). CROSS on Back → close; CIRCLE → close.
@@ -158,14 +177,16 @@ Blank spacer labels fill the gap rows.
 
 ## 6. State variables
 
-None — fully static content. `g_credits_root` holds the tree (built once, reused across visits).
+None — fully static content. The tree lives in the screen-router slot
+(`UI_SCREEN_CREDITS`) and is rebuilt on each entry.
 
 ---
 
 ## 7. Agent notes
 
 ### Files to modify
-- `src/screen/credits.c` — remove the unused `ui_build_credits()` (overlay-root variant) and unused `game_input_update_credits()`; keep the `g_credits_root` legacy builder as the single path, or collapse to one builder. Wire `game_input_update_menu_credits()` (input_menu.c) as the sole input path.
+- `src/screen/credits.c` — the shipping builder.
+- `src/project_info.h` — the one place the source URL is set.
 
 ### Helpers to use
 - `ui_create_subpage_root()` / `ui_create_subpage_panel()` / `ui_create_subpage_title()` / `ui_create_subpage_back_button()`
@@ -174,8 +195,15 @@ None — fully static content. `g_credits_root` holds the tree (built once, reus
 See `../../edge-states.md` section 14 (Credits).
 
 Additional screen-specific edge cases:
-- **Single builder** — two builders exist today (`ui_build_credits` + `ui_build_credits_legacy`); `game_draw_credits()` only uses the legacy one. Consolidate to avoid divergent trees.
-- **Text overflow** — longest line ("Assets from Balatro (c) LocalThunk") must fit the 320px panel at `text_size=0.6-0.7f`; no wrapping on PSP text.
+- **No personal handles** — do not put an individual's GitHub account in
+  `PSP_LATRO_GITHUB_URL`; the empty macro is the correct state until a project
+  handle exists.
+- **Text overflow** — each column is 204 px wide; no wrapping on PSP text. The
+  longest body line is ~33 characters at 0.65, about 100 px. A URL longer than
+  the column must be shortened rather than wrapped.
+- **Pool exhaustion** — if the two-column hbox cannot be built, the builder
+  falls back to a single-column page that still carries the attribution and the
+  source line; it must never omit "Not affiliated".
 - **Fan disclaimer** — keep both lines; they are the legal basis for the fan project.
 
 ---

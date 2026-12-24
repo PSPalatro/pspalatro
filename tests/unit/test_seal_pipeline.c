@@ -46,27 +46,30 @@ static int hand_add_card(int seal)
 void test_gold_seal_adds_money(void)
 {
     reset_state();
+    g_game_state.economy.wealth = 0;
 
-    /* Add 2 gold-sealed cards to hand */
+    /* Gold Seal is p_dollars on a SCORED card (card.lua:1069-1091): 2 scored
+     * gold-sealed cards pay $6, not held-hand cashout money. Authoritative
+     * handler regression: test_card_effect_audit.c — test_gold_seal_scoring_and_not_end_round. */
     hand_add_card(CARD_SEAL_GOLD);
     hand_add_card(CARD_SEAL_GOLD);
-    /* Add 1 non-gold card (should not count) */
     hand_add_card(CARD_SEAL_NONE);
+    g_game_state.played_hand.card_count = 3;
+    for (int i = 0; i < 3; i++)
+        g_game_state.played_hand.cards[i] = g_game_state.hand.cards[i];
 
-    /* Simulate the gold seal cash-out logic */
     int gold_count = 0;
-    for (int i = 0; i < g_game_state.hand.card_count; i++)
-    {
-        if (g_game_state.hand.cards[i]->seal == CARD_SEAL_GOLD)
+    for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
+        if (g_game_state.played_hand.cards[i]->seal == CARD_SEAL_GOLD)
             gold_count++;
     }
     int money = gold_count * 3;
-    g_game_state.cashout.cash_out_value += money;
+    g_game_state.economy.wealth += money;
 
     assert(gold_count == 2);
     assert(money == 6);
-    assert(g_game_state.cashout.cash_out_value == 6);
-    printf("  PASS: Gold Seal $3 per held card (2 cards = $6)\n");
+    assert(g_game_state.economy.wealth == 6);
+    printf("  PASS: Gold Seal $3 per scored card (2 cards = $6)\n");
 }
 
 void test_gold_seal_no_gold(void)
@@ -178,14 +181,18 @@ void test_blue_seal_creates_planet(void)
     g_game_state.economy.consumable_slots = 10;
 
     hand_add_card(CARD_SEAL_BLUE);
+    g_game_state.scoring.last_poker_hand = GAME_POKER_HAND_PAIR;
 
-    /* Simulate the END_ROUND blue seal logic */
+    /* Reference Blue Seal creates the Planet for G.GAME.last_hand_played
+     * (card.lua:1048-1052), not a random planet. Authoritative handler
+     * regression: test_card_effect_audit.c — test_gold_blue_seals_end_of_round. */
     for (int i = 0; i < g_game_state.hand.card_count; i++)
     {
         if (g_game_state.hand.cards[i]->seal == CARD_SEAL_BLUE &&
             g_game_state.consumables.item_count < g_game_state.economy.consumable_slots)
         {
-            int pt = 0; // any planet type (we test existence, not type)
+            int pt = game_util_get_planet_type_of_poker_hand(g_game_state.scoring.last_poker_hand);
+            assert(pt == PLANET_TYPE_MERCURY);
             int idx = g_game_state.consumables.item_count;
             g_game_state.consumables.items[idx].type = ITEM_TYPE_PLANET;
             memset(&g_game_state.consumables.items[idx].planet, 0, sizeof(struct Planet));
@@ -196,7 +203,7 @@ void test_blue_seal_creates_planet(void)
 
     assert(g_game_state.consumables.item_count == 1);
     assert(g_game_state.consumables.items[0].type == ITEM_TYPE_PLANET);
-    printf("  PASS: Blue Seal creates 1 Planet consumable\n");
+    printf("  PASS: Blue Seal creates the last hand's Planet (Pair -> Mercury)\n");
 }
 
 void test_blue_seal_multiple(void)
@@ -234,12 +241,12 @@ void test_purple_seal_creates_tarot(void)
     g_game_state.economy.consumable_slots = 10;
 
     hand_add_card(CARD_SEAL_PURPLE);
+    g_game_state.hand.cards[0]->selected = true; /* Purple Seal fires on discard (card.lua:2255-2270) */
 
     for (int i = 0; i < g_game_state.hand.card_count; i++)
     {
-        if (g_game_state.hand.cards[i]->seal == CARD_SEAL_PURPLE &&
-            g_game_state.consumables.item_count < g_game_state.economy.consumable_slots)
-        {
+        if (g_game_state.hand.cards[i]->selected && g_game_state.hand.cards[i]->seal == CARD_SEAL_PURPLE &&
+            g_game_state.consumables.item_count < g_game_state.economy.consumable_slots) {
             int idx = g_game_state.consumables.item_count;
             g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
             memset(&g_game_state.consumables.items[idx].tarot, 0, sizeof(struct Tarot));
@@ -250,7 +257,7 @@ void test_purple_seal_creates_tarot(void)
 
     assert(g_game_state.consumables.item_count == 1);
     assert(g_game_state.consumables.items[0].type == ITEM_TYPE_TAROT);
-    printf("  PASS: Purple Seal creates 1 Tarot consumable\n");
+    printf("  PASS: discarded Purple Seal creates 1 Tarot consumable\n");
 }
 
 void test_purple_seal_full_consumables(void)
@@ -261,13 +268,13 @@ void test_purple_seal_full_consumables(void)
     g_game_state.consumables.item_count = 0;
 
     hand_add_card(CARD_SEAL_PURPLE);
+    g_game_state.hand.cards[0]->selected = true;
 
     int created = 0;
     for (int i = 0; i < g_game_state.hand.card_count; i++)
     {
-        if (g_game_state.hand.cards[i]->seal == CARD_SEAL_PURPLE &&
-            g_game_state.consumables.item_count < g_game_state.economy.consumable_slots)
-        {
+        if (g_game_state.hand.cards[i]->selected && g_game_state.hand.cards[i]->seal == CARD_SEAL_PURPLE &&
+            g_game_state.consumables.item_count < g_game_state.economy.consumable_slots) {
             created++;
         }
     }

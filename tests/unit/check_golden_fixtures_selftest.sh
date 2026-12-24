@@ -460,7 +460,7 @@ echo "=== #1606: the integration ref is resolved, never read off a remote's *nam
 # worker's worktree. `make test` was red there because the checker defaulted to the
 # NAME `github/main`: one remote's convention, not the line.
 S_ORIGIN="$WORK/origin-only"
-mk_scratch "$S_ORIGIN" origin https://github.com/PSPalatro/pspalatro.git tip
+mk_scratch "$S_ORIGIN" origin https://github.com/scotthawes/PSP-latro.git tip
 run_in "$S_ORIGIN/tests/unit/check_golden_fixtures.py" "$S_ORIGIN/golden/rec.json" "$S_ORIGIN/golden"
 check "passes in a checkout whose only remote is origin" "0" "$RC"
 if printf '%s' "$OUT" | grep -q "integration: origin/main"; then
@@ -487,7 +487,7 @@ fi
 # A remote named neither documented name, pointing at the canonical repository: the URL
 # is what makes it the line, so the anchors are judged against it.
 S_OTHER="$WORK/other-name"
-mk_scratch "$S_OTHER" gh https://github.com/PSPalatro/pspalatro.git tip
+mk_scratch "$S_OTHER" gh https://github.com/scotthawes/PSP-latro.git tip
 run_in "$S_OTHER/tests/unit/check_golden_fixtures.py" "$S_OTHER/golden/rec.json" "$S_OTHER/golden"
 check "resolves the canonical repository by URL, whatever the remote is named" "0" "$RC"
 if printf '%s' "$OUT" | grep -q "integration: gh/main"; then
@@ -499,7 +499,7 @@ fi
 # And the comparison still bites when the ref resolves: an anchor off the line fails with
 # no --integration at all, so the resolution did not disarm the check.
 S_STALE="$WORK/diverged"
-mk_scratch "$S_STALE" origin https://github.com/PSPalatro/pspalatro.git old
+mk_scratch "$S_STALE" origin https://github.com/scotthawes/PSP-latro.git old
 run_in "$S_STALE/tests/unit/check_golden_fixtures.py" "$S_STALE/golden/rec.json" "$S_STALE/golden"
 check "a diverged anchor still fails under auto-resolution" "1" "$RC"
 if printf '%s' "$OUT" | grep -q "is NOT an ancestor of"; then
@@ -549,7 +549,7 @@ check "an explicitly named ref that does not resolve still fails" "1" "$RC"
 # NOT, so the only thing under test is the reachability rule.
 
 BRANCH_SCRATCH="$WORK/branchline"
-mk_scratch "$BRANCH_SCRATCH" origin https://github.com/PSPalatro/pspalatro.git old
+mk_scratch "$BRANCH_SCRATCH" origin https://github.com/scotthawes/PSP-latro.git old
 # Two commits, chosen for what they are relative to the integration line and to the
 # line under test. The integration line in every scratch below is $OLD (mk_scratch
 # `old`), and the line under test is $TIP, with $OLD NOT an ancestor of $TIP — so:
@@ -698,7 +698,7 @@ prov_repo() {
   # The checker resolves an integration ref from the remotes; point it at this repo's
   # own history so check 8 has a line to judge reachability against.
   git -C "$d" update-ref refs/remotes/github/main "$PROV_LAND"
-  git -C "$d" remote add github https://github.com/PSPalatro/pspalatro.git
+  git -C "$d" remote add github https://github.com/scotthawes/PSP-latro.git
 }
 
 # sha256_of <path> — the frame's digest, for the record's own sha256 field.

@@ -7,7 +7,7 @@ tags: [verdict169]
 
 Verdict: PASS (post-merge verification)
 
-**PR:** [#1140](https://github.com/PSPalatro/pspalatro/pull/1140) — `fix: debug warp stepper controls non-functional` (MERGED)
+**PR:** [#1140](https://github.com/scotthawes/PSP-latro/pull/1140) — `fix: debug warp stepper controls non-functional` (MERGED)
 
 **Gates verified on main:**
 - make dev ✅

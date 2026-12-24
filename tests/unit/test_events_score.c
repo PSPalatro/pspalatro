@@ -15,6 +15,9 @@
 #include "global.h"
 #include "atlas.h"
 
+static double new_run_single_played_held(int played_enh, bool played_debuffed, int held_enh, bool held_debuffed,
+                                         unsigned seed);
+
 /* ── Full AutomatedEvent struct (mirrors automated_events.c:83-93) ──── */
 #define AUTO_EVENT_MAX_PARAMS 20
 struct AutomatedEvent {
@@ -349,8 +352,9 @@ __attribute__((weak)) int game_util_get_random_booster_card_edition(void) {
 }
 __attribute__((weak)) bool game_util_is_joker_debuffed(struct BossState *b, int idx) {
     (void)b;
-    (void)idx;
-    return false;
+    if (idx < 0 || idx >= g_game_state.jokers.joker_count)
+        return false;
+    return g_game_state.jokers.jokers[idx].debuffed;
 }
 __attribute__((weak)) int game_util_pick_boss_blind(int ante) {
     (void)ante;
@@ -600,6 +604,70 @@ static void test_no_hands_left_loses_the_run(void) {
     assert(g_game_state.scoring.score < PROBE_BLIND_TARGET);
     assert(g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_INGAME_LOST_END);
     printf("  PASS: score < blind with no hands left -> sub_stage=%d (LOST_END)\n", g_game_state.stage_state.sub_stage);
+}
+
+/* #2935: reference end_round() runs the Joker end-of-round loop, rental fees
+ * and perishable ticks on a LOST round too (state_events.lua:99-122), then
+ * skips only the held-card loop and cashout. Previously the C loss guard
+ * bypassed all of it. */
+static void test_lost_round_runs_end_round_jokers_rental_perishable(void) {
+    g_blind_target = PROBE_BLIND_TARGET;
+    reset_state();
+    game_init_logic();
+    g_game_state.stage_state.stage = GAME_STAGE_INGAME;
+    g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
+    g_game_state.run.ante = 1;
+    g_game_state.run.blind = GAME_BLIND_SMALL; /* target 300; hand scores 8 */
+    g_game_state.economy.wealth = 10;
+
+    int tb = add_joker(JOKER_TYPE_TURTLE_BEAN);
+    g_game_state.jokers.jokers[tb].param1 = 5;
+    int rent = add_joker(JOKER_TYPE_FOUR_FINGERS);
+    g_game_state.jokers.jokers[rent].rental = true;
+    int per = add_joker(JOKER_TYPE_SMEARED_JOKER);
+    g_game_state.jokers.jokers[per].perishable = true;
+    g_game_state.jokers.jokers[per].perishable_timer = 2;
+
+    static struct Card played, held;
+    memset(&played, 0, sizeof(played));
+    memset(&held, 0, sizeof(held));
+    played.rank = CARD_RANK_3;
+    played.suit = CARD_SUIT_HEARTS;
+    played.selected = true;
+    held.rank = CARD_RANK_2;
+    held.suit = CARD_SUIT_HEARTS;
+    held.enhancement = CARD_ENHANCEMENT_GOLD;
+    held.seal = CARD_SEAL_BLUE;
+    g_game_state.played_hand.cards[0] = &played;
+    g_game_state.played_hand.card_count = 1;
+    g_game_state.hand.cards[0] = &held;
+    g_game_state.hand.card_count = 1;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.scoring.scoring_card_count = 1;
+    g_game_state.scoring.current_hands = 0;
+    g_game_state.scoring.current_discards = 3;
+    g_game_state.scoring.score = 0;
+    g_game_state.scoring.current_base_chips = 5;
+    g_game_state.scoring.current_base_mult = 1;
+    g_game_state.scoring.last_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+
+    automated_event_push(AUTOMATED_EVENT_SCORE, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && guard++ < 400000)
+        automated_event_run();
+
+    assert(guard < 400000);
+    assert(g_game_state.scoring.score < PROBE_BLIND_TARGET);
+    assert(g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_INGAME_LOST_END);
+    /* End-of-round Joker effect ran on the lost round. */
+    assert(g_game_state.jokers.jokers[tb].param1 == 4);
+    /* Rental $3 charged; no held Gold $3 and no Blue Seal planet on a loss. */
+    assert(g_game_state.economy.wealth == 7);
+    assert(g_game_state.jokers.jokers[per].perishable_timer == 1);
+    assert(g_game_state.consumables.item_count == 0);
+    g_blind_target = 999999.0;
+    reset_state();
+    printf("  PASS: lost round runs end-round Joker, rental $3 and perishable tick; no held payout\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -1575,41 +1643,27 @@ static void test_cashout_green_deck_payoff(void) {
  *  ═══════════════════════════════════════════════════════════════════════ */
 
 /* ═══════════════════════════════════════════════════════════════════════
- *  Test (#854): losing hand with held Gold card still pays $3
- *  SCORE_HAND_2 (events_score.c) pays $3 per held Gold card and applies
- *  Mime retriggers on every hand, win or lose. The old projected-score
- *  shortcut jumped straight to DISCARD_DEALT_HAND when score < blind,
- *  skipping that income on failed hands.
+ *  #2934: Gold Card pays $3 only at end of a WON round, not after a losing
+ *  hand (card.lua:1034-1040; state_events.lua:92-122/171-233).
  *  ═══════════════════════════════════════════════════════════════════════ */
 
 static void test_losing_hand_gold_pays_money(void) {
-    reset_state();
-    g_game_state.economy.wealth = 0;
-    /* Failed hand: projected score below the blind target */
-    g_game_state.scoring.score = 0;
-    g_game_state.scoring.current_base_chips = 10;
-    g_game_state.scoring.current_base_mult = 2;
-    assert(g_game_state.scoring.score +
-               g_game_state.scoring.current_base_chips * g_game_state.scoring.current_base_mult <
-           game_get_current_blind_score());
+    g_blind_target = 999999.0;
+    double score = new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_GOLD, false, 42);
+    assert(score > 0);
+    assert(g_game_state.economy.wealth == 0); /* no end-of-round payout on a loss */
 
-    /* SCORE_HAND_2 gold payout: $3 per held Gold card (EVENT_CARD_LOCATION_HAND) */
-    push_add_score(0, 0, 0, 3, -1, EVENT_CARD_LOCATION_HAND, -1);
+    /* Winning round: held Gold Card pays $3; debuffed held Gold pays $0. */
+    g_blind_target = 1.0;
+    score = new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_GOLD, false, 42);
+    assert(score >= 1.0);
     assert(g_game_state.economy.wealth == 3);
-
-    /* Mime retrigger: held Gold card scores again → another $3 */
-    push_add_score(0, 0, 0, 3, -1, EVENT_CARD_LOCATION_HAND, -1);
-    assert(g_game_state.economy.wealth == 6);
-
-    /* Win/lose branch unchanged: payouts add money, not score — the hand
-     * is still a loser (score below blind), so DISCARD_DEALT_HAND still
-     * takes the draw/lose path. */
-    assert(g_game_state.scoring.score +
-               g_game_state.scoring.current_base_chips * g_game_state.scoring.current_base_mult <
-           game_get_current_blind_score());
-    assert(g_game_state.scoring.score == 0); /* money ≠ score */
-
-    printf("  PASS: losing hand gold payout → wealth=0→3→6 (paid despite loss)\n");
+    score = new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_GOLD, true, 42);
+    assert(score >= 1.0);
+    assert(g_game_state.economy.wealth == 0);
+    g_blind_target = 999999.0;
+    reset_state();
+    printf("  PASS: held Gold Card pays $3 only at round end; debuffed pays $0\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -1938,8 +1992,402 @@ static void test_baron_excludes_stone_king(void) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+ *  #2927: table-driven joker parity regressions through the REAL score path
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+static void score_hand_with_joker(int card_count, const int ranks[5], const int suits[5], const int enhancements[5],
+                                  int joker_type, int joker_param, bool debuff_joker, unsigned rng_seed) {
+    int scoring_cards[5];
+    int scoring_card_count = 0;
+
+    reset_state();
+    game_init_logic();
+    for (int i = 0; i < card_count; i++) {
+        golden_card(i, ranks[i], suits[i], enhancements ? enhancements[i] : CARD_ENHANCEMENT_NONE, CARD_EDITION_BASE);
+    }
+    g_game_state.scoring.current_poker_hand =
+        game_get_selected_poker_hand(g_golden_ptrs, card_count, scoring_cards, &scoring_card_count);
+    assert(g_game_state.scoring.current_poker_hand != GAME_POKER_HAND_NONE);
+    g_game_state.scoring.scoring_card_count = scoring_card_count;
+    for (int i = 0; i < scoring_card_count; i++)
+        g_golden_cards[scoring_cards[i]].selected = true;
+
+    g_game_state.played_hand.card_count = card_count;
+    for (int i = 0; i < card_count; i++)
+        g_game_state.played_hand.cards[i] = g_golden_played[i];
+
+    if (joker_type >= 0) {
+        int idx = add_joker(joker_type);
+        if (joker_param >= 0)
+            g_game_state.jokers.jokers[idx].param1 = joker_param;
+        g_game_state.jokers.jokers[idx].debuffed = debuff_joker;
+    }
+
+    game_util_rng_seed(rng_seed);
+    g_game_state.scoring.current_hands = 0; /* losing hand -> no DRAW */
+    g_game_state.scoring.current_discards = 3;
+    g_game_state.scoring.score = 0;
+    g_game_state.scoring.current_base_chips =
+        g_game_state.poker_hands.poker_hand_base_chips[g_game_state.scoring.current_poker_hand];
+    g_game_state.scoring.current_base_mult =
+        g_game_state.poker_hands.poker_hand_base_mult[g_game_state.scoring.current_poker_hand];
+
+    automated_event_push(AUTOMATED_EVENT_SCORE, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && g_game_state.scoring.score == 0 && guard++ < 200000)
+        automated_event_run();
+}
+
+/* Spare Trousers: full house also contains Two Pair in the reference
+ * evaluate_poker_hand (misc_functions.lua:504-519) and the card explicitly
+ * accepts Full House (card.lua:3414): +2 Mult when before-scoring runs. */
+static void test_spare_trousers_full_house(void) {
+    static const int ranks[5] = {CARD_RANK_3, CARD_RANK_3, CARD_RANK_7, CARD_RANK_7, CARD_RANK_7};
+    static const int suits[5] = {CARD_SUIT_HEARTS, CARD_SUIT_CLUBS, CARD_SUIT_DIAMONDS, CARD_SUIT_SPADES,
+                                 CARD_SUIT_HEARTS};
+    score_hand_with_joker(5, ranks, suits, NULL, JOKER_TYPE_SPARE_TROUSERS, 0, false, 42);
+    assert(g_game_state.jokers.jokers[0].param1 == 1); /* +1 counter -> +2 Mult */
+    /* Full House base 40 chips/4 mult + 3+3+7+7+7 = 67 chips; (+2) 6 mult => 402 */
+    assert(fabs(g_game_state.scoring.score - 402.0) < 1e-6);
+    reset_state();
+    printf("  PASS: Spare Trousers on Full House -> +2 Mult (67*6=402)\n");
+}
+
+/* Runner: reference chip_mod = 15 (game.lua:424; card.lua:3437-3443). */
+static void test_runner_gains_15(void) {
+    static const int ranks[5] = {CARD_RANK_6, CARD_RANK_7, CARD_RANK_8, CARD_RANK_9, CARD_RANK_10};
+    static const int suits[5] = {CARD_SUIT_CLUBS, CARD_SUIT_DIAMONDS, CARD_SUIT_SPADES, CARD_SUIT_HEARTS,
+                                 CARD_SUIT_CLUBS};
+    score_hand_with_joker(5, ranks, suits, NULL, JOKER_TYPE_RUNNER, 0, false, 42);
+    assert(g_game_state.jokers.jokers[0].param1 == 15);
+    /* Straight 30 chips/4 + 6+7+8+9+10=40 => 70; Runner +15 = 85; *4 = 340. */
+    assert(fabs(g_game_state.scoring.score - 340.0) < 1e-6);
+    reset_state();
+    printf("  PASS: Runner straight -> +15 Chips, score 85*4=340\n");
+}
+
+/* Vampire: extra=0.1x per enhanced scoring card removed (card.lua:3467-3485),
+ * so two enhanced cards give X1.2 not X1.1. */
+static void test_vampire_per_enhanced_card(void) {
+    static const int ranks[2] = {CARD_RANK_5, CARD_RANK_5};
+    static const int suits[2] = {CARD_SUIT_HEARTS, CARD_SUIT_CLUBS};
+    static const int enhancements[2] = {CARD_ENHANCEMENT_MULT, CARD_ENHANCEMENT_MULT};
+    score_hand_with_joker(2, ranks, suits, enhancements, JOKER_TYPE_VAMPIRE, 100, false, 42);
+    assert(g_game_state.jokers.jokers[0].param1 == 120); /* +10 per card removed */
+    assert(g_golden_cards[0].enhancement == CARD_ENHANCEMENT_NONE);
+    assert(g_golden_cards[1].enhancement == CARD_ENHANCEMENT_NONE);
+    /* Pair 10 chips/2 mult; two plain 5s = +10 chips => 20 chips; *X1.2 => 48. */
+    assert(fabs(g_game_state.scoring.score - 48.0) < 1e-6);
+    reset_state();
+    printf("  PASS: Vampire removed 2 enhancements -> X1.2, score 48\n");
+}
+
+/* Glass Joker: +0.75x per Glass Card shattered (game.lua:408 extra=0.75;
+ * card.lua:2649-2661). Find a seed where the 1/4 shatter occurs. */
+static void test_glass_joker_scoring_shatter(void) {
+    static const int ranks[1] = {CARD_RANK_10};
+    static const int suits[1] = {CARD_SUIT_SPADES};
+    static const int enhancements[1] = {CARD_ENHANCEMENT_GLASS};
+    bool broke = false;
+    for (unsigned seed = 1; seed <= 64 && !broke; seed++) {
+        score_hand_with_joker(1, ranks, suits, enhancements, JOKER_TYPE_GLASS_JOKER, 100, false, seed);
+        if (g_game_state.jokers.jokers[0].param1 != 100) {
+            assert(g_game_state.jokers.jokers[0].param1 == 175);
+            broke = true;
+        }
+    }
+    assert(broke);
+    reset_state();
+    printf("  PASS: Glass Joker scoring shatter -> +75 (100->175)\n");
+}
+
+/* Canio: +1.0x per face card destroyed at scoring (card.lua:2624-2648;
+ * config extra = 1, game.lua:527). A Glass face card shatters 1-in-4. */
+static void test_canio_scoring_shatter(void) {
+    static const int ranks[1] = {CARD_RANK_KING};
+    static const int suits[1] = {CARD_SUIT_SPADES};
+    static const int enhancements[1] = {CARD_ENHANCEMENT_GLASS};
+    bool broke = false;
+    for (unsigned seed = 1; seed <= 64 && !broke; seed++) {
+        score_hand_with_joker(1, ranks, suits, enhancements, JOKER_TYPE_CANIO, 100, false, seed);
+        if (g_game_state.jokers.jokers[0].param1 != 100) {
+            assert(g_game_state.jokers.jokers[0].param1 == 200); /* +1.0x */
+            broke = true;
+        }
+    }
+    assert(broke);
+    reset_state();
+    printf("  PASS: Canio scoring shatter -> +100 (100->200)\n");
+}
+
+/* Lucky Cat: debuffed copy does not gain 0.25x when a Lucky Card triggers. */
+static void test_lucky_cat_debuff_no_gain(void) {
+    static const int ranks[1] = {CARD_RANK_5};
+    static const int suits[1] = {CARD_SUIT_HEARTS};
+    static const int enhancements[1] = {CARD_ENHANCEMENT_LUCKY};
+    unsigned trigger_seed = 0;
+    for (unsigned seed = 1; seed <= 128; seed++) {
+        score_hand_with_joker(1, ranks, suits, enhancements, JOKER_TYPE_LUCKY_CAT, 100, false, seed);
+        if (g_game_state.jokers.jokers[0].param1 != 100) {
+            trigger_seed = seed;
+            assert(g_game_state.jokers.jokers[0].param1 == 125);
+            break;
+        }
+    }
+    assert(trigger_seed != 0);
+    score_hand_with_joker(1, ranks, suits, enhancements, JOKER_TYPE_LUCKY_CAT, 100, true, trigger_seed);
+    assert(g_game_state.jokers.jokers[0].param1 == 100);
+    reset_state();
+    printf("  PASS: Lucky Cat trigger +25; debuffed copy stays 100\n");
+}
+
+/* #2929: held-card enhancements must be silent when the held card is
+ * debuffed (Blind:debuff_card): Steel's x1.5, Gold Card's $3 payout, and
+ * Glass's shatter chance all start with `if self.debuff then return ... end`
+ * (card.lua:1013, 1035, 1334). */
+static double new_run_single_played_held(int played_enh, bool played_debuffed, int held_enh, bool held_debuffed,
+                                         unsigned seed) {
+    reset_state();
+    game_init_logic();
+    golden_card(0, CARD_RANK_10, CARD_SUIT_SPADES, played_enh, CARD_EDITION_BASE);
+    g_golden_cards[0].debuffed = played_debuffed;
+    g_golden_cards[0].selected = true;
+    golden_card(4, CARD_RANK_2, CARD_SUIT_HEARTS, held_enh, CARD_EDITION_BASE);
+    g_golden_cards[4].debuffed = held_debuffed;
+
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.scoring.scoring_card_count = 1;
+    g_game_state.played_hand.card_count = 1;
+    g_game_state.played_hand.cards[0] = &g_golden_cards[0];
+    g_game_state.hand.card_count = 1;
+    g_game_state.hand.cards[0] = &g_golden_cards[4];
+
+    game_util_rng_seed(seed);
+    g_game_state.scoring.current_hands = 0;
+    g_game_state.scoring.current_discards = 3;
+    g_game_state.scoring.score = 0;
+    g_game_state.scoring.current_base_chips = g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_HIGH_CARD];
+    g_game_state.scoring.current_base_mult = g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_HIGH_CARD];
+    automated_event_push(AUTOMATED_EVENT_SCORE, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && guard++ < 200000) {
+        struct AutomatedEvent *top = &g_automated_event_stack[g_automated_event_stack_pos];
+        if (top->event_id == AUTOMATED_EVENT_CASH_OUT)
+            break; // end-of-round ran before cashout; score is committed
+        automated_event_run();
+    }
+    assert(g_game_state.scoring.score != 0);
+    return g_game_state.scoring.score;
+}
+
+static int glass_sfx_count(void) {
+    int n = 0;
+    for (int id = SFX_GLASS; id <= SFX_GLASS6; id++)
+        n += g_sfx_plays[id];
+    return n;
+}
+
+static void test_debuffed_held_steel_gold_glass_guards(void) {
+    /* Steel: 10 spades high card = 15 chips * 1 mult. Held Steel x1.5 -> 22.5. */
+    double steel_on = new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_STEEL, false, 42);
+    double steel_debuff = new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_STEEL, true, 42);
+    assert(fabs(steel_on - 22.5) < 1e-6);
+    assert(fabs(steel_debuff - 15.0) < 1e-6);
+
+    /* Gold Card held: pays $3 at end of a WON round unless debuffed. */
+    g_blind_target = 1.0;
+    new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_GOLD, false, 42);
+    assert(g_game_state.economy.wealth == 3);
+    new_run_single_played_held(CARD_ENHANCEMENT_NONE, false, CARD_ENHANCEMENT_GOLD, true, 42);
+    assert(g_game_state.economy.wealth == 0);
+    g_blind_target = 999999.0;
+
+    /* Glass played card: find a seed where the 1-in-4 shatter fires, then the
+     * debuffed card at the same seed must never shatter. */
+    unsigned shatter_seed = 0;
+    for (unsigned seed = 1; seed <= 128; seed++) {
+        int before = glass_sfx_count();
+        new_run_single_played_held(CARD_ENHANCEMENT_GLASS, false, CARD_ENHANCEMENT_NONE, false, seed);
+        if (glass_sfx_count() > before) {
+            shatter_seed = seed;
+            break;
+        }
+    }
+    assert(shatter_seed != 0);
+    for (unsigned seed = 1; seed <= 32; seed++) {
+        int before = glass_sfx_count();
+        new_run_single_played_held(CARD_ENHANCEMENT_GLASS, true, CARD_ENHANCEMENT_NONE, false, seed);
+        assert(glass_sfx_count() == before);
+    }
+    reset_state();
+    printf("  PASS: debuffed held Steel/Gold and debuffed played Glass stay silent\n");
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
  *  Main
  *  ═══════════════════════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════════════════════
+ *  #2932: Observatory — X1.5 Mult per matching held Planet
+ *
+ *  card.lua:2295-2303: a Planet card in the consumable area with
+ *  used_vouchers.v_observatory gives Xmult_mod = 1.5 when its hand_type
+ *  matches context.scoring_name. state_events.lua:877-905 runs consumables
+ *  after Jokers in the joker_main pass. The old port skipped consumables.
+ * ═══════════════════════════════════════════════════════════════════════ */
+static double observatory_hand_score(int planet_count, int planet_type, int voucher) {
+    reset_state();
+    game_init_logic();
+    g_game_state.consumables.item_count = planet_count;
+    for (int i = 0; i < planet_count; i++) {
+        g_game_state.consumables.items[i].type = ITEM_TYPE_PLANET;
+        g_game_state.consumables.items[i].planet.type = (uint8_t)planet_type;
+        g_game_state.consumables.items[i].planet.edition = CARD_EDITION_BASE;
+    }
+    if (voucher) {
+        g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TELESCOPE);
+        g_game_state.modifiers.upgraded_voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_TELESCOPE);
+    }
+    golden_card(0, CARD_RANK_10, CARD_SUIT_SPADES, CARD_ENHANCEMENT_NONE, CARD_EDITION_BASE);
+    g_golden_cards[0].selected = true;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.scoring.scoring_card_count = 1;
+    g_game_state.played_hand.card_count = 1;
+    g_game_state.played_hand.cards[0] = &g_golden_cards[0];
+    return golden_run_score_coroutine();
+}
+
+static void test_observatory_planets_xmult(void) {
+    // 10S High Card: base 5 chips + 10 = 15, base 1 Mult.
+    // No voucher: 15. One matching Pluto (High Card): 15 * 1.5 = 22.5.
+    // Two matching Plutos: 15 * 1.5 * 1.5 = 33.75. Nonmatching Venus: 15.
+    assert(fabs(observatory_hand_score(1, PLANET_TYPE_PLUTO, 0) - 15.0) < 1e-6);
+    assert(fabs(observatory_hand_score(1, PLANET_TYPE_PLUTO, 1) - 22.5) < 1e-6);
+    assert(fabs(observatory_hand_score(2, PLANET_TYPE_PLUTO, 1) - 33.75) < 1e-6);
+    assert(fabs(observatory_hand_score(1, PLANET_TYPE_VENUS, 1) - 15.0) < 1e-6);
+    printf("  PASS: Observatory X1.5 per matching held Planet (1 -> 22.5, 2 -> 33.75), nonmatching/no voucher "
+           "unchanged\n");
+}
+
+/* ═══ #2933: boss effects through the real scoring coroutine ═══════════ */
+
+static struct Card g_bs_pair[2];
+
+static double boss_score_pair_case(int boss, int pair_level, int matador_count, bool give_space_joker, uint32_t seed) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = boss;
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_PAIR] = 10;
+    g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_PAIR] = 2;
+    g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] = 1;
+    if (pair_level > 1)
+        game_util_level_up_hand(GAME_POKER_HAND_PAIR, pair_level - 1);
+    memset(g_bs_pair, 0, sizeof(g_bs_pair));
+    for (int i = 0; i < 2; i++) {
+        g_bs_pair[i].rank = CARD_RANK_2;
+        g_bs_pair[i].suit = (uint8_t)i;
+        g_bs_pair[i].selected = true;
+        g_bs_pair[i].extra_chips = 0;
+    }
+    g_game_state.played_hand.card_count = 2;
+    g_game_state.played_hand.cards[0] = &g_bs_pair[0];
+    g_game_state.played_hand.cards[1] = &g_bs_pair[1];
+    g_game_state.scoring.scoring_card_count = 2;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    g_game_state.scoring.current_hands = 0;
+    g_game_state.scoring.current_discards = 3;
+    g_game_state.scoring.score = 0;
+    g_game_state.scoring.current_base_chips = g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_PAIR];
+    g_game_state.scoring.current_base_mult = g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_PAIR];
+    if (give_space_joker)
+        add_joker(JOKER_TYPE_SPACE_JOKER);
+    for (int i = 0; i < matador_count; i++)
+        add_joker(JOKER_TYPE_MATADOR);
+    if (seed)
+        game_util_rng_seed(seed);
+
+    automated_event_push(AUTOMATED_EVENT_SCORE, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && g_game_state.scoring.score == 0 && guard++ < 200000)
+        automated_event_run();
+    assert(g_game_state.scoring.score != 0);
+    return g_game_state.scoring.score;
+}
+
+static void test_boss_arm_levels_down_before_scoring(void) {
+    /* Pair level 2 = 25 chips / 3 mult. The Arm drops it to level 1 before
+       scoring (10/2), so the two 2s add 4 chips and score 14*2 = 28. */
+    double score = boss_score_pair_case(BOSS_TYPE_THE_ARM, 2, 0, false, 0);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 1);
+    assert(score == 28.0);
+    assert(g_game_state.boss.boss_triggered == true);
+    printf("  PASS: The Arm levels the hand down before scoring (Pair L2 -> L1, score 28)\n");
+}
+
+static void test_boss_flint_after_pre_score_joker(void) {
+    /* Find a seed whose first gameplay roll is < 1/4 so Space Joker levels
+       the Pair to L2 (25/3). Flint then halves the POST-pre-joker values:
+       chips floor(25*.5+.5)=13, mult floor(3*.5+.5)=2; +4 card chips ->
+       17*2 = 34. (Old order halved the L1 base first -> 5/1 +4 = 9.) */
+    uint32_t seed = 1;
+    for (; seed < 1000; seed++) {
+        game_util_rng_seed(seed);
+        if (game_util_chance_occurs(1, 4))
+            break;
+    }
+    assert(seed < 1000);
+    double score = boss_score_pair_case(BOSS_TYPE_THE_FLINT, 1, 0, true, seed);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 2);
+    assert(score == 34.0);
+    printf("  PASS: Flint modify_hand runs after pre-score jokers (Space Joker L2 -> 34)\n");
+}
+
+static void test_boss_matador_pays_once_per_matador(void) {
+    /* Arm triggers on Pair L2; two Matadors each pay $8 ($16 total). */
+    g_game_state.economy.wealth = 0;
+    double score = boss_score_pair_case(BOSS_TYPE_THE_ARM, 2, 2, false, 0);
+    assert(score == 28.0);
+    assert(g_game_state.economy.wealth == 16);
+    /* Level 1 Arm does not trigger; Matador pays nothing. */
+    g_game_state.economy.wealth = 0;
+    score = boss_score_pair_case(BOSS_TYPE_THE_ARM, 1, 2, false, 0);
+    assert(score == 28.0); /* base 10/2 + 4 chips = 28 */
+    assert(g_game_state.economy.wealth == 0);
+    printf("  PASS: Matador pays $8 per copy when the boss triggers and not when it doesn't\n");
+}
+
+static void test_boss_pillar_marks_all_played_cards(void) {
+    /* A played card that is NOT a scoring card is still marked
+       played_this_ante (reference play_cards_from_highlighted marks every
+       highlighted card); The Pillar then debuffs it. */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_PILLAR;
+    g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_HIGH_CARD] = 5;
+    g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_HIGH_CARD] = 1;
+    memset(g_bs_pair, 0, sizeof(g_bs_pair));
+    g_bs_pair[0].rank = CARD_RANK_2;
+    g_bs_pair[0].suit = CARD_SUIT_HEARTS;
+    g_bs_pair[0].selected = false;
+    g_game_state.played_hand.card_count = 1;
+    g_game_state.played_hand.cards[0] = &g_bs_pair[0];
+    g_game_state.scoring.scoring_card_count = 0;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.scoring.current_hands = 0;
+    g_game_state.scoring.current_discards = 3;
+    g_game_state.scoring.score = 0;
+    g_game_state.scoring.current_base_chips = 5;
+    g_game_state.scoring.current_base_mult = 1;
+    game_util_rng_seed(42);
+    automated_event_push(AUTOMATED_EVENT_SCORE, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && g_game_state.scoring.score == 0 && guard++ < 200000)
+        automated_event_run();
+    assert(g_bs_pair[0].played_this_ante == true);
+    assert(game_util_is_card_debuffed_by_boss(&g_bs_pair[0], BOSS_TYPE_THE_PILLAR));
+    printf("  PASS: Pillar marks every played card (non-scoring included) and debuffs it\n");
+}
 
 int main(void) {
     printf("── Golden Scripted Hands (#955) ──\n");
@@ -2022,9 +2470,28 @@ int main(void) {
     test_hands_left_draws_another();
     printf("\n");
     test_no_hands_left_loses_the_run();
+    test_lost_round_runs_end_round_jokers_rental_perishable();
 
     printf("\n── #2404 Baron Stone exclusion ──\n");
     test_baron_excludes_stone_king();
+
+    printf("\n── #2927 Table Joker Parity ──\n");
+    test_spare_trousers_full_house();
+    test_runner_gains_15();
+    test_vampire_per_enhanced_card();
+    test_glass_joker_scoring_shatter();
+    test_debuffed_held_steel_gold_glass_guards();
+    test_canio_scoring_shatter();
+    test_lucky_cat_debuff_no_gain();
+
+    printf("\n── #2932 Observatory ──\n");
+    test_observatory_planets_xmult();
+
+    printf("\n── #2933 Boss score/time effects ──\n");
+    test_boss_arm_levels_down_before_scoring();
+    test_boss_flint_after_pre_score_joker();
+    test_boss_matador_pays_once_per_matador();
+    test_boss_pillar_marks_all_played_cards();
 
     printf("\n=== All scoring pipeline tests passed ===\n");
     return 0;

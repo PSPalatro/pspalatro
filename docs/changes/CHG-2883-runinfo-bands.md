@@ -7,7 +7,7 @@ tags: [runinfo,layout]
 
 # CHG-2883-runinfo-bands
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2883
+Issue: https://github.com/scotthawes/PSP-latro/issues/2883
 Follow-up to: #2880
 Artefact: `docs/design/wireframes/runinfo-d1.html`
 Plan: `docs/plans/2880-runinfo.md`

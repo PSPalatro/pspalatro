@@ -329,6 +329,248 @@ int graphics_load_bmfont_from_file(const char *fnt_file, const char *tex_file) {
     return slot;
 }
 
+// ─── Runtime TTF font atlases (issue #2951) ─────────────────────────────────
+// m6x11plus.ttf is a 64-unit-grid pixel font: rasterise each used pixel size
+// with stb_truetype, threshold coverage to 1-bit (or keep native 16/32), and
+// upload as ABGR4444. Text is drawn 1:1 with GU_NEAREST; no fractional scaling.
+struct TtfBuildGlyph {
+    int x, y, w, h, xoff, yoff;
+    float adv;
+};
+
+static int ttf_next_pow2(int v) {
+    int p = 1;
+    while (p < v)
+        p <<= 1;
+    return p;
+}
+
+int graphics_load_ttf_font_from_archive(const char *archive_path, int px, int cutoff, int full_cmap) {
+    int slot = 0;
+    while (slot < MAX_FONTS && g_fonts[slot].in_use)
+        slot++;
+    if (slot >= MAX_FONTS)
+        return -1;
+
+    size_t ttf_size = 0;
+    uint8_t *ttf_buf = archive_load_file_entry(archive_path, &ttf_size);
+    if (!ttf_buf || ttf_size == 0)
+        return -1;
+
+    stbtt_fontinfo info;
+    int offset = stbtt_GetFontOffsetForIndex(ttf_buf, 0);
+    if (!stbtt_InitFont(&info, ttf_buf, offset)) {
+        free(ttf_buf);
+        return -1;
+    }
+
+    int asc, desc, linegap;
+    stbtt_GetFontVMetrics(&info, &asc, &desc, &linegap);
+    float scale = stbtt_ScaleForPixelHeight(&info, (float)px);
+    int max_cp = full_cmap ? (TTF_MAX_CP - 1) : 126;
+
+    struct TtfBuildGlyph *boxes = (struct TtfBuildGlyph *)calloc(TTF_MAX_CP, sizeof(*boxes));
+    int *order = (int *)malloc(TTF_MAX_CP * sizeof(int));
+    if (!boxes || !order) {
+        free(boxes);
+        free(order);
+        free(ttf_buf);
+        return -1;
+    }
+
+    int maxw = 1;
+    for (int c = 32; c <= max_cp; c++) {
+        if (full_cmap && c > 126 && stbtt_FindGlyphIndex(&info, c) == 0)
+            continue;
+        int adv, lsb;
+        stbtt_GetCodepointHMetrics(&info, c, &adv, &lsb);
+        boxes[c].adv = (float)adv * scale;
+        int x0, y0, x1, y1;
+        stbtt_GetCodepointBitmapBox(&info, c, scale, scale, &x0, &y0, &x1, &y1);
+        boxes[c].w = x1 - x0;
+        boxes[c].h = y1 - y0;
+        boxes[c].xoff = x0;
+        boxes[c].yoff = y0;
+        if (boxes[c].w > maxw)
+            maxw = boxes[c].w;
+    }
+
+    // Shelf-pack tallest glyphs first so rows waste less vertical space.
+    int norder = 0;
+    for (int c = 32; c <= max_cp; c++)
+        if (boxes[c].w > 0 && boxes[c].h > 0)
+            order[norder++] = c;
+    for (int i = 1; i < norder; i++) {
+        int c = order[i], j = i - 1;
+        while (j >= 0 && boxes[order[j]].h < boxes[c].h) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = c;
+    }
+
+    int bestW = 0, bestH = 0, bestArea = 0x7fffffff;
+    for (int W = ttf_next_pow2(maxw + 2); W <= 512; W <<= 1) {
+        int x = 1, y = 1, rowH = 0, ok = 1;
+        for (int oi = 0; oi < norder; oi++) {
+            int c = order[oi];
+            int w = boxes[c].w, h = boxes[c].h;
+            if (x + w + 1 > W) {
+                x = 1;
+                y += rowH + 1;
+                rowH = 0;
+            }
+            if (y + h + 1 > 512) {
+                ok = 0;
+                break;
+            }
+            x += w + 1;
+            if (h > rowH)
+                rowH = h;
+        }
+        if (!ok)
+            continue;
+        int H = ttf_next_pow2(y + rowH + 1);
+        if (W * H < bestArea) {
+            bestArea = W * H;
+            bestW = W;
+            bestH = H;
+        }
+    }
+    if (!bestW) {
+        free(boxes);
+        free(order);
+        free(ttf_buf);
+        return -1;
+    }
+
+    int x = 1, y = 1, rowH = 0;
+    for (int oi = 0; oi < norder; oi++) {
+        int c = order[oi];
+        int w = boxes[c].w, h = boxes[c].h;
+        if (x + w + 1 > bestW) {
+            x = 1;
+            y += rowH + 1;
+            rowH = 0;
+        }
+        boxes[c].x = x;
+        boxes[c].y = y;
+        x += w + 1;
+        if (h > rowH)
+            rowH = h;
+    }
+
+    // Build the ABGR4444 atlas directly (no RGBA staging copy): white opaque
+    // 0xFFFF for ink, white transparent 0x0FFF for padding.
+    uint16_t *atlas16 = (uint16_t *)malloc((size_t)bestW * bestH * 2);
+    unsigned char *scratch = (unsigned char *)malloc((size_t)bestW * bestH);
+    if (!atlas16 || !scratch) {
+        free(atlas16);
+        free(scratch);
+        free(boxes);
+        free(order);
+        free(ttf_buf);
+        return -1;
+    }
+    for (int i = 0; i < bestW * bestH; i++)
+        atlas16[i] = 0x0FFF;
+    for (int oi = 0; oi < norder; oi++) {
+        int c = order[oi];
+        int w = boxes[c].w, h = boxes[c].h;
+        stbtt_MakeCodepointBitmap(&info, scratch, w, h, w, scale, scale, c);
+        for (int j = 0; j < h; j++) {
+            const unsigned char *src = scratch + j * w;
+            uint16_t *dst = atlas16 + (size_t)(boxes[c].y + j) * bestW + boxes[c].x;
+            for (int i = 0; i < w; i++) {
+                unsigned char cov = src[i];
+                if (cutoff > 0)
+                    cov = (cov >= cutoff) ? 255 : 0;
+                dst[i] = cov ? 0xFFFF : 0x0FFF;
+            }
+        }
+    }
+    free(scratch);
+    free(order);
+    free(ttf_buf);
+
+    uint8_t *swizzled = (uint8_t *)memalign(16, (size_t)bestW * bestH * 2);
+    if (!swizzled) {
+        free(atlas16);
+        free(boxes);
+        return -1;
+    }
+    swizzle_fast(swizzled, (const uint8_t *)atlas16, (unsigned)bestW * 2, (unsigned)bestH);
+    free(atlas16);
+
+    int tex_slot = 0;
+    while (tex_slot < MAX_TEXTURES && g_textures[tex_slot].in_use)
+        tex_slot++;
+    if (tex_slot >= MAX_TEXTURES) {
+        free(swizzled);
+        free(boxes);
+        return -1;
+    }
+    g_textures[tex_slot].in_use = true;
+    g_textures[tex_slot].owns_data = true;
+    g_textures[tex_slot].width = bestW;
+    g_textures[tex_slot].height = bestH;
+    g_textures[tex_slot].data = swizzled;
+    g_textures[tex_slot].format = GU_PSM_4444;
+    hal_kernel_dcache_writeback_invalidate_all();
+    g_texture_count++;
+    texture_stats_slot_add(bestW, bestH, GU_PSM_4444, true);
+    int tex = tex_slot;
+
+    struct Font *f = &g_fonts[slot];
+    memset(f, 0, sizeof(*f));
+    f->in_use = true;
+    f->is_ttf = true;
+    f->is_bmfont = false;
+    f->texture = tex;
+    f->ttf_px = px;
+    // Match the old BMFont cap-top offsets so top-aligned labels do not move
+    // down when the TTF face has extra ascender leading.
+    switch (px) {
+    case 8:
+        f->ttf_y_adjust = 0;
+        break;
+    case 11:
+        f->ttf_y_adjust = -1;
+        break;
+    case 16:
+        f->ttf_y_adjust = -2;
+        break;
+    case 21:
+        f->ttf_y_adjust = -3;
+        break;
+    case 32:
+        f->ttf_y_adjust = -6;
+        break;
+    default:
+        f->ttf_y_adjust = 0;
+        break;
+    }
+    f->ttf_scale = scale;
+    f->ttf_asc = (float)asc * scale;
+    f->ttf_desc = (float)desc * scale;
+    f->ttf_linegap = (float)linegap * scale;
+    f->width = (int)ceilf(f->ttf_asc - f->ttf_desc + f->ttf_linegap);
+    f->height = f->width;
+    for (int c = 0; c < TTF_MAX_CP; c++) {
+        f->ttf_x[c] = (int16_t)boxes[c].x;
+        f->ttf_y[c] = (int16_t)boxes[c].y;
+        f->ttf_w[c] = (uint8_t)boxes[c].w;
+        f->ttf_h[c] = (uint8_t)boxes[c].h;
+        f->ttf_xoff[c] = (int16_t)boxes[c].xoff;
+        f->ttf_yoff[c] = (int16_t)boxes[c].yoff;
+        f->ttf_adv[c] = boxes[c].adv;
+    }
+    free(boxes);
+    if (slot >= g_font_count)
+        g_font_count = slot + 1;
+    return slot;
+}
+
 // Shared with host quad-capture tests; still submits through the existing batch.
 #include "graphics_text.inc"
 
@@ -1231,6 +1473,10 @@ void graphics_draw_rotated_solid_quad(float x, float y, float w, float h, float 
 float graphics_get_text_advance(int font, const char *text, float size) {
     if (font < 0 || font >= g_font_count || !text)
         return 0.0f;
+    if (g_fonts[font].is_ttf) {
+        int face = graphics_ttf_pick_face(font, size);
+        return graphics_ttf_text_advance(&g_fonts[face], text);
+    }
     float total = 0.0f;
     float cell_w = size * (float)g_fonts[font].width;
     const unsigned char *p = (const unsigned char *)text;
@@ -1249,6 +1495,12 @@ float graphics_get_text_advance(int font, const char *text, float size) {
 float graphics_get_text_height(int font, float size) {
     if (font < 0 || font >= g_font_count)
         return size * 8.0f;
+    if (g_fonts[font].is_ttf) {
+        int face = graphics_ttf_pick_face(font, size);
+        struct Font *f = &g_fonts[face];
+        float lh = f->ttf_asc - f->ttf_desc + f->ttf_linegap;
+        return lh > 0.0f ? lh : (float)f->width;
+    }
     float h = (float)g_fonts[font].height;
     if (h <= 0.0f)
         h = 8.0f;
@@ -1260,24 +1512,13 @@ float graphics_get_text_height(int font, float size) {
 void graphics_draw_text_center(int font, const char *text, float x, float y, float size, uint32_t color) {
     if (font < 0 || font >= g_font_count)
         return;
-    // Center text: compute advance and shift start position
     float total_width = graphics_get_text_advance(font, text, size);
+    float start_x = floorf(x - total_width / 2.0f);
+    float start_y = graphics_text_center_top(font, y, size);
     if (g_fonts[font].is_bmfont) {
-        float start_x = floorf(x - total_width / 2.0f);
-        // Character center is at baseline + yoff + height/2.
-        // For uppercase BMFont glyphs this ≈ baseline - base/2, so:
-        // center = baseline - base/2  →  baseline = center + base/2
-        // BUT our yoff is positive (downward), so the visual center is
-        // at baseline + yoff + height/2 = baseline + base/2 when yoff≈0,height≈base.
-        //
-        // For this font: yoff=0, height=base → center = baseline + base/2
-        // → baseline = center - base/2
-        float start_y = floorf(y - ((float)g_fonts[font].bm_base * size / 2.0f));
         graphics_draw_text_bmfont(font, text, start_x, start_y, size, color);
         return;
     }
-    float start_x = floorf(x - (total_width / 2.0f));
-    float start_y = floorf(y - (g_fonts[font].height * size / 2.0f));
     graphics_draw_text(font, text, start_x, start_y, size, color);
 }
 
@@ -1286,13 +1527,13 @@ void graphics_draw_text_center(int font, const char *text, float x, float y, flo
 // then once with the requested color on top.
 
 // Forward declarations needed by shadow functions
-static float graphics_get_formatted_text_advance(int font, const char *text, void *item);
+static float graphics_get_formatted_text_advance(int font, const char *text, void *item, float size);
 
 void graphics_draw_text_center_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color,
                                            uint32_t shadow_color) {
     float total_width = graphics_get_text_advance(font, text, size);
     float start_x = floorf(x - (total_width / 2.0f));
-    float start_y = floorf(y - (g_fonts[font].height * size / 2.0f));
+    float start_y = graphics_text_center_top(font, y, size);
     graphics_draw_text_with_shadow(font, text, start_x, start_y, size, color, shadow_color);
 }
 
@@ -1307,63 +1548,67 @@ void graphics_draw_text_formatted_with_shadow(int font, const char *text, void *
 
 void graphics_draw_text_formatted_center_with_shadow(int font, const char *text, void *item, float x, float y,
                                                      float size, uint32_t color, uint32_t shadow_color) {
-    float total_advance = graphics_get_formatted_text_advance(font, text, item);
-    float start_x = floorf(x - (total_advance * size / 2.0f));
-    float start_y = floorf(y - (g_fonts[font].height * size / 2.0f));
+    float total_advance = graphics_get_formatted_text_advance(font, text, item, size);
+    float start_x = floorf(x - total_advance / 2.0f);
+    float start_y = graphics_text_center_top(font, y, size);
     graphics_draw_text_formatted_with_shadow(font, text, item, start_x, start_y, size, color, shadow_color);
 }
 
-// Compute total advance width for formatted text at size=1.0
-// Handles # color codes and #j/#t substitution
-static float graphics_get_formatted_text_advance(int font, const char *text, void *item) {
+// Convert formatted text (# colour/background codes, #j/#t substitution) to
+// plain text using the #2766 grammar: codes are one character wide.
+static void graphics_format_to_plain(const char *text, void *item, char *plain, int cap) {
+    int pi = 0;
+    const unsigned char *fp = (const unsigned char *)text;
+    while (*fp && pi < cap - 1) {
+        if (*fp != '#') {
+            plain[pi++] = *fp++;
+            continue;
+        }
+        fp++; // past '#'
+        if (*fp == 0)
+            break;
+        if (*fp == '#') { // ## -> literal #
+            plain[pi++] = '#';
+            fp++;
+            continue;
+        }
+        char code = *fp++;
+        if (code == 'j' || code == 't') {
+            char val[32] = "";
+            if (code == 'j')
+                game_util_get_joker_hint_value((struct Joker *)item, val, sizeof(val));
+            else
+                game_util_get_tarot_hint_value((struct Tarot *)item, val, sizeof(val));
+            for (const char *v = val; *v && pi < cap - 1; v++)
+                plain[pi++] = *v;
+        }
+        // every other code (0-9, '-', c/d/e/f/g) is a colour/background marker
+    }
+    plain[pi] = '\0';
+}
+
+// Compute total advance width for formatted text at the given size.
+static float graphics_get_formatted_text_advance(int font, const char *text, void *item, float size) {
+    static char plain[256];
+    graphics_format_to_plain(text, item, plain, sizeof(plain));
+    if (font >= 0 && font < g_font_count && g_fonts[font].is_ttf)
+        return graphics_get_text_advance(font, plain, size);
     float total = 0.0f;
     float cell_w = (float)g_fonts[font].width;
-    const unsigned char *p = (const unsigned char *)text;
-    while (*p) {
-        unsigned char c = *p;
-        if (c == '#') {
-            p++;
-            if (*p == 0)
-                break;
-            c = *p;
-            switch (c) {
-            case 'j':
-            case 't': {
-                char str[32];
-                if (c == 'j')
-                    game_util_get_joker_hint_value((struct Joker *)item, str, sizeof(str));
-                if (c == 't')
-                    game_util_get_tarot_hint_value((struct Tarot *)item, str, sizeof(str));
-                const unsigned char *s = (const unsigned char *)str;
-                while (*s) {
-                    unsigned char sc = *s;
-                    float adv = g_fonts[font].advances[(int)sc];
-                    if (adv <= 0.0f)
-                        adv = cell_w;
-                    total += adv;
-                    s++;
-                }
-                break;
-            }
-            default:
-                break; // color/background codes consume no width
-            }
-        } else {
-            float adv = g_fonts[font].advances[(int)c];
-            if (adv <= 0.0f)
-                adv = cell_w;
-            total += adv;
-        }
-        p++;
+    for (const unsigned char *p = (const unsigned char *)plain; *p; p++) {
+        float adv = g_fonts[font].advances[(int)*p];
+        if (adv <= 0.0f)
+            adv = cell_w;
+        total += adv * size;
     }
     return total;
 }
 
 void graphics_draw_text_formatted_center(int font, const char *text, void *item, float x, float y, float size,
                                          uint32_t color) {
-    float total_advance = graphics_get_formatted_text_advance(font, text, item);
-    float start_x = floorf(x - (total_advance * size / 2.0f));
-    float start_y = floorf(y - (g_fonts[font].height * size / 2.0f));
+    float total_advance = graphics_get_formatted_text_advance(font, text, item, size);
+    float start_x = floorf(x - total_advance / 2.0f);
+    float start_y = graphics_text_center_top(font, y, size);
     graphics_draw_text_formatted(font, text, item, start_x, start_y, size, color);
 }
 
@@ -1375,45 +1620,14 @@ void graphics_draw_text_formatted(int font, const char *text, void *item, float 
     if (font < 0 || font >= g_font_count || !text)
         return;
 
-    // BMFont fallback: strip format codes and render as plain text
-    if (font >= 0 && font < g_font_count && g_fonts[font].is_bmfont) {
-        // #2766: the codes are ONE character wide (#3 + text + #-), the same
-        // grammar graphics_draw_text_formatted() already parses. This used to
-        // skip everything up to the next '#' and then to a '-', which ate the
-        // text inside a colour span — every joker/tarot hint lost its numbers
-        // ("+50 Chips" rendered as " Chips") — and dropped #j/#t values
-        // entirely, so a joker's computed amount never appeared either.
+    // TTF/BMFont fallback: strip format codes and render as plain text (#2766).
+    if (g_fonts[font].is_bmfont || g_fonts[font].is_ttf) {
         static char plain[256];
-        int pi = 0;
-        const unsigned char *fp = (const unsigned char *)text;
-        while (*fp && pi < 255) {
-            if (*fp != '#') {
-                plain[pi++] = *fp++;
-                continue;
-            }
-            fp++; // past '#'
-            if (*fp == 0)
-                break;
-            if (*fp == '#') { // ## -> literal #
-                plain[pi++] = '#';
-                fp++;
-                continue;
-            }
-            char code = *fp++;
-            if (code == 'j' || code == 't') {
-                char val[32] = "";
-                if (code == 'j')
-                    game_util_get_joker_hint_value((struct Joker *)item, val, sizeof(val));
-                else
-                    game_util_get_tarot_hint_value((struct Tarot *)item, val, sizeof(val));
-                for (const char *v = val; *v && pi < 255; v++)
-                    plain[pi++] = *v;
-            }
-            // every other code (0-9, '-', c/d/e/f/g) is a colour or background
-            // marker and consumes just itself: the text after it is content.
-        }
-        plain[pi] = '\0';
-        graphics_draw_text_bmfont(font, plain, x, y, size, color);
+        graphics_format_to_plain(text, item, plain, sizeof(plain));
+        if (g_fonts[font].is_ttf)
+            graphics_draw_text(font, plain, x, y, size, color);
+        else
+            graphics_draw_text_bmfont(font, plain, x, y, size, color);
         return;
     }
 

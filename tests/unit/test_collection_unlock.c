@@ -52,6 +52,7 @@ static void reset_state(void)
     g_profiles[0].high_score_ante = 0;
     g_profiles[0].high_score_money = 0;
     g_profiles[0].high_score_hand = 0.0;
+    g_profiles[0].voucher_unlocks = 0;
 }
 
 /* Mark the first n jokers as discovered (run-scoped mirror). */
@@ -328,6 +329,245 @@ static void test_discovery_total(void)
     printf("  PASS: game_discovery_total fixed point over deck unlocks\n");
 }
 
+/* #2941: the atlas u,v mapping in game_data.c must match the licensed
+ * reference (game.lua pos={x,y}); a wrong row makes the collection/shop draw
+ * another card's art for a discovered entry. */
+static void test_card_atlas_mapping(void) {
+    static const struct {
+        int type;
+        int u, v;
+    } jokers[] = {
+        {JOKER_TYPE_SHOWMAN, 6, 5},        {JOKER_TYPE_FLOWERPOT, 0, 6},       {JOKER_TYPE_WEE_JOKER, 0, 0},
+        {JOKER_TYPE_THE_IDOL, 6, 7},       {JOKER_TYPE_SEEING_DOUBLE, 4, 4},   {JOKER_TYPE_MATADOR, 4, 5},
+        {JOKER_TYPE_HIT_THE_ROAD, 8, 5},   {JOKER_TYPE_INVISIBLE_JOKER, 1, 7}, {JOKER_TYPE_SATELLITE, 8, 7},
+        {JOKER_TYPE_SHOOT_THE_MOON, 2, 6}, {JOKER_TYPE_DRIVERS_LICENSE, 0, 7}, {JOKER_TYPE_CARTOMANCER, 7, 3},
+        {JOKER_TYPE_ASTRONOMER, 2, 7},     {JOKER_TYPE_BURNT_JOKER, 3, 7},
+    };
+    for (size_t i = 0; i < sizeof(jokers) / sizeof(jokers[0]); i++) {
+        const struct JokerType *jt = &g_joker_types[jokers[i].type];
+        assert(jt->u == jokers[i].u && jt->v == jokers[i].v);
+    }
+    static const struct {
+        int type;
+        const char *name;
+        int u, v;
+    } vouchers[] = {
+        {VOUCHER_TYPE_OVERSTOCK_PLUS, "Overstock Plus", 0, 1},
+        {VOUCHER_TYPE_CLEARANCE_SALE_PLUS, "Liquidation", 3, 1},
+        {VOUCHER_TYPE_HONE_PLUS, "Glow Up", 4, 1},
+        {VOUCHER_TYPE_REROLL_SURPLUS_PLUS, "Reroll Glut", 0, 3},
+        {VOUCHER_TYPE_CRYSTAL_BALL_PLUS, "Omen Globe", 2, 3},
+        {VOUCHER_TYPE_TELESCOPE_PLUS, "Observatory", 3, 3},
+        {VOUCHER_TYPE_GRABBER_PLUS, "Nacho Tong", 5, 1},
+        {VOUCHER_TYPE_WASTEFUL_PLUS, "Recyclomancy", 6, 1},
+        {VOUCHER_TYPE_TAROT_MERCHANT_PLUS, "Tarot Tycoon", 1, 1},
+        {VOUCHER_TYPE_PLANET_MERCHANT_PLUS, "Planet Tycoon", 2, 1},
+        {VOUCHER_TYPE_SEED_MONEY_PLUS, "Money Tree", 1, 3},
+        {VOUCHER_TYPE_BLANK_PLUS, "Antimatter", 7, 1},
+        {VOUCHER_TYPE_MAGIC_TRICK_PLUS, "Illusion", 4, 3},
+        {VOUCHER_TYPE_HIEROGLYPH_PLUS, "Petroglyph", 5, 3},
+        {VOUCHER_TYPE_DIRECTORS_CUT_PLUS, "Retcon", 6, 3},
+        {VOUCHER_TYPE_PAINT_BRUSH_PLUS, "Palette", 7, 3},
+    };
+    for (size_t i = 0; i < sizeof(vouchers) / sizeof(vouchers[0]); i++) {
+        const struct VoucherType *vt = &g_voucher_types[vouchers[i].type];
+        assert(vt->u == vouchers[i].u && vt->v == vouchers[i].v);
+        assert(strcmp(vt->name, vouchers[i].name) == 0);
+    }
+    printf("  PASS: joker and voucher atlas coordinates/names match the reference\n");
+}
+
+/* #2976: collection cells follow the reference P_CENTER_POOLS order fields,
+ * not the C enum order, and locked/discovery lookups map the same cell. */
+static void test_collection_reference_mapping(void) {
+    printf("── test_collection_reference_mapping ──\n");
+    reset_state();
+
+    /* Planets: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune,
+     * Pluto, Planet X, Ceres, Eris (game.lua:538-558, order 1..12). */
+    static const int planet_order[PLANET_TYPE_COUNT] = {
+        PLANET_TYPE_MERCURY, PLANET_TYPE_VENUS,    PLANET_TYPE_EARTH,  PLANET_TYPE_MARS,
+        PLANET_TYPE_JUPITER, PLANET_TYPE_SATURN,   PLANET_TYPE_URANUS, PLANET_TYPE_NEPTUNE,
+        PLANET_TYPE_PLUTO,   PLANET_TYPE_PLANET_X, PLANET_TYPE_CERES,  PLANET_TYPE_ERIS,
+    };
+    for (int i = 0; i < PLANET_TYPE_COUNT; i++)
+        assert(game_collection_item_id(2, i) == planet_order[i]);
+
+    /* Vouchers: base/Plus pairs interleaved (game.lua:597-628). */
+    for (int i = 0; i < VOUCHER_TYPE_COUNT; i++) {
+        int want = (i % 2 == 0) ? (i / 2) : (16 + i / 2);
+        assert(game_collection_item_id(5, i) == want);
+    }
+
+    /* Boosters: Arcana, Celestial, Standard, Buffoon, Spectral; 32 distinct
+     * reference pack cells (game.lua:669-701). */
+    for (int i = 0; i < 32; i++) {
+        int type = 0, size = 0, image = 0;
+        assert(game_collection_booster_at(i, &type, &size, &image));
+        int want_type, want_size, want_image;
+        if (i < 8) {
+            want_type = BOOSTER_PACK_TYPE_ARCANA;
+            if (i < 4) {
+                want_size = BOOSTER_PACK_SIZE_NORMAL;
+                want_image = i;
+            } else if (i < 6) {
+                want_size = BOOSTER_PACK_SIZE_JUMBO;
+                want_image = i - 4;
+            } else {
+                want_size = BOOSTER_PACK_SIZE_MEGA;
+                want_image = i - 6;
+            }
+        } else if (i < 16) {
+            want_type = BOOSTER_PACK_TYPE_CELESTIAL;
+            int k = i - 8;
+            if (k < 4) {
+                want_size = BOOSTER_PACK_SIZE_NORMAL;
+                want_image = k;
+            } else if (k < 6) {
+                want_size = BOOSTER_PACK_SIZE_JUMBO;
+                want_image = k - 4;
+            } else {
+                want_size = BOOSTER_PACK_SIZE_MEGA;
+                want_image = k - 6;
+            }
+        } else if (i < 24) {
+            want_type = BOOSTER_PACK_TYPE_STANDARD;
+            int k = i - 16;
+            if (k < 4) {
+                want_size = BOOSTER_PACK_SIZE_NORMAL;
+                want_image = k;
+            } else if (k < 6) {
+                want_size = BOOSTER_PACK_SIZE_JUMBO;
+                want_image = k - 4;
+            } else {
+                want_size = BOOSTER_PACK_SIZE_MEGA;
+                want_image = k - 6;
+            }
+        } else if (i < 28) {
+            want_type = BOOSTER_PACK_TYPE_BUFFOON;
+            int k = i - 24;
+            want_size = k < 2 ? BOOSTER_PACK_SIZE_NORMAL : (k == 2 ? BOOSTER_PACK_SIZE_JUMBO : BOOSTER_PACK_SIZE_MEGA);
+            want_image = k < 2 ? k : 0;
+        } else {
+            want_type = BOOSTER_PACK_TYPE_SPECTRAL;
+            int k = i - 28;
+            want_size = k < 2 ? BOOSTER_PACK_SIZE_NORMAL : (k == 2 ? BOOSTER_PACK_SIZE_JUMBO : BOOSTER_PACK_SIZE_MEGA);
+            want_image = k < 2 ? k : 0;
+        }
+        assert(type == want_type && size == want_size && image == want_image);
+    }
+    assert(!game_collection_booster_at(32, NULL, NULL, NULL));
+    assert(game_booster_valid_images(BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL) == 4);
+    assert(game_booster_valid_images(BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_JUMBO) == 2);
+    assert(game_booster_valid_images(BOOSTER_PACK_TYPE_SPECTRAL, BOOSTER_PACK_SIZE_MEGA) == 1);
+
+    /* Blinds: Small, Big, then 28 bosses by order (game.lua:268-301). */
+    static const int blind_ids[COLLECTION_BLIND_COUNT] = {
+        0,
+        1,
+        2 + BOSS_TYPE_THE_HOOK,
+        2 + BOSS_TYPE_THE_OX,
+        2 + BOSS_TYPE_THE_HOUSE,
+        2 + BOSS_TYPE_THE_WALL,
+        2 + BOSS_TYPE_THE_WHEEL,
+        2 + BOSS_TYPE_THE_ARM,
+        2 + BOSS_TYPE_THE_CLUB,
+        2 + BOSS_TYPE_THE_FISH,
+        2 + BOSS_TYPE_THE_PSYCHIC,
+        2 + BOSS_TYPE_THE_GOAD,
+        2 + BOSS_TYPE_THE_WATER,
+        2 + BOSS_TYPE_THE_WINDOW,
+        2 + BOSS_TYPE_THE_MANACLE,
+        2 + BOSS_TYPE_THE_EYE,
+        2 + BOSS_TYPE_THE_MOUTH,
+        2 + BOSS_TYPE_THE_PLANT,
+        2 + BOSS_TYPE_THE_SERPENT,
+        2 + BOSS_TYPE_THE_PILLAR,
+        2 + BOSS_TYPE_THE_NEEDLE,
+        2 + BOSS_TYPE_THE_HEAD,
+        2 + BOSS_TYPE_THE_TOOTH,
+        2 + BOSS_TYPE_THE_FLINT,
+        2 + BOSS_TYPE_THE_MARK,
+        2 + BOSS_TYPE_AMBER_ACORN,
+        2 + BOSS_TYPE_VERDANT_LEAF,
+        2 + BOSS_TYPE_VIOLET_VESSEL,
+        2 + BOSS_TYPE_CRIMSON_HEART,
+        2 + BOSS_TYPE_CERULEAN_BELL,
+    };
+    static const int blind_rows[COLLECTION_BLIND_COUNT] = {
+        0, 1, 7, 2, 3, 9, 10, 11, 4, 5, 12, 13, 14, 6, 8, 17, 18, 19, 15, 16, 20, 21, 22, 24, 23, 27, 28, 29, 25, 26,
+    };
+    for (int i = 0; i < COLLECTION_BLIND_COUNT; i++) {
+        assert(game_collection_blind_id(i) == blind_ids[i]);
+        assert(game_collection_blind_atlas_row(i) == blind_rows[i]);
+    }
+
+    /* Decks sort unlocked first (order - (unlocked and 100 or 0)):
+     * fresh Red only; with Blue (discover 20) and Magic (win Red) unlocked,
+     * Red, Blue, Magic come before the still-locked Yellow. */
+    assert(game_collection_item_id(4, 0) == BACK_DECK_RED);
+    assert(game_collection_item_is_locked(4, 0) == false);
+    assert(game_collection_item_is_locked(4, 1) == true);
+    discover_jokers(20);
+    g_profiles[0].max_stake[BACK_DECK_RED] = 0;
+    assert(game_collection_item_id(4, 0) == BACK_DECK_RED);
+    assert(game_collection_item_id(4, 1) == BACK_DECK_BLUE);
+    assert(game_collection_item_id(4, 2) == BACK_DECK_MAGIC);
+    assert(game_collection_item_id(4, 3) == BACK_DECK_YELLOW);
+
+    /* Locked vs unlocked/then-undiscovered for jokers and vouchers. */
+    reset_state();
+    assert(game_collection_item_is_locked(0, JOKER_TYPE_JOKER) == false);
+    assert(game_collection_item_is_locked(0, JOKER_TYPE_MR_BONES) == true);
+    assert(game_collection_item_known(0, JOKER_TYPE_JOKER) == false);
+    assert(game_collection_item_known(0, JOKER_TYPE_MR_BONES) == false);
+    assert(game_collection_item_is_locked(5, 0) == false); /* Overstock */
+    assert(game_collection_item_is_locked(5, 1) == true);  /* Overstock Plus */
+    g_game_state.discoveries.discovered_jokers[JOKER_TYPE_JOKER] = 1;
+    assert(game_collection_item_known(0, JOKER_TYPE_JOKER) == true);
+
+    /* Booster discovery tracks the 32 reference art variants in the existing
+     * per-(type,size) profile byte bitmask. */
+    reset_state();
+    assert(game_discovery_count(9) == 0);
+    game_mark_booster_variant_discovered(BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 2);
+    assert(game_discovery_count(9) == 1);
+    assert(game_collection_item_known(9, 2) == true);
+    assert(game_collection_item_known(9, 0) == false);
+    assert(g_profiles[0].discovered_boosters[BOOSTER_PACK_TYPE_ARCANA * BOOSTER_PACK_SIZE_COUNT +
+                                             BOOSTER_PACK_SIZE_NORMAL] == (1u << 2));
+    game_mark_booster_variant_discovered(BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 6);
+    assert(game_discovery_count(9) == 1); /* canonical image 6 % 4 == 2, idempotent */
+    game_mark_booster_variant_discovered(BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_JUMBO, 1);
+    assert(game_discovery_count(9) == 2);
+    assert(game_collection_item_known(9, 13) == true);
+    game_mark_booster_discovered(BOOSTER_PACK_TYPE_BUFFOON, BOOSTER_PACK_SIZE_NORMAL);
+    assert(game_discovery_count(9) == 3);
+    assert(game_collection_item_known(9, 24) == true && game_collection_item_known(9, 25) == false);
+
+    /* Blind discovery slots map to the reference-ordered cells: The Wall is
+     * cell 5; The Fish (the last reference boss) shares storage slot 2. */
+    reset_state();
+    game_mark_blind_discovered(GAME_BLIND_BOSS, BOSS_TYPE_THE_WALL);
+    assert(game_collection_item_known(11, 5) == true);
+    assert(game_collection_item_known(11, 2) == false); /* The Hook */
+    game_mark_blind_discovered(GAME_BLIND_BOSS, BOSS_TYPE_THE_FISH);
+    assert(game_collection_item_known(11, 9) == true);
+
+    /* Enhancements/seals are not discovery-gated in the reference collection;
+     * editions include the base cell, and the non-base cells remain masked. */
+    reset_state();
+    assert(game_collection_item_known(6, 0) == true);
+    assert(game_collection_item_known(7, 0) == true);
+    assert(game_collection_item_known(8, 0) == true);  /* Base */
+    assert(game_collection_item_known(8, 1) == false); /* Foil */
+    game_mark_edition_discovered(CARD_EDITION_FOIL);
+    assert(game_collection_item_known(8, 1) == true);
+    assert(game_collection_item_id(8, 1) == CARD_EDITION_FOIL);
+
+    printf("PASS: collection cells map to reference order and discovery slots\n");
+}
+
 int main(void)
 {
     test_deck_gates();
@@ -339,6 +579,10 @@ int main(void)
     test_card_mod_discovery();
     printf("\n");
     test_discovery_total();
+    printf("\n");
+    test_card_atlas_mapping();
+    printf("\n");
+    test_collection_reference_mapping();
     printf("\n");
     printf("ALL COLLECTION/UNLOCK TESTS PASSED\n");
     return 0;

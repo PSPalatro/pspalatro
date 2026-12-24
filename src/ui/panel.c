@@ -31,11 +31,14 @@ _Static_assert(PANEL_OWNED_ROW_X == 108, "owned row starts at 108 (panel.md §1)
 _Static_assert(PANEL_TABLE_X == 112 && PANEL_TABLE_Y == 82, "table is the panel's top edge (ingame.md §8)");
 _Static_assert(PANEL_TABLE_W == 300 && PANEL_TABLE_H == PANEL_RECT_H,
                "the play area is the whole panel (ingame.md §8)");
-_Static_assert(PANEL_RAIL_W == 154 && PANEL_RAIL_X == 185, "the rail is 154 wide, centred (ingame.md §8)");
-_Static_assert(PANEL_RAIL_Y + PANEL_RAIL_H + PANEL_RAIL_INSET == SCREEN_HEIGHT,
-               "the rail sits one inset above the screen's bottom edge");
-_Static_assert(PANEL_RAIL_Y - PANEL_RAIL_H >= PANEL_HAND_Y_CHOOSING + CARD_HEIGHT,
-               "the rail's row is below the choosing hand, so the two never overlap");
+// #2744: prototype B geometry is fractional (reference units × 272/12.9); these
+// asserts pin the integer pixel bounds and the band endpoints the tests use.
+_Static_assert(PANEL_RAIL_BUTTONS == 4, "Play Hand, Rank, Suit and Discard are the four controls");
+_Static_assert((int)PANEL_RAIL_X == 178 && (int)PANEL_RAIL_W == 166 && (int)PANEL_RAIL_Y == 223 &&
+                   (int)PANEL_RAIL_H == 37,
+               "the rail root is 166.6 × 37.9 at 178.7,223.5, centred in 53 (ingame.md §5d)");
+_Static_assert(PANEL_HAND_Y_CHOOSING == 171 && PANEL_HAND_Y_SCORING == 217,
+               "the choosing hand sits 0.3u above the rail; the scoring hand keeps its 6 px inset");
 
 // ── 60/65/66 and 61 (#2550), judged against the spec literals ───────────────
 _Static_assert(PANEL_OWNED_ROW_X == 108 && PANEL_OWNED_ROW_Y == 4 && PANEL_OWNED_ROW_W == 368 &&
@@ -217,10 +220,11 @@ void panel_lock_sync_scoring(void) {
 
 // ── The hand's travel between its bands (#2744) ─────────────────────────────
 // The hand no longer leaves the play area, so the old drop into 54 is gone. What
-// is left is the move between its two bands — 184 while choosing, 217 while a
+// is left is the move between its two bands — 171 while choosing, 217 while a
 // hand scores — and it runs BOTH ways: down when the scoring lock arms, back up
-// when the pass ends. One clock, one pair of endpoints, so the arrange path and
-// the per-frame update cannot disagree about where the hand is.
+// when the pass ends (#2744 moved the choosing band up 13 px for the reference
+// rail). One clock, one pair of endpoints, so the arrange path and the per-frame
+// update cannot disagree about where the hand is.
 static int s_travel_frame = -1; // -1 = settled in the current band
 static float s_travel_from;
 static float s_travel_to;
@@ -581,9 +585,9 @@ void ui_panel_update_play_area(struct UINode *root, const PlayAreaContents *cont
         n->userdata2 = 0;
         n->visible = scoring && contents->played_count > 0;
     }
-    // The rail is hidden for the WHOLE scoring pass: its row and the scoring
-    // hand's band overlap by 15 px, so showing both would draw the buttons over
-    // the cards. That is load-bearing, not cosmetic.
+    // The rail is hidden for the WHOLE scoring pass: its row (223.5..261.4)
+    // overlaps the scoring hand's band (217..263), so showing both would draw
+    // the buttons over the cards. That is load-bearing, not cosmetic.
     if ((n = ui_find_by_id(root, UI_ID_PANEL_TABLE_RAIL)) != NULL)
         n->visible = !scoring;
 }

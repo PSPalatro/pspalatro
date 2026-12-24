@@ -7,7 +7,7 @@ tags: [shop,editions,odds]
 
 # CHG-2894-standard-pack-editions
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2894
+Issue: https://github.com/scotthawes/PSP-latro/issues/2894
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md` §Adjacent: editions
 
 | Field | Value |

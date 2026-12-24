@@ -7,7 +7,7 @@ tags: [collection,tooltip,layout]
 
 # CHG-2863-tooltip-height
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2863
+Issue: https://github.com/scotthawes/PSP-latro/issues/2863
 
 ## The fault
 

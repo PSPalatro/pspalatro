@@ -188,11 +188,6 @@ static int detect_four_of_a_kind(struct CardIndex selected_cards[], int card_cou
                 scoring_cards[2] = selected_cards[i-1].index;
                 scoring_cards[3] = selected_cards[i].index;
                 *scoring_cards_count = 4;
-                if (card_is_stone(selected_cards[0].card))
-                {
-                    scoring_cards[4] = selected_cards[0].index;
-                    *scoring_cards_count = 5;
-                }
                 return GAME_POKER_HAND_FOUR_OF_A_KIND;
             }
         }
@@ -350,14 +345,6 @@ static int detect_three_of_a_kind(struct CardIndex selected_cards[], int card_co
                 scoring_cards[1] = selected_cards[i-1].index;
                 scoring_cards[2] = selected_cards[i].index;
                 *scoring_cards_count = 3;
-                for (int j = 0; j < card_count - 3; j++)
-                {
-                    if (card_is_stone(selected_cards[j].card))
-                    {
-                        scoring_cards[*scoring_cards_count] = selected_cards[j].index;
-                        *scoring_cards_count = *scoring_cards_count + 1;
-                    }
-                }
                 return GAME_POKER_HAND_THREE_OF_A_KIND;
             }
         }
@@ -384,11 +371,6 @@ static int detect_two_pair(struct CardIndex selected_cards[], int card_count, in
                 scoring_cards[2] = selected_cards[i-1].index;
                 scoring_cards[3] = selected_cards[i].index;
                 *scoring_cards_count = 4;
-                if (card_is_stone(selected_cards[0].card))
-                {
-                    scoring_cards[4] = selected_cards[0].index;
-                    *scoring_cards_count = 5;
-                }
                 return GAME_POKER_HAND_TWO_PAIR;
             }
         }
@@ -419,14 +401,6 @@ static int detect_pair(struct CardIndex selected_cards[], int card_count, int sc
             scoring_cards[0] = selected_cards[i-1].index;
             scoring_cards[1] = selected_cards[i].index;
             *scoring_cards_count = 2;
-            for (int j = 0; j < card_count - 2; j++)
-            {
-                if (card_is_stone(selected_cards[j].card))
-                {
-                    scoring_cards[*scoring_cards_count] = selected_cards[j].index;
-                    *scoring_cards_count = *scoring_cards_count + 1;
-                }
-            }
             return GAME_POKER_HAND_PAIR;
         }
     }
@@ -438,14 +412,6 @@ static int detect_high_card(struct CardIndex selected_cards[], int card_count, i
     if (card_count <= 0) return GAME_POKER_HAND_NONE;
     scoring_cards[0] = selected_cards[card_count-1].index;
     *scoring_cards_count = 1;
-    for (int j = 0; j < card_count - 1; j++)
-    {
-        if (card_is_stone(selected_cards[j].card))
-        {
-            scoring_cards[*scoring_cards_count] = selected_cards[j].index;
-            *scoring_cards_count = *scoring_cards_count + 1;
-        }
-    }
     return GAME_POKER_HAND_HIGH_CARD;
 }
 

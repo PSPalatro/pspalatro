@@ -94,7 +94,7 @@ The four quotes are verbatim `git show --format=%B <sha>` output.
 
 ## Notes
 
-- All four commits are authored by `PSPalatro <scottlhawes@gmail.com>` between
+- All four commits are authored by `scotthawes <scottlhawes@gmail.com>` between
   2026-10-02 and 2026-10-04.
 - `w-1990`'s commit is headed `rescue(#2024): game_default_input_zone honours its
   arguments`; the branch name and the issue the commit serves disagree. The audit

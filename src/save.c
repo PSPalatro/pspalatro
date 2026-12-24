@@ -149,6 +149,11 @@ static void save_sync_filesystem(void) {
 }
 
 bool save_commit_atomic(const char *dst, const char *tmp) {
+#ifdef SAVE_WRITES_DISABLED
+    (void)dst;
+    (void)tmp;
+    return true; // #2961: diagnostic builds never rewrite player save data
+#endif
     char bak[160];
     snprintf(bak, sizeof(bak), "%s.bak", dst);
 
@@ -180,6 +185,10 @@ bool save_commit_atomic(const char *dst, const char *tmp) {
 // leaves the blob missing on next boot, which used to silently reset it to
 // defaults.
 void save_recover_backup(const char *path) {
+#ifdef SAVE_WRITES_DISABLED
+    (void)path;
+    return;
+#endif
     char bak[160];
     snprintf(bak, sizeof(bak), "%s.bak", path);
     if (!save_path_exists(path) && save_path_exists(bak))
@@ -189,6 +198,10 @@ void save_recover_backup(const char *path) {
 // Replace a corrupt <path> with the backup (path is bad; bak is the last
 // good save). Returns false when there is no backup to restore.
 bool save_restore_backup(const char *path) {
+#ifdef SAVE_WRITES_DISABLED
+    (void)path;
+    return false;
+#endif
     char bak[160];
     snprintf(bak, sizeof(bak), "%s.bak", path);
     if (!save_path_exists(bak))
@@ -204,6 +217,14 @@ bool save_restore_backup(const char *path) {
 // surface as failure, never as a silently truncated file that loads as
 // "valid but corrupt".
 bool save_blob(const char *path, uint32_t magic, uint32_t version, const void *payload, size_t payload_size) {
+#ifdef SAVE_WRITES_DISABLED
+    (void)path;
+    (void)magic;
+    (void)version;
+    (void)payload;
+    (void)payload_size;
+    return true; // #2961: no-op in diagnostic/capture builds
+#endif
     if (!save_ensure_dir())
         return false;
     char tmp[256];
@@ -267,8 +288,38 @@ size_t save_struct_size(uint32_t file_version) {
     // the first field it did not have (#2751 added the v15 boundary: without
     // it, a v14 save would be read at the pre-v13 size and its rng payload
     // would fail the checksum).
-    if (file_version >= 16)
+    if (file_version >= 22)
         return sizeof(struct SaveData);
+    if (file_version >= 21) {
+        // v21 ended at card_played_ante_bits; v22 appends the tag run counters.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, run_hands_played_total) + align - 1) & ~(align - 1);
+    }
+    if (file_version >= 20) {
+        // v20 ended at ecto_minus; v21 appends boss_uses and card_played_ante_bits.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, boss_uses) + align - 1) & ~(align - 1);
+    }
+    if (file_version >= 19) {
+        // v19 ended at run_planets_used; v20 appends ecto_minus.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, ecto_minus) + align - 1) & ~(align - 1);
+    }
+    if (file_version >= 18) {
+        // v18 ended at the tarot accounting ints; v19 appends run_planets_used.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, run_planets_used) + align - 1) & ~(align - 1);
+    }
+    if (file_version >= 17) {
+        // v17 ended at starting_deck_size; v18 appends run usage/accounting.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, used_tarot_mask) + align - 1) & ~(align - 1);
+    }
+    if (file_version >= 16) {
+        // v16 ended at struct SaveShop; v17 appends starting_deck_size.
+        const size_t align = _Alignof(struct SaveData);
+        return (offsetof(struct SaveData, starting_deck_size) + align - 1) & ~(align - 1);
+    }
     if (file_version >= 15) {
         // v15 ended at blind_states[GAME_BLIND_COUNT]. That array is not a
         // multiple of the struct's 8-byte alignment, so the v15 file was
@@ -359,8 +410,10 @@ bool save_read_verified(uint8_t **out_buf, uint32_t *out_size) {
         // size, and real v12 saves are genuinely smaller. Catches truncation
         // and garbage counts either way.
         size_t legacy_size = save_struct_size(file_version);
+        size_t cons_entry_size =
+            file_version >= 17 ? sizeof(struct SaveConsumableEntryV17) : sizeof(struct SaveConsumableEntry);
         uint32_t tail_expected = (uint32_t)save.joker_count * (uint32_t)sizeof(struct SaveJokerEntry) +
-                                 (uint32_t)save.consumable_count * (uint32_t)sizeof(struct SaveConsumableEntry) +
+                                 (uint32_t)save.consumable_count * (uint32_t)cons_entry_size +
                                  (uint32_t)save.card_count * (uint32_t)sizeof(struct SaveCardEntry);
         uint32_t expected_legacy = (uint32_t)legacy_size + tail_expected;
         uint32_t expected_current = (uint32_t)sizeof(struct SaveData) + tail_expected;
@@ -393,7 +446,9 @@ bool save_read_verified(uint8_t **out_buf, uint32_t *out_size) {
             return false;
         }
 
+#ifndef SAVE_WRITES_DISABLED
         remove(SAVE_PATH "save.dat.bak"); // load verified — stale backup gone
+#endif
         *out_buf = buf;
         *out_size = (uint32_t)actual_struct_size; // not sizeof(save): v12 files are 8 bytes shorter
         return true;

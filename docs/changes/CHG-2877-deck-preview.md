@@ -1,14 +1,15 @@
 ---
 type: doc
-status: in-progress
+status: done
 area: project
 tags: [deck-preview,layout]
 ---
 
 # CHG-2877-deck-preview
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2877
-Artefact: `docs/design/wireframes/deck-preview-d1.html`
+Issue: https://github.com/scotthawes/PSP-latro/issues/2877
+Prototype (throwaway branch `issue/2877-deck-preview-prototype`):
+`deck-preview-variants-v2.html in tools/prototype on that branch` — chosen variant B.
 Plan: `docs/plans/2877-deck-preview.md`
 
 ## Why the old page was unclear
@@ -36,11 +37,39 @@ The panel widened from 320x200 to 440x250, so the screen now spends the space th
 full-screen backdrop already covers. The offscreen buffer is 512x272, so 440x250
 samples inside it without stretching.
 
-## Still to do (recorded in the plan)
+## Variant B: hand-overlap suit rows
 
-- focus ring and tooltip on the new coordinates;
-- paging for a suit past 13 cards;
-- `docs/design/specs/ingame.md` updated to the new page.
+The owner trialled three new readable designs on a 68-card run (12-card pages,
+hand-overlap suit rows, single-card focus carousel) and chose **B**.
+
+- `src/deck_info_geometry.h` now defines four 30x41 card rows; each row's step
+  is `min(23 px, (area_w - card_w) / (count - 1))`, so any suit count fits
+  inside x 44..412 by deliberate overlap (rank/suit corners stay visible) and
+  short rows keep one centred axis.
+- `src/draw_deck_info.c`:
+  - the offscreen panel draws rows with the new hand slots; no shrink-to-fit
+    and no cap dropping cards;
+  - the overlay header shows `DECK`, `Full/Remaining · Base/Effective`, card
+    total, four suit icon counts and the rule;
+  - suit icons occupy the left gutter; the old rank/other stat columns are gone;
+  - a footer shows the selected card (or controls hint) and moves **Close** out
+    of the card grid to bottom-right;
+  - the focused card is still redrawn on top at its slot with the hint, and the
+    hint clamp now stays inside the screen.
+- The old rank/suit side-column draws were removed; tools/tests updated.
+
+## Verification
+
+- `make -C tests/unit test_deck_info_geometry` — all assertions pass
+- `bash scripts/gates/edit-gate.sh --base origin/main --budget 300` — build OK
+- `check-chg-record`, `check-doc-index`, `check-context`
+
+## Follow-up
+
+- Hardware look is the owner's; goldens are frozen (#2585) and were not
+  re-recorded.
+- `docs/design/specs/ingame.md` deck-info section can be updated with the final
+  variant B coordinates when the hardware pass lands.
 
 ## Coverage
 

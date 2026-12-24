@@ -19,7 +19,7 @@ tags: [ci, process, agents]
 
 ## Context
 
-`gh api repos/PSPalatro/pspalatro/actions/permissions` returns
+`gh api repos/scotthawes/PSP-latro/actions/permissions` returns
 `{"enabled": false}`. The last run of any workflow was **2026-10-16**. A pull
 request opened on 2026-10-22 reported `checks=0`, and none was ever going to
 appear — but four places in the corpus said otherwise:
@@ -77,7 +77,7 @@ the gate output the agent has to cite.
 
 ## Verification
 
-- [x] `gh api repos/PSPalatro/pspalatro/actions/permissions` → `{"enabled": false}` (the fact this change records)
+- [x] `gh api repos/scotthawes/PSP-latro/actions/permissions` → `{"enabled": false}` (the fact this change records)
 - [x] `gh pr checks 2574` → `no checks reported` (the symptom, reproduced)
 - [x] `grep -rn "four CI job conclusions" docs/` → nothing left
 - [x] `make check-docs` / `check-doc-index.py` → corpus ok

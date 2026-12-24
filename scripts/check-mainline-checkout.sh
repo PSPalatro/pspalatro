@@ -4,7 +4,7 @@
 # WHY THIS EXISTS (#1559)
 # `main` is what you type when you want to know whether a fix is present, and in a checkout
 # whose `main` is a local line it answers about the wrong commit with no visible sign. The
-# `psp-latro` board's default checkout (`$HOME/projects/psp-latro`) is exactly that:
+# `psp-latro` board's default checkout (`/Users/Scott/projects/psp-latro`) is exactly that:
 # `refs/heads/main` sat on a local line of direct kanban-worktree merges (`Merge branch
 # 'wt/...'`), 376 commits behind the live tip, while the checkout's only remote was named
 # `origin` — the working clone next to it, which tracks the same repository, names that remote

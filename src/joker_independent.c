@@ -21,7 +21,14 @@ static void joker_apply_scale(const struct JokerEffect *eff, int joker_idx,
             // — made Erosion SUBTRACT Mult, the opposite of its card text
             // ("+4 Mult for each card below starting deck size"). A shortfall is
             // never negative, so clamp at zero rather than tracking the sign.
-            int missing = 52 - g_game_state.full_deck.card_count;
+            // #2927: "starting deck size" is the run-start deck size
+            // (G.GAME.starting_deck_size; 40 for Abandoned, challenge decks,
+            // etc.), not a hardcoded 52. The 52 fallback covers host fixtures
+            // that zero g_game_state without game_init_logic().
+            int start = g_game_state.modifiers.starting_deck_size;
+            if (start <= 0)
+                start = 52;
+            int missing = start - g_game_state.full_deck.card_count;
             if (missing < 0)
                 missing = 0;
             *mult = 4 * missing;
@@ -45,6 +52,14 @@ static void joker_apply_scale(const struct JokerEffect *eff, int joker_idx,
             int v = CLAMP(g_game_state.economy.wealth, 0, icap);
             if (g_game_state.modifiers.no_interest) v = 0;
             *mult = (v / 5) * 4;
+            break;
+        }
+        case JS_BOOTSTRAPS: {
+            // #2927 reference (card.lua:4048-4052; game.lua:526):
+            // +2 Mult for every full $5 held, no interest cap / no_interest.
+            int dollars = g_game_state.economy.wealth;
+            if (dollars >= 5)
+                *mult = (dollars / 5) * 2;
             break;
         }
         case JS_RANDOM_RANGE:
@@ -122,7 +137,10 @@ static void joker_apply_scale(const struct JokerEffect *eff, int joker_idx,
                 case JP_DECK_HAS_STEEL:
                     for (int i = 0; i < g_game_state.full_deck.card_count; i++)
                         if (card_is_steel(g_game_state.full_deck.cards[i])) count++;
-                    if (eff->delta.xmult100) *xmult100 = count * eff->delta.xmult100;
+                    // #2927 reference (card.lua:3931-3936): Xmult_mod =
+                    // 1 + extra * steel_tally (extra = 0.2), not 0.2 * tally.
+                    if (count > 0 && eff->delta.xmult100)
+                        *xmult100 = 100 + count * eff->delta.xmult100;
                     break;
                 case JP_DECK_HAS_RANK:
                 {
@@ -170,8 +188,10 @@ void joker_run_end_hand_effect(int joker_idx)
     switch (type)
     {
         case JOKER_TYPE_ICE_CREAM: threshold = 0; destroy_flag = 0; break;
-        case JOKER_TYPE_SELTZER:   threshold = 0; destroy_flag = 1; break;
-        case JOKER_TYPE_RAMEN:     threshold = 100; destroy_flag = 2; break;
+        case JOKER_TYPE_SELTZER:
+            threshold = 0;
+            destroy_flag = 1;
+            break;
         default: return;
     }
 

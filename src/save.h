@@ -21,6 +21,17 @@
 #define SAVE_PATH SAVE_DIR "/"
 #endif
 
+// #2961: diagnostic/capture builds fabricate gameplay state (MEM_MEASURE marks
+// every discovery byte 0xFF to walk the full collection) and exit through the
+// same save-on-exit checkpoint as a player. With the same DISC_ID those writes
+// landed in the player's SAVEDATA directory, persisting a synthetic
+// collection.dat that unlocked discovery-gated decks with no play. These
+// builds are not a player session, so every save write is a successful no-op.
+#if defined(MEM_MEASURE) || defined(RENDER_TEST) || defined(INGAME_DUMP) || defined(CARD_VISUAL_TEST) ||               \
+    defined(BG_TUNE_SWEEP)
+#define SAVE_WRITES_DISABLED 1
+#endif
+
 // #2790: ensure SAVE_DIR exists before the first read/write. The PSP does not
 // create it for homebrew; without it every fopen under SAVE_PATH fails, so
 // settings/profile/collection/highscores/save.dat never persist. Idempotent;

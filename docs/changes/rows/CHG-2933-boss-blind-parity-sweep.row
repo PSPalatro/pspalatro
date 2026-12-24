@@ -1,0 +1,1 @@
+| 2933 | CHG-2933-boss-blind-parity-sweep.md | Audit all 28 reference Boss Blinds and 5 custom deviations; fix selection/avoidance, rewards, disable/lifecycle, score timing, Matador and SaveData v21 with host regressions | build agent | 2026-12-21 |

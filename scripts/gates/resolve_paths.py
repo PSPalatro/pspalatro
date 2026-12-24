@@ -39,6 +39,7 @@ def main() -> int:
     overlay = load("path-map.overlay.toml")
     prefixes = overlay.get("prefixes", {})
     files_build = overlay.get("files_build", {})
+    allowlist = overlay.get("allowlist", {})
 
     # Longest prefix first, so a specific rule always beats a broad one.
     ordered = sorted(prefixes.items(), key=lambda item: len(item[0]), reverse=True)
@@ -61,7 +62,13 @@ def main() -> int:
         # graph here and inventing one is a different change.
         if path.endswith((".h", ".hpp")) and path not in files:
             build = True if build is None else build
-            print("|".join([path, "1" if build else "0", "", "0"]))
+            print("|".join([path, "1" if build else "0", "", "0", ""]))
+            continue
+
+        # #2593: a known-uncovered source is build-only (not a gap), and its
+        # reason travels in the fifth field so edit-gate can name the list.
+        if path in allowlist and path not in files:
+            print("|".join([path, "1", "", "0", str(allowlist[path])]))
             continue
 
         if path in files:
@@ -88,6 +95,7 @@ def main() -> int:
             "1" if build else "0",
             ",".join(suites),
             "1" if gap else "0",
+            "",
         ]))
     return 0
 

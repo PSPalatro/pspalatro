@@ -19,14 +19,14 @@ tags: [template]
 
 ## Context
 
-[#2433](https://github.com/PSPalatro/PSP-Latro/issues/2433) surveyed the 118
+[#2433](https://github.com/scotthawes/PSP-Latro/issues/2433) surveyed the 118
 unlanded branches against `af75396d` and left **61 prune candidates**: 57 proved
 safe to drop (patch-identical or stale-tip) and 4 held for one human look. The 46
 refs the citation rule protects were removed before that count. That survey stops
 at the decision; it deletes nothing, and doing the deletion by hand is exactly the
 shape of the three ref losses #2452 was written for.
 
-The [#2622 rehearsal](https://github.com/PSPalatro/PSP-Latro/issues/2622) executed
+The [#2622 rehearsal](https://github.com/scotthawes/PSP-Latro/issues/2622) executed
 the delete path on a throwaway bare clone and found four things a naive batch gets
 wrong:
 

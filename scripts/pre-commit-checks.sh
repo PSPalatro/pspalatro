@@ -120,6 +120,12 @@ run_check "check-context" hard bash scripts/check-context.sh
 # fact, so it costs milliseconds to assert here.
 run_check "check-boot-order" hard python3 scripts/check-boot-order.py
 
+# ── boot screen layout ───────────────────────────────────────────────────────
+# #2739: the same screen must keep its margins and keep the footer out of the log's path.
+# Transient on screen, unlinked by every host suite, and the two faults it records were
+# literal pixels (x = 0, SCREEN_WIDTH - 126). Milliseconds to assert, so it is asserted here.
+run_check "check-boot-screen-layout" hard python3 scripts/check-boot-screen-layout.py
+
 # ── log path and exit flush ──────────────────────────────────────────────────
 # #2679: a build deployed under another folder name must still log beside its EBOOT, a failed
 # open must be visible, and the buffer must be flushed BEFORE hal_kernel_exit_game() returns
@@ -132,7 +138,15 @@ run_check "check-log-exit" hard python3 scripts/check-log-exit.py
 # "no uncommitted main.c changes" rule lives (a semgrep rule can match file text,
 # not changes), so dirty main.c arms it even for a docs-only commit.
 if [ "${C_H_STAGED:-0}" -gt 0 ] || [ "${MAIN_C_DIRTY:-0}" -gt 0 ]; then
-  run_check "semgrep-check" hard bash scripts/semgrep-check.sh
+  if command -v semgrep >/dev/null 2>&1; then
+    run_check "semgrep-check" hard bash scripts/semgrep-check.sh
+  else
+    # Local machines without semgrep still get the main.c coordination rule; the
+    # semgrep rule itself is reported as a skip rather than turning the whole lane
+    # permanently red and teaching agents to set PSP_LATRO_SKIP_FAST=1.
+    run_check "main.c gate" hard bash scripts/semgrep-check.sh --main-c-only
+    skip_row "semgrep-check" "semgrep not installed (main.c gate ran)"
+  fi
 else
   skip_row "semgrep-check" "no C/H staged, main.c clean"
 fi

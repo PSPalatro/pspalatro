@@ -7,408 +7,280 @@ tags: [boss,blinds]
 
 # Boss Blinds — Specification
 
-**Current** — Boss Blinds — Specification.
-**Purpose:** Defines all 28 Boss Blinds (23 regular + 5 Showdown), their effects, data tables, selection algorithm, reward logic, and implementation status against the Balatro wiki.
+**Current** — Boss Blinds — Specification, re-audited against the local licensed Balatro
+1.0.1n extraction in #2933.
+**Purpose:** Defines the 28 reference Boss Blinds (23 regular + 5 Showdown), their rules,
+selection, rewards, lifecycle hooks and persistence, and records the five port-only custom
+boss types.
 
-**Source:** `src/util_boss.c`, `src/game_types.h`, `src/events_score.c`, `src/events_actions.c`, `src/game.c`, `src/screen/blinds.c`
-**Wiki reference:** https://balatrowiki.org/w/Blinds_and_Antes
-
----
-
-## 1. Boss Types
-
-### Enum (`src/game_types.h:690-727`)
-
-```c
-#define BOSS_TYPE_NONE              -1
-// Regular bosses
-#define BOSS_TYPE_THE_WALL          0
-#define BOSS_TYPE_THE_FLINT         1
-#define BOSS_TYPE_THE_NEEDLE        2
-#define BOSS_TYPE_THE_WATER         3
-#define BOSS_TYPE_THE_MANACLE       4
-#define BOSS_TYPE_THE_PSYCHIC       5
-#define BOSS_TYPE_VIOLET_VESSEL     6   // Showdown boss
-#define BOSS_TYPE_THE_CLUB          7
-#define BOSS_TYPE_THE_GOAD          8
-#define BOSS_TYPE_THE_HEAD          9
-#define BOSS_TYPE_THE_WINDOW        10
-#define BOSS_TYPE_THE_PLANT         11
-#define BOSS_TYPE_THE_PILLAR        12
-#define BOSS_TYPE_THE_HOOK          13
-#define BOSS_TYPE_THE_TOOTH         14
-#define BOSS_TYPE_THE_ARM           15
-#define BOSS_TYPE_THE_OX            16
-#define BOSS_TYPE_THE_SERPENT       17
-#define BOSS_TYPE_THE_EYE           18
-#define BOSS_TYPE_THE_MOUTH         19
-#define BOSS_TYPE_CERULEAN_BELL     20  // Showdown boss
-#define BOSS_TYPE_CRIMSON_HEART     21  // Showdown boss
-#define BOSS_TYPE_AMBER_ACORN       22  // Showdown boss
-#define BOSS_TYPE_VERDANT_LEAF      23  // Showdown boss
-#define BOSS_TYPE_THE_HOUSE         24
-#define BOSS_TYPE_THE_MARK          25
-#define BOSS_TYPE_THE_WHEEL         26
-#define BOSS_TYPE_THE_FISH          27
-// Unused (kept for save compat, never selected)
-#define BOSS_TYPE_ULTRA_WALL     28
-#define BOSS_TYPE_BLACK_HOLE     29
-#define BOSS_TYPE_ECLIPSE        30
-#define BOSS_TYPE_ABYSS          31
-#define BOSS_TYPE_GAUNTLET       32
-
-#define BOSS_TYPE_COUNT          33
-```
+**Source:** `src/util_boss.c`, `src/game.c`, `src/events_score.c`, `src/events_actions.c`,
+`src/events_actions_shop_buy.c`, `src/events_actions_blind_booster.c`, `src/game_items.c`,
+`src/ui/sidebar.c`, `src/screen/blinds.c`, `src/tag.c`
+**Reference:** `game.lua:268-301` (`P_BLINDS`), `blind.lua`, `functions/common_events.lua:2326-2383`
+(`reset_blinds` / `get_new_boss`), `functions/state_events.lua`, `card.lua`.
+**Audit matrix:** [`docs/card-effect-audit-matrix.md`](../../card-effect-audit-matrix.md) — 28 `boss` rows.
 
 ---
 
-## 2. Boss Registry
+## 1. Reference roster
 
-### Data tables (`src/util_boss.c`)
+Regular bosses (`boss.showdown` absent): `order`, `mult`, `min` ante and `debuff` come from
+`game.lua:271-299`. Showdown bosses have `showdown = true`, `min = 10`, `max = 10` and pay $8.
 
-Three parallel arrays indexed by `BOSS_TYPE_*` enum value:
+| Boss | Enum | Kind | Min ante | Mult | Reward | Rule |
+|---|---|---|---|---|---|---|
+| The Wall | `BOSS_TYPE_THE_WALL` | regular | 2 | 4.0x | $5 | Extra large blind |
+| The Flint | `BOSS_TYPE_THE_FLINT` | regular | 2 | 2.0x | $5 | Base Chips/Mult halved after pre-score Jokers (`floor(x*0.5+0.5)`, min 1/0) |
+| The Needle | `BOSS_TYPE_THE_NEEDLE` | regular | 2 | 1.0x | $5 | Play only 1 hand |
+| The Water | `BOSS_TYPE_THE_WATER` | regular | 2 | 2.0x | $5 | Start with 0 discards |
+| The Manacle | `BOSS_TYPE_THE_MANACLE` | regular | 1 | 2.0x | $5 | -1 hand size; defeat/disable restores +1 (disable draws 1) |
+| The Psychic | `BOSS_TYPE_THE_PSYCHIC` | regular | 1 | 2.0x | $5 | Must play 5+ cards (`h_size_ge = 5`) |
+| The Club | `BOSS_TYPE_THE_CLUB` | regular | 1 | 2.0x | $5 | All Club-eligible cards debuffed |
+| The Goad | `BOSS_TYPE_THE_GOAD` | regular | 1 | 2.0x | $5 | All Spade-eligible cards debuffed |
+| The Head | `BOSS_TYPE_THE_HEAD` | regular | 1 | 2.0x | $5 | All Heart-eligible cards debuffed |
+| The Window | `BOSS_TYPE_THE_WINDOW` | regular | 1 | 2.0x | $5 | All Diamond-eligible cards debuffed |
+| The Plant | `BOSS_TYPE_THE_PLANT` | regular | 4 | 2.0x | $5 | All face cards debuffed (`is_face(true)`; Pareidolia applies) |
+| The Pillar | `BOSS_TYPE_THE_PILLAR` | regular | 1 | 2.0x | $5 | Cards played previously this ante are debuffed |
+| The Hook | `BOSS_TYPE_THE_HOOK` | regular | 1 | 2.0x | $5 | On play, discard 2 random held (unselected) cards with hook=true |
+| The Tooth | `BOSS_TYPE_THE_TOOTH` | regular | 3 | 2.0x | $5 | Lose $1 per played card, no $0 floor |
+| The Arm | `BOSS_TYPE_THE_ARM` | regular | 2 | 2.0x | $5 | Played hand level drops 1 before it scores (only if level > 1) |
+| The Ox | `BOSS_TYPE_THE_OX` | regular | 6 | 2.0x | $5 | Playing the round's most-played hand sets money to $0 |
+| The Serpent | `BOSS_TYPE_THE_SERPENT` | regular | 5 | 2.0x | $5 | After play or discard, draw `min(3, deck)` ignoring hand size |
+| The Eye | `BOSS_TYPE_THE_EYE` | regular | 3 | 2.0x | $5 | No repeat hand types this round |
+| The Mouth | `BOSS_TYPE_THE_MOUTH` | regular | 2 | 2.0x | $5 | Only one hand type may be played this round |
+| The House | `BOSS_TYPE_THE_HOUSE` | regular | 2 | 2.0x | $5 | First hand face down while no discard has been used |
+| The Mark | `BOSS_TYPE_THE_MARK` | regular | 2 | 2.0x | $5 | Face cards drawn face down |
+| The Wheel | `BOSS_TYPE_THE_WHEEL` | regular | 2 | 2.0x | $5 | Each drawn card has a 1-in-7 chance (Oops doubles) to stay face down |
+| The Fish | `BOSS_TYPE_THE_FISH` | regular | 2 | 2.0x | $5 | Cards drawn after each played hand stay face down |
+| Cerulean Bell | `BOSS_TYPE_CERULEAN_BELL` | Showdown | 8 / 16 / 24 ... | 2.0x | $8 | Forces one random hand card to stay highlighted |
+| Crimson Heart | `BOSS_TYPE_CRIMSON_HEART` | Showdown | 8 / 16 / 24 ... | 2.0x | $8 | Disables one random Joker every hand (excludes the previously disabled one when 2+ Jokers are held) |
+| Amber Acorn | `BOSS_TYPE_AMBER_ACORN` | Showdown | 8 / 16 / 24 ... | 2.0x | $8 | Flips all Jokers face down; shuffles them 3x when more than one |
+| Verdant Leaf | `BOSS_TYPE_VERDANT_LEAF` | Showdown | 8 / 16 / 24 ... | 2.0x | $8 | All playing cards debuffed until one Joker is sold |
+| Violet Vessel | `BOSS_TYPE_VIOLET_VESSEL` | Showdown | 8 / 16 / 24 ... | 6.0x | $8 | Very large blind |
 
-| Array | Type | Index |
-|-------|------|-------|
-| `g_boss_names[BOSS_TYPE_COUNT]` | `const char*` | Display name |
-| `g_boss_desc[BOSS_TYPE_COUNT][3]` | `const char*` | Two-line description (`[2]` reserved, always NULL) |
-| `g_boss_mult[BOSS_TYPE_COUNT]` | `int` | Score multiplier as ×10 int (divided by 10 at runtime) |
+The `boss.max` field in the Lua table is not an eligibility bound in `get_new_boss`;
+regular bosses remain eligible in endless past ante 10 when it is not a showdown ante.
 
----
+### Port-only types (28–32) — deviation
 
-## 3. Full Boss Table
-
-| # | Name | Type | Min Ante | Score Mult | Reward | Effect (wiki) | Matador? | Hook point |
-|---|------|------|----------|------------|--------|---------------|----------|------------|
-| 0 | The Wall | Regular | 2 | 4.0× | $5 | Extra large blind | No | `g_boss_mult` |
-| 1 | The Flint | Regular | 2 | 2.0× | $5 | Base Chips and Mult halved for entire round | ✓ Yes | `events_score.c` SCORE_BOSS_EFFECTS |
-| 2 | The Needle | Regular | 2 | 1.0× | $5 | Play only 1 hand | No | `game.c` `game_start_ingame()` |
-| 3 | The Water | Regular | 2 | 2.0× | $5 | Start with 0 discards | No | `game.c` `game_start_ingame()` |
-| 4 | The Manacle | Regular | 1 | 2.0× | $5 | -1 Hand Size | No | `game.c` `game_apply_boss_effect()` |
-| 5 | The Psychic | Regular | 1 | 2.0× | $5 | Must play 5 cards | ✓ Yes | `util_boss.c` `game_util_can_play_hand()` |
-| 6 | Violet Vessel | **Showdown** | 8 | **6.0×** | **$8** | Very large blind | No | `g_boss_mult` |
-| 7 | The Club | Regular | 1 | 2.0× | $5 | All Club cards debuffed | ✓ Yes | `util_boss.c` `game_util_is_card_debuffed_by_boss()` |
-| 8 | The Goad | Regular | 1 | 2.0× | $5 | All Spade cards debuffed | ✓ Yes | Same |
-| 9 | The Head | Regular | 1 | 2.0× | $5 | All Heart cards debuffed | ✓ Yes | Same |
-| 10 | The Window | Regular | 1 | 2.0× | $5 | All Diamond cards debuffed | ✓ Yes | Same |
-| 11 | The Plant | Regular | 4 | 2.0× | $5 | All face cards debuffed | ✓ Yes | Same (rank check) |
-| 12 | The Pillar | Regular | 1 | 2.0× | $5 | Cards played this Ante are debuffed | ✓ Yes | Same (`played_this_ante`) |
-| 13 | The Hook | Regular | 1 | 2.0× | $5 | Discards 2 random cards held in hand after every played hand | No | `util_boss.c` `game_util_press_play_boss_effects()` |
-| 14 | The Tooth | Regular | 3 | 2.0× | $5 | Lose $1 per card played | No | Same |
-| 15 | The Arm | Regular | 2 | 2.0× | $5 | Permanently decrease level of played poker hand by 1 | ✓ Yes | `events_score.c` SCORE_CHECK_IF_END_ROUND |
-| 16 | The Ox | Regular | 6 | 2.0× | $5 | Playing most played hand sets money to $0 | ✓ Yes | Same |
-| 17 | The Serpent | Regular | 5 | 2.0× | $5 | After Play or Discard, always draw 3 cards (ignores hand size) | No | `game_util.c` `game_util_get_draw_count()` |
-| 18 | The Eye | Regular | 3 | 2.0× | $5 | No repeat hand types this round | ✓ Yes | `util_boss.c` `game_util_can_play_hand()` |
-| 19 | The Mouth | Regular | 2 | 2.0× | $5 | Only one hand type can be played this round | ✓ Yes | Same + `events_score.c` SCORE_CHECK_IF_END_ROUND |
-| 20 | Cerulean Bell | **Showdown** | 8 | 2.0× | **$8** | Forces 1 card to always be selected | No | `util_boss.c` `game_util_drawn_to_hand_boss_effects()` |
-| 21 | Crimson Heart | **Showdown** | 8 | 2.0× | **$8** | One random Joker disabled every hand (changes every hand) | No | Same + `game_util_press_play_boss_effects()` |
-| 22 | Amber Acorn | **Showdown** | 8 | 2.0× | **$8** | Flips and shuffles all Joker cards | No | `game.c` `game_apply_boss_effect()` |
-| 23 | Verdant Leaf | **Showdown** | 8 | 2.0× | **$8** | All cards debuffed until 1 Joker sold | ✓ Yes | `util_boss.c` `game_util_is_card_debuffed_by_boss()` |
-| 24 | The House | Regular | 2 | 2.0× | $5 | First hand is drawn face down | No | `game_util_drawn_to_hand_boss_effects()` |
-| 25 | The Mark | Regular | 2 | 2.0× | $5 | All face cards are drawn face down | No | Same |
-| 26 | The Wheel | Regular | 2 | 2.0× | $5 | 1 in 7 cards get drawn face down during the round | No | Same |
-| 27 | The Fish | Regular | 2 | 2.0× | $5 | Cards drawn face down after each hand played | No | Same + `game_util_press_play_boss_effects()` |
-
-### Showdown pool (5 bosses at ante 8, 16, 24, 32...)
-- Amber Acorn, Verdant Leaf, Violet Vessel, Crimson Heart, Cerulean Bell
-- All reward **$8** instead of $5
-- Violet Vessel requires **6× base chips** (all others 2×)
-- Follow same boss rules (rerollable, disabled by Chicot/Luchador)
-
-### Unused boss types (28-32)
-Types 28-32 (Ultra Wall, Black Hole, Eclipse, Abyss, Gauntlet) are **deprecated prototypes** kept for save-file compatibility. They are never selected — removed from both the availability table and the showdown pool.
+`BOSS_TYPE_ULTRA_WALL` (8x), `BOSS_TYPE_BLACK_HOLE` (debuffs non-Stone cards),
+`BOSS_TYPE_ECLIPSE` (disables 2 random Jokers per hand), `BOSS_TYPE_ABYSS` (money to $0 on
+play) and `BOSS_TYPE_GAUNTLET` (one hand, 4 cards) are port prototypes retained in the enum
+and direct-apply handlers for save compatibility. They are **never selected** by
+`game_util_pick_boss_blind`; the reference pool is authoritative. See the deliberate
+deviations register in [`docs/feature-parity.md`](../../feature-parity.md#deliberate-deviations).
 
 ---
 
-## 4. Selection Algorithm
+## 2. Selection (`game_util_pick_boss_blind`)
 
-File: `src/util_boss.c` — `game_util_pick_boss_blind(int ante)`
+Reference: `functions/common_events.lua:2338-2383` (`get_new_boss`).
 
-**Flow:**
+1. `effective_ante = max(1, ante)`; `showdown_round = (effective_ante % 8 == 0 && effective_ante >= 2)`.
+2. Eligible entries:
+   - regular: `!showdown_round && effective_ante >= min_ante`;
+   - showdown: `showdown_round` (all five are eligible).
+   - challenge bans are excluded (`challenge_is_banned(2, boss_type)`).
+3. Avoidance: only eligible bosses with the **fewest prior appearances**
+   (`boss_uses[bt]`) are candidates; one is picked uniformly and its counter is incremented.
+   If the challenge ban leaves no candidate, the safe fallback is The Wall.
+4. Counters are per-run state persisted in `SaveData` v21 (`boss_uses[]`); a v20 save migrates
+   its `seen_bosses` bitmask to one use per seen boss.
+5. Boss reroll (Director's Cut / Retcon / Boss Tag) calls the same function for the current
+   ante. Boss Tag is free and sets `boss_rerolled` equivalent (clears Director's Cut's
+   remaining reroll unless Retcon is owned); paid rerolls cost $10.
 
-```
-ante % 8 == 0?  →  YES → Pick randomly from Showdown pool (5 bosses)
-                     → Return immediately
-
-ante % 8 != 0?  →  Build available[] from g_boss_availability[]
-                     Filter by ante range
-                     Filter out challenge-banned bosses
-                     Pick randomly from available[]
-```
-
-### Availability table
-
-Each entry: `{boss_type, min_ante, max_ante}`.
-
-| Boss | Min | Max |
-|------|-----|-----|
-| The Hook | 1 | 10 |
-| The Club, Goad, Head, Window, Psychic, Manacle, Pillar | 1 | 10 |
-| The Wall, Water, Arm, House, Flint, Wheel, Mark, Fish, Mouth, Needle | 2 | 10 |
-| The Tooth, The Eye | 3 | 10 |
-| The Plant | 4 | 10 |
-| The Serpent | 5 | 10 |
-| The Ox | 6 | 10 |
-| Amber Acorn, Verdant Leaf, Violet Vessel, Crimson Heart, Cerulean Bell | 8 | 8 (Showdown only) |
-
-### Showdown pool (hardcoded, see section 5 for code reference)
-
-```c
-const int showdown_pool[] = {
-    BOSS_TYPE_AMBER_ACORN, BOSS_TYPE_VERDANT_LEAF,
-    BOSS_TYPE_VIOLET_VESSEL, BOSS_TYPE_CRIMSON_HEART,
-    BOSS_TYPE_CERULEAN_BELL
-};
-return showdown_pool[game_util_rand(0, 4)];
-```
+`game_apply_boss_effect()` is called at **round start** (`game_start_ingame`), not when the
+boss is picked, so rerolling on blind select never leaks or applies set_blind state.
 
 ---
 
-## 5. Reward System
+## 3. Rewards and score target
 
-| Blind | Display (`blind_reward()`) | Cashout (`CASHOUT_BLIND_MONEY`) |
-|-------|---------------------------|----------------------------------|
-| Small Blind | $3 | 3 (0 on Red Stake+) |
-| Big Blind | $4 | 4 |
-| Regular Boss | $5 | 5 |
-| **Showdown Boss** | **$8** | **8** |
-
-Showdown check: `g_game_state.run.ante % 8 == 0`
-
-Files: `src/screen/blinds.c:49` (display), `src/events_actions.c:400` (cashout payout)
+- Regular boss reward $5; Showdown boss reward $8 (`game_util_get_boss_reward`).
+  Used by blind-select cards, the in-game sidebar reward line and the cashout
+  `CASHOUT_BLIND_MONEY` stage. The normal challenge no-reward rules still zero it.
+- Blind chips = `get_blind_amount(ante) * mult * ante_scaling`; `game_get_current_blind_score`
+  applies the active boss's effective mult, and `game_util_get_effective_boss_mult` models
+  `Blind:disable()`: The Wall drops 4x -> 2x, Violet Vessel 6x -> 2x, The Needle stays 1x,
+  everything else is already 2x. The blind-select screen keeps showing the base P_BLINDS
+  `mult` as the reference does.
 
 ---
 
-## 6. Hook Points (Where Boss Effects Fire)
+## 4. Lifecycle hooks
 
-Each boss ability hooks into one or more of these 5 points in the game loop:
+### 4.1 Round start — `Blind:set_blind` (`blind.lua:78-216`)
 
-### 6a. Boss application (`game_apply_boss_effect()` in `game.c:572`)
-Called from `game_go_to_next_blind()` when advancing to boss blind.
-- Sets `current_boss`
-- **The Manacle**: decrements `base_hand_size`
-- **Amber Acorn**: shuffles jokers 3×, flips face-down
+`game_apply_boss_effect` runs in `game_start_ingame` after the round counters reset and
+before setting_blind Jokers (Burglar):
 
-### 6b. Round start (`game_start_ingame()` in `game.c:358`)
-Called when entering a selected blind.
-- **The Needle**: forces `current_hands = 1`
-- **The Water**: forces `current_discards = 0`
-- Resets per-round boss state (Eye/Mouth tracking)
+- **The Needle**: saves `hands_sub = total_hands - 1`, sets current hands to 1.
+- **The Water**: saves current discards, sets current discards to 0.
+- **The Manacle**: `base_hand_size--` (tracked by `boss_manacle_applied`).
+- **Amber Acorn**: if any Joker is held, flips all Jokers face down; if more than one,
+  shuffles them three times.
+- **The Eye / The Mouth / The Fish** round state is reset; Crimson Heart starts prepped for
+  the opening draw (so the first hand has a disabled Joker just like the reference).
+- Debuffs are recomputed for every playing card using `Blind:debuff_card` semantics
+  (`is_suit(..., true)`, `is_face(true)`, `played_this_ante`, Verdant Leaf).
+- Chicot at setting_blind (or acquired later via `game_add_joker`) calls
+  `game_util_disable_boss()`.
 
-### 6c. On press-PLAY (`game_util_press_play_boss_effects()` in `util_boss.c:339`)
-Called before scoring coroutine starts, once per hand.
-- Sets `boss_triggered = true` (Matador check)
-- **The Pillar / Verdant Leaf**: re-debuffs all cards
-- **The Fish**: sets `boss_fish_prepped = true`
-- **Crimson Heart**: sets `boss_crimson_prepped = true`
-- **The Tooth**: subtracts $1 per card played
-- **The Hook**: discards 2 random cards from hand
-- **Eclipse**: sets `boss_eclipse_prepped = true` (unused — kept for save compat)
-- **Abyss**: zeros wealth (unused)
+### 4.2 The disable state — `Blind:disable` (`blind.lua:356-415`)
 
-### 6d. Scoring pipeline (`events_score.c`)
-- `SCORE_BOSS_EFFECTS` stage: **The Flint** halves base chips and mult
-- `SCORE_CHECK_IF_END_ROUND` stage: **The Arm** level-down, **The Eye** marks hand type, **The Mouth** locks hand type, **The Ox** zeros money
+`game_util_disable_boss()` is one-way for the active blind and is called by Chicot,
+Luchador (on sale), Verdant Leaf (on any Joker sale), and never resets until defeat:
 
-### 6e. On draw to hand (`game_util_drawn_to_hand_boss_effects()` in `util_boss.c:408`)
-Called after each draw event (new hand dealt).
-- **Cerulean Bell**: forces one card always selected
-- **Crimson Heart**: picks new random joker to debuff
-- **The Fish**: flips drawn cards face-down after prior hand
-- **The Mark**: flips face cards face-down
-- **The Wheel**: 1-in-7 chance per card to flip face-down
-- **The House**: first hand dealt fully face-down
+- reveals face-down Jokers and hand cards;
+- The Water restores its saved discards; The Needle restores its saved hands;
+- The Manacle restores +1 hand size and draws 1 card;
+- Cerulean Bell clears `forced_selection`; Verdant Leaf clears all card debuffs;
+- clears Crimson Heart/Eclipse Joker references and all card debuffs;
+- `game_util_boss_is_disabled()` makes hand restrictions, score effects, pressed/
+  drawn/stay-flipped rules, Serpent draw override and Matador triggers no-ops.
+- The Luchador sale path keeps `current_boss` intact (the blind remains named/identified)
+  instead of setting `BOSS_TYPE_NONE`.
 
----
+### 4.3 Press play — `Blind:press_play` (`blind.lua:464-508`)
 
-## 7. Implementation Status
+`game_util_press_play_boss_effects` runs when the player starts a hand. It resets
+`boss_triggered` and:
 
-### ✅ Correct (matching wiki)
+- **The Hook**: removes up to 2 random held (unselected) cards; played/selected cards are
+  untouched, `stats.cards_discarded` counts them, and no discard count is spent
+  (`hook=true`). The normal post-play draw refills the hand.
+- **The Tooth**: loses $1 per selected/played card with no $0 floor (debt allowed).
+- **The Fish**: arms `boss_fish_prepped` so the next draw stays flipped.
+- **Crimson Heart**: arms `boss_crimson_prepped` when at least one Joker is held.
+- Port-only Eclipse/Abyss prototypes retain their direct behavior.
 
-| Attribute | Status |
-|-----------|--------|
-| All 28 boss names | ✓ Match wiki |
-| All min antes in availability | ✓ Match wiki |
-| All score multipliers (Wall 4×, Needle 1×, Violet Vessel 6×, rest 2×) | ✓ Correct |
-| All descriptions | ✓ Match wiki |
-| Showdown pool | ✓ 5 real bosses, fires on `ante % 8 == 0` |
-| Showdown reward $8 | ✓ |
-| The Flint halving per hand | ✓ `current_base_*` recalculated each hand |
-| Luchador debuffs boss on sell | ✓ |
-| Chicot disables boss effects | ✓ Checked at every hook point (debuff, press-play, draw, round-start) |
+The Hook/Crimson/Tooth `triggered = true` writes in the reference are overwritten by
+`Blind:debuff_hand` before scoring, so they do not arm Matador.
 
-### ❌ Behavioral Bugs (fixed in PR #715)
+### 4.4 Play-time hand rules — `Blind:debuff_hand` (`blind.lua:519-570`)
 
-#### Bug 1: Matador fires for ALL bosses (should be conditional) — **FIXED**
+`game_util_apply_hand_start_boss_effects` runs at `SCORE_BOSS_EFFECTS` (after the played
+cards move and scoring cards are marked, before pre-score Jokers):
 
-**Evidence:** `util_boss.c:343` sets `boss_triggered = true` unconditionally. The Matador handler at `events_score.c:941` checks only `boss_triggered && current_boss >= 0`.
+- clears `boss_triggered` and, unless disabled, records:
+  - **The Eye**: marks `boss_eyes_used[current_hand] = true`;
+  - **The Mouth**: locks `boss_mouth_hand = current_hand` on the first hand;
+  - **The Arm**: if the hand is level > 1, levels it down before base chips/mult are read,
+    refreshes base chips/mult from the `level_up_hand` derivation, and sets `boss_triggered`;
+  - **The Ox**: if the hand equals `boss_most_played_hand`, sets money to $0 and sets
+    `boss_triggered`;
+  - any debuffed **scoring** card sets `boss_triggered` (suit/face/Pillar/Verdant Leaf).
+- `boss_most_played_hand` starts as High Card; after each Boss defeat it is recomputed from
+  the run's played-hand counts with the higher-tier hand winning ties (reference
+  `state_events.lua:129-138`).
 
-**Correct behavior per wiki:** Matador ($8 per trigger) should only fire for bosses with a per-hand ability that "activates":
+**Deliberate deviation:** the port enforces The Psychic/Eye/Mouth (and Cerulean Bell's
+forced-card check) before play and shows the pre-play warning instead of letting the
+reference play a 0-score "Not Allowed!" hand and trigger Matador's `debuffed_hand` branch.
+See [`boss-hand-rule-parity.md`](boss-hand-rule-parity.md).
 
-| Should trigger | Should NOT trigger |
-|---|---|
-| The Arm, The Club, The Goad, The Head, The Window, The Psychic, The Eye, The Mouth, The Plant, The Pillar, The Flint, The Ox, Verdant Leaf | The Hook, The House, The Wheel, The Fish, The Water, The Manacle, The Serpent, The Needle, The Tooth, The Mark, Amber Acorn, Crimson Heart, Cerulean Bell, Violet Vessel |
+### 4.5 Modify hand — `Blind:modify_hand` (`blind.lua:510-517`)
 
-**Fix:** `game_util_press_play_boss_effects()` should only set `boss_triggered = true` for bosses in the "Should trigger" list. Either a whitelist check, or move `boss_triggered` setting to individual boss case blocks.
+`game_util_apply_hand_modify_boss_effects` runs after the pre-score Jokers (so Space Joker
+level-ups are included):
 
-#### Bug 2: The Serpent doesn't ignore hand size
+- **The Flint**: `mult = max(floor(mult*0.5 + 0.5), 1)`,
+  `chips = max(floor(chips*0.5 + 0.5), 0)`; sets `boss_triggered`.
 
-**File:** `src/game_util.c:413`
+### 4.6 Drawn to hand — `Blind:drawn_to_hand` (`blind.lua:572-603`)
 
-```c
-int game_util_get_draw_count() {
-    int space = game_util_get_hand_size() - g_game_state.hand.card_count;
-    if (g_game_state.boss.current_boss == BOSS_TYPE_THE_SERPENT) {
-        if (g_game_state.run.hands_played_in_round > 0 || g_game_state.run.discards_used_in_round > 0)
-            space = MIN(space, 3);
-    }
-    return space;
-}
-```
+`game_util_drawn_to_hand_boss_effects` runs after each draw settles:
 
-**Wiki says:** "After Play or Discard, always draw 3 cards (ignores hand size)"
+- **Cerulean Bell**: if no hand card has `forced_selection`, clears selections, picks a random
+  hand card as `forced_selection`, highlights it, and recomputes the selected-hand preview
+  (so playing the forced card immediately uses the right hand). Forced flags clear on play,
+  discard and disable.
+- **Crimson Heart**: when prepped and Jokers are held, clears the previous Joker and picks a
+  random eligible Joker (all Jokers when fewer than 2 are held; with 2+, excludes the
+  previously disabled Joker and physically debuffed Jokers), sets `white_factor` and the
+  index. Disabled Jokers lose static add_to_deck modifiers (e.g. Juggler hand size).
+- Clears Fish/Crimson/Eclipse prepped flags at the end of the draw even when disabled.
+- **Serpent** draw count is handled by `game_util_get_draw_count()`: `min(3, deck)` after a
+  play or discard when enabled; disabled falls back to ordinary hand space.
 
-**Bug:** If hand has 7 cards and hand size is 8, `space = 1`, `MIN(1, 3) = 1` — draws only 1 instead of 3. The Serpent should bypass hand size limits entirely.
+### 4.7 Face-down draws — `Blind:stay_flipped` (`blind.lua:605-622`)
 
-**Fix:** Return `3` directly (not `MIN(space, 3)`) for The Serpent after first play/discard.
+`game_util_stay_flipped(card)` is asked per card as it enters the hand:
+The Wheel (1/7 via the dedicated wheel stream, Oops! copies doubling differently from
+debuffed copies), The House (no hand played and no discard used), The Mark
+(`is_face(true)`), The Fish (`boss_fish_prepped`). Disabled/Chicot returns false.
 
-#### Bug 3: The Hook discards at wrong time
+### 4.8 Card debuffs — `Blind:debuff_card` (`blind.lua:624-652`)
 
-**Evidence:** `game_util_press_play_boss_effects()` fires at `input_game.c:335` before `game_move_selected_cards_to_played_cards()` at `events_score.c:103`. The Hook discards from `g_game_state.hand` while the player's selected cards are still in hand.
+`game_util_is_card_debuffed_by_boss(card, boss_type)` implements suit bosses
+(`game_util_is_card_suit`: Wild, Smeared, Stone exclusion), The Plant (`is_face(true)` with
+Pareidolia), The Pillar (`played_this_ante`), Verdant Leaf (all cards until disabled) and
+disabled/Chicot suppression. Tarot/spectral conversions and new-card creation paths recompute
+the debuff through the same helper.
 
-**Wiki says:** "Discards 2 random cards held in hand after every played hand" — cards **held in hand** (unplayed), not the cards the player just selected to score.
+### 4.9 Defeat — `Blind:defeat` (`blind.lua:276-344`)
 
-**Bug:** The Hook can discard cards the player selected to play, since the selected cards haven't been moved to `played_hand` yet.
+`game_boss_round_defeated()` runs before the shop transition (cashout `END_ROUND`, or WON_END
+on the final boss):
 
-**Fix options:**
-a) Move The Hook discard logic to `game_util_drawn_to_hand_boss_effects()` (fires after played cards leave hand and new cards are drawn).
-b) Add a new post-play hook between scoring and draw.
-c) Move `game_move_selected_cards_to_played_cards()` before `game_util_press_play_boss_effects()` — but this would break other effects that expect cards in hand state (e.g., The Tooth counting cards, Pillar marking).
+- recomputes `boss_most_played_hand`;
+- restores The Manacle's hand size (if not already restored by disable);
+- clears boss state (`current_boss` -> `BOSS_TYPE_NONE`, disabled/triggered/prepped/eyes/
+  mouth/Verdant flags, Joker debuff references, face-down Jokers);
+- clears card debuffs, forced selections, face-down flags and Pillar `played_this_ante`
+  flags.
+During the boss round, `played_this_ante` flags from Small/Big are preserved into the Boss
+blind and cleared only here (reference `state_events.lua:265-267`).
 
-**Prefer option (a):** The Hook should discard from the new hand after scoring, before the boss draw effects fire.
+### 4.10 Matador
 
----
-
-### ❌ Remaining Gaps (not yet fixed)
-
-#### Gap 4: Boss avoidance system missing
-
-**Wiki says:** "Only the Boss Blinds with the fewest appearances will be selected—this means a Boss Blind will not appear again before all Boss Blinds have appeared once, including being defeated or rerolled."
-
-**Our code:** `game_util_pick_boss_blind()` at `util_boss.c:209` picks randomly from available bosses with no tracking of previous appearances. Same boss can appear multiple times in a run.
-
-**Impact:** Medium — players can face the same boss twice in one run, which the original game prevents. Reduces variety.
-
-**Fix required:** Add a `seen_bosses[]` bitmask or counter to the save/run state. In `game_util_pick_boss_blind()`, filter out bosses that have already appeared this run (or weight toward unseen ones). Reset at new run.
-
-#### Gap 5: Chicot + The Needle interaction
-
-**Wiki says:** "For blinds with an extremely high score (The Wall and Violet Vessel), the score will return to normal (2x base chips), while The Needle won't have its score increased."
-
-**Our code:** `game.c:29-34` — When Chicot is active, the boss mult is not applied, so the blind score defaults to `1.0 + blind * 0.5` = **2.0x** for boss blind. This correctly drops The Wall from 4x→2x and Violet Vessel from 6x→2x. But The Needle goes from **1x→2x** — it should stay at 1x.
-
-```c
-// game.c:29 — current code
-if (g_game_state.run.blind == GAME_BLIND_BOSS && g_game_state.boss.current_boss >= 0
-    && !game_util_has_joker_type(JOKER_TYPE_CHICOT))
-{
-    mult = game_util_get_boss_mult(g_game_state.boss.current_boss);
-}
-```
-
-**Fix:** Add a special case for The Needle: when Chicot is active and the boss is The Needle, keep the 1x mult:
-
-```c
-if (g_game_state.run.blind == GAME_BLIND_BOSS && g_game_state.boss.current_boss >= 0) {
-    if (game_util_has_joker_type(JOKER_TYPE_CHICOT)) {
-        // Chicot: only The Needle keeps its reduced mult
-        if (g_game_state.boss.current_boss == BOSS_TYPE_THE_NEEDLE)
-            mult = 1.0;
-    } else {
-        mult = game_util_get_boss_mult(g_game_state.boss.current_boss);
-    }
-}
-```
-
-**Impact:** Low — Chicot is Legendary (rare). Only affects the specific combo of Chicot + The Needle.
+Matador pays $8 per copy when `boss_triggered` is true during `joker_main`. The flag is armed
+by a debuffed scoring card, The Flint, The Arm (level > 1) or The Ox (matching hand), stays
+true for the hand so every Matador copy pays, and is reset at the next play / score start.
+Rejected-hand Matador payouts do not happen because of the pre-play refusal deviation above.
 
 ---
 
-## 8. BossState Struct (`src/game_types.h:834-853`)
+## 5. Persistence (SaveData v21)
 
-```c
-struct BossState {
-    int current_boss;                              // BOSS_TYPE_* or BOSS_TYPE_NONE (-1)
-    int boss_triggered;                            // Set by press_play_boss_effects, consumed by Matador
-    int boss_last_hand_played;                     // Last hand type played this round
-    int round_discards_used;                       // Discards used in current round
-    int boss_mouth_hand;                           // The Mouth: -1 = unset, else locked hand type
-    bool boss_eyes_used[GAME_POKER_HAND_COUNT];   // The Eye: which hands played
-    int boss_hand_total_plays[GAME_POKER_HAND_COUNT]; // Total plays per hand type
-    int boss_most_played_hand;                     // The Ox: most frequently played hand
-    int round_hand_play_count[GAME_POKER_HAND_COUNT];  // Per-hand-type play count (Card Sharp/Obelisk)
-    int boss_crimson_debuffed_joker;               // Crimson Heart: index or -1
-    bool boss_crimson_prepped;                     // Crimson Heart: pending for next draw
-    int boss_rerolls_remaining;                    // Director's Cut rerolls
-    bool boss_fish_prepped;                        // The Fish: pending face-down
-    bool boss_verdant_disabled;                    // Verdant Leaf: debuff active until joker sold
-    int boss_eclipse_debuffed_1, boss_eclipse_debuffed_2; // Unused (deprecated)
-    bool boss_eclipse_prepped;                     // Unused (deprecated)
-};
-```
+Appended to `struct SaveData` after `ecto_minus`:
+
+- `int boss_uses[BOSS_TYPE_COUNT]` — reference `G.GAME.bosses_used` counters;
+- `uint8_t card_played_ante_bits[(MAX_CARDS + 7) / 8]` — The Pillar's per-card flags.
+- `boss.boss_most_played_hand` uses the existing `BossState` field and is now written/read
+  (defaults to High Card for saves older than v21).
+
+v20 and earlier saves migrate boss uses from the old `seen_bosses` bitmask (one use per set
+bit), default most-played to High Card, and load Pillar flags as false. Runtime-only
+`boss_disabled`/Manacle/Water/Needle transients are not persisted because saves are only
+taken at the BLINDS/SHOP checkpoints outside a boss round.
 
 ---
 
-## 9. Reroll System (Director's Cut / Retcon)
+## 6. Testing and evidence
 
-- `BOSS_REROLL_COST = $10` per reroll
-- Without voucher: `boss_rerolls_remaining = 0`
-- With Director's Cut: `boss_rerolls_remaining = 1`
-- With Retcon: `boss_rerolls_remaining = 99` (practically unlimited)
-- Reroll calls `game_util_pick_boss_blind(ante)` again (uses same Showdown/regular pool logic)
-- Rerolling on Ante 8+ always rolls Showdown pool
-- Rerolling on other antes always rolls regular pool
+Host regressions (all literal reference expectations):
 
----
-
-## 10. Testing Notes
-
-### Verification checklist
-
-#### Core mechanics
-- [ ] All 28 bosses appear within correct ante ranges
-- [ ] Showdown pool fires at ante 8, 16, 24, 32
-- [ ] Regular bosses do not appear at ante 8+
-- [ ] All 5 Showdown bosses have $8 reward
-- [ ] All regular bosses have $5 reward
-- [ ] Matador only fires for Matador-compatible bosses
-- [ ] The Serpent draws 3 regardless of hand size
-- [ ] The Hook discards from unplayed cards only
-
-#### Chicot interaction
-- [ ] Chicot disables all boss effects (debuffs, per-hand abilities, draw effects)
-- [ ] Chicot + The Wall = score drops from 4x to 2x
-- [ ] Chicot + Violet Vessel = score drops from 6x to 2x
-- [ ] Chicot + The Needle = score stays at 1x (not bumped to 2x)
-
-#### Boss avoidance
-- [ ] Bosses do not repeat until all available bosses have appeared once
-
-#### Voucher & Joker interaction
-- [ ] Luchador clears current boss on sell
-- [ ] Director's Cut rerolls work on boss screen (1 reroll)
-- [ ] Retcon allows unlimited rerolls
-- [ ] Rerolling on ante 8+ always gives Showdown pool
-- [ ] Rerolling on other antes always gives regular pool
-
-### Known issues (pre-existing, unrelated)
-- `input_menu.c:60` — `RunSetupState` missing `active_tab` member (breaks build)
-
----
-
-*Generated 2026-07-27. Wiki reference: https://balatrowiki.org/w/Blinds_and_Antes*
+- `tests/unit/test_boss_effects.c` — selection/avoidance/showdown/$8 reward/effective mult,
+  set_blind + disable restores, Amber single Joker, Chicot apply, Verdant Leaf sale,
+  Crimson Heart prep/exclusion/Juggler hand size, Cerulean forced card/preview/clear, Hook,
+  Tooth debt, Eye/Mouth/Arm/Ox score-start timing, most-played tie order, Serpent draw,
+  Wheel Oops, Flint rounding, Fish prepped, debuffed-card Matador trigger.
+- `tests/unit/test_events_score.c` — real scoring coroutine: Arm before scoring, Flint after
+  Space Joker, Matador pays per copy, Pillar marks non-scoring played cards.
+- `tests/unit/test_events_cashout.c` — Showdown $8 vs regular $5 reward and boss defeat
+  cleanup before shop.
+- `tests/unit/test_events_actions.c` — Luchador sale disables (Manacle restored, boss named).
+- `tests/unit/test_save_load.c`, `tests/unit/test_stats.c` — SaveData v21 round-trip, v20
+  migration, Pillar flags, most-played hand.
+- `tests/unit/test_sidebar.c`, `tests/unit/test_tag_system.c` — Showdown reward display and
+  Boss Tag reroll wiring.
+- `tests/unit/test_automated_events.c` — Psychic/Serpent/Cerulean/Chicot pre-play predicate.
 
 ## See Also
-- [[docs/design/specs/ingame|In-Game]]
-- [[docs/architecture/game-systems|Game Systems]]
-- [[docs/feature-parity|Feature Parity]]
+
+- [`docs/card-effect-audit-matrix.md`](../../card-effect-audit-matrix.md)
+- [`docs/design/specs/boss-hand-rule-parity.md`](boss-hand-rule-parity.md)
+- [`docs/design/specs/ingame.md`](ingame.md)
+- [`docs/feature-parity.md`](../../feature-parity.md)

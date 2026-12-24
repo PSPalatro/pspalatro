@@ -46,6 +46,11 @@ void ui_draw_focus_border(void);
 // here by the test_stubs.c seam.
 #include "../../src/screen/endgame.c"
 
+// Textually include credits.c for the same reason (#2810): the two-column
+// attribution page is the screen a player gets, and its shared source label is
+// the one place a personal handle must never appear.
+#include "../../src/screen/credits.c"
+
 // ui_sort_layer_walk is defined in ui_builders.c (outside the HOST_TEST guard
 // since #2057); this suite does not link that file, so it stubs like
 // test_high_scores.c stubs ui_n_walk. Sorting order is
@@ -262,14 +267,14 @@ static void test_run_info_panel_attached(void) {
             back++;
         if (n->userdata >= 310 && n->userdata < 310 + VISIBLE_HAND_ROWS * 5)
             rows++;
-        if (n->text && (strcmp(n->text, "Lv") == 0 || strcmp(n->text, "Hand") == 0 || strcmp(n->text, "Ch") == 0 ||
-                        strcmp(n->text, "Mu") == 0 || strcmp(n->text, "Pl") == 0))
+        if (n->text && (strcmp(n->text, "LVL") == 0 || strcmp(n->text, "HAND") == 0 || strcmp(n->text, "CHIPS") == 0 ||
+                        strcmp(n->text, "MULT") == 0 || strcmp(n->text, "PLAYED") == 0))
             headers++;
     }
     assert(nodes > 4);                     // root + backdrop, and then content
     assert(title == 1);                    // "Poker Hands"
     assert(sum1 == 1 && sum2 == 1);        // Ante/Round/Money + score line
-    assert(headers == 5);                  // Lv Hand Ch Mu Pl
+    assert(headers == 5);                  // LVL HAND CHIPS MULT PLAYED (#2883)
     assert(rows == VISIBLE_HAND_ROWS * 5); // 10 visible rows, 5 cells each
     assert(back == 1);                     // the Back button
 
@@ -360,6 +365,62 @@ static void test_endgame_overlay_wash_by_outcome(void)
     printf("OK\n");
 }
 
+// #2810: the credits page carries the attribution, the shared source label and
+// the two-column body; the column split is what lets the added rows keep the
+// 6x11 body font above its legibility floor.
+static void test_credits_page_has_source_and_two_columns(void) {
+    printf("test_credits_page_has_source_and_two_columns ... ");
+    ui_build_credits_screen();
+    struct UINode *root = ui_screen_root(UI_SCREEN_CREDITS);
+    assert(root != NULL);
+
+    struct UINode *panel = ui_tree_find_panel(root);
+    assert(panel != NULL);
+    ASSERT_NEAR(panel->w, 440.0f, 1e-4f);
+    ASSERT_NEAR(panel->h, 234.0f, 4.0f);
+    ASSERT_NEAR(panel->x, (SCREEN_WIDTH - 440.0f) / 2.0f, 1e-4f);
+    assert(panel->y >= 0.0f && panel->y + panel->h <= SCREEN_HEIGHT);
+
+    struct UINode *cols = NULL;
+    for (int i = 0; i < panel->child_count; i++) {
+        struct UINode *c = panel->children[i];
+        if (c->type == UI_HBOX && c->child_count == 2 && c->children[0]->type == UI_VBOX &&
+            c->children[1]->type == UI_VBOX)
+            cols = c;
+    }
+    assert(cols != NULL);
+
+    int source = 0, disclaimer = 0, back = 0, named = 0;
+    struct UINode *stack[128];
+    int sp = 0;
+    stack[sp++] = root;
+    while (sp > 0) {
+        struct UINode *n = stack[--sp];
+        for (int i = n->child_count - 1; i >= 0; i--) {
+            assert(sp < (int)(sizeof(stack) / sizeof(stack[0])));
+            stack[sp++] = n->children[i];
+        }
+        if (n->text && strcmp(n->text, pspalatro_source_label()) == 0)
+            source++;
+        if (n->text && strstr(n->text, "not affiliated"))
+            disclaimer++;
+        if (n->text && (strstr(n->text, "Shawes") || strstr(n->text, "InternalRegister")))
+            named++;
+        if (n->userdata == 900)
+            back++;
+    }
+    assert(source == 1);
+    assert(disclaimer == 1);
+    assert(named >= 2); // #2860: port owner and original PSP port authors stay named
+    assert(back == 1);
+    // The shipped value must be the label, not a personal handle, until the
+    // project has a public one.
+    assert(strcmp(pspalatro_source_label(), "Source on GitHub") == 0);
+    ui_destroy(root);
+    ui_screen_set_root(UI_SCREEN_CREDITS, NULL);
+    printf("OK\n");
+}
+
 int main(void)
 {
     printf("=== test_subpage_chrome ===\n");
@@ -375,6 +436,7 @@ int main(void)
     test_run_info_panel_attached();
     test_back_button_standard();
     test_endgame_overlay_wash_by_outcome();
+    test_credits_page_has_source_and_two_columns();
 
     printf("All tests PASSED\n");
     return 0;

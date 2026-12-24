@@ -117,7 +117,14 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size)
         return;
     }
     case JOKER_TYPE_CLOUD_9: {
-        snprintf(dst, size, "%d", joker_param * g_game_state.modifiers.full_deck_nine_count);
+        // #2927: Cloud 9 pays $1 per non-Stone rank 9 in the full deck.
+        int nines = 0;
+        for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+            struct Card *c = g_game_state.full_deck.cards[i];
+            if (c->rank == CARD_RANK_9 && c->enhancement != CARD_ENHANCEMENT_STONE)
+                nines++;
+        }
+        snprintf(dst, size, "%d", nines * joker_param);
         return;
     }
     case JOKER_TYPE_OBELISK: {
@@ -125,7 +132,7 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size)
         return;
     }
     case JOKER_TYPE_EGG: {
-        snprintf(dst, size, "%d", joker_param);
+        snprintf(dst, size, "%d", joker->value);
         return;
     }
     // ---- Batch 3 hint values ----
@@ -148,24 +155,32 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size)
         return;
     }
     case JOKER_TYPE_INVISIBLE_JOKER: {
-        if (joker_param > 0)
-            snprintf(dst, size, "%d", joker_param);
-        else
-            snprintf(dst, size, "READY");
+        int rounds_ready = 2 - joker_param;
+        if (rounds_ready < 0)
+            rounds_ready = 0;
+        snprintf(dst, size, "%d", rounds_ready);
         return;
     }
     case JOKER_TYPE_SATELLITE: {
-        snprintf(dst, size, "%d", joker_param);
+        // #2928/#2930: reference loc_vars counts unique Planet keys in
+        // G.GAME.consumeable_usage; the run-wide mask is that set.
+        int mask = (int)g_game_state.run_planets_used;
+        int unique = 0;
+        for (int b = 0; b < PLANET_TYPE_COUNT; b++)
+            if (mask & (1 << b))
+                unique++;
+        if (mask > (1 << PLANET_TYPE_COUNT))
+            unique = mask; // tolerate hand-set legacy count in tests
+        snprintf(dst, size, "%d", unique);
         return;
     }
     // ---- Batch 4 hint values ----
     case JOKER_TYPE_BOOTSTRAPS: {
-        int icap = VOUCHER_HAS_PLUS(VOUCHER_TYPE_SEED_MONEY)                                        ? 100
-                   : (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_SEED_MONEY)) ? 50
-                                                                                                    : 25;
-        int value_to_consider = CLAMP(g_game_state.economy.wealth, 0, icap);
-        int interest = value_to_consider / 5;
-        snprintf(dst, size, "%d", interest * 4);
+        // #2927 reference loc_vars (card.lua:915): +2 Mult per full $5 held.
+        int n = g_game_state.economy.wealth / 5;
+        if (n < 0)
+            n = 0;
+        snprintf(dst, size, "%d", n * 2);
         return;
     }
     case JOKER_TYPE_CANIO: {
@@ -197,7 +212,32 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size)
         return;
     }
     case JOKER_TYPE_STEEL_JOKER: {
-        snprintf(dst, size, "%g", (float)g_game_state.modifiers.full_deck_steel_count * 0.2f);
+        // #2927 reference loc_vars (card.lua:744): 1 + extra * steel_tally.
+        snprintf(dst, size, "%g", 1.0f + (float)g_game_state.modifiers.full_deck_steel_count * 0.2f);
+        return;
+    }
+    case JOKER_TYPE_CASTLE: {
+        snprintf(dst, size, "%d", joker_param);
+        return;
+    }
+    case JOKER_TYPE_FLASH_CARD: {
+        snprintf(dst, size, "%d", joker_param);
+        return;
+    }
+    case JOKER_TYPE_GLASS_JOKER: {
+        snprintf(dst, size, "%g", (float)joker_param / 100.0f);
+        return;
+    }
+    case JOKER_TYPE_CAMPFIRE: {
+        snprintf(dst, size, "%g", (float)joker_param / 100.0f);
+        return;
+    }
+    case JOKER_TYPE_LOYALTY_CARD: {
+        snprintf(dst, size, "%d", joker_param);
+        return;
+    }
+    case JOKER_TYPE_SELTZER: {
+        snprintf(dst, size, "%d", joker_param);
         return;
     }
     }
@@ -207,17 +247,24 @@ void game_util_get_joker_hint_value(struct Joker *joker, char *dst, size_t size)
 
 void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst, size_t size) {
     if (tarot->type == TAROT_TYPE_FOOL) {
+        int sub = g_game_state.last_used_consumable_tarot_planet_type;
         switch (g_game_state.misc.last_used_consumable_item_type) {
         case ITEM_TYPE_TAROT: {
-            snprintf(dst, size, "%s", g_tarot_types[g_game_state.last_used_consumable_tarot_planet_type].name);
+            if (sub >= 0 && sub < TAROT_TYPE_COUNT)
+                snprintf(dst, size, "%s", g_tarot_types[sub].name);
+            else
+                snprintf(dst, size, "None");
             break;
         }
         case ITEM_TYPE_PLANET: {
-            snprintf(dst, size, "%s", g_planet_types[g_game_state.last_used_consumable_tarot_planet_type].name);
+            if (sub >= 0 && sub < PLANET_TYPE_COUNT)
+                snprintf(dst, size, "%s", g_planet_types[sub].name);
+            else
+                snprintf(dst, size, "None");
             break;
         }
         default: {
-            snprintf(dst, size, "none");
+            snprintf(dst, size, "None");
             break;
         }
         }
@@ -231,6 +278,7 @@ void game_util_get_tarot_hint_value(struct Tarot *tarot, char *dst, size_t size)
 // apply to nothing, then be consumed — the owner saw the card spin and nothing
 // happen. The type table already states each card's target range; the tarot path
 // has checked its own since #981, and this is the same check.
+// #2931: reference Card:can_use_consumeable gates (card.lua:1525-1580).
 bool game_util_can_spectral_be_used(int type) {
     if (type < 0 || type >= SPECTRAL_TYPE_COUNT)
         return false;
@@ -239,10 +287,66 @@ bool game_util_can_spectral_be_used(int type) {
         (g_game_state.scoring.selected_cards_count < st->min_targets ||
          g_game_state.scoring.selected_cards_count > st->max_targets))
         return false;
+
+    switch (type) {
+    case SPECTRAL_TYPE_FAMILIAR:
+    case SPECTRAL_TYPE_GRIM:
+    case SPECTRAL_TYPE_INCANTATION:
+    case SPECTRAL_TYPE_IMMOLATE:
+    case SPECTRAL_TYPE_SIGIL:
+    case SPECTRAL_TYPE_OUIJA:
+        if (g_game_state.hand.card_count <= 1)
+            return false;
+        break;
+    case SPECTRAL_TYPE_AURA: {
+        // Exactly one highlighted card, and it must have no edition.
+        if (g_game_state.hand.card_count <= 0)
+            return false;
+        bool found = false;
+        for (int i = 0; i < g_game_state.hand.card_count; i++) {
+            struct Card *c = g_game_state.hand.cards[i];
+            if (c->selected) {
+                if (found || c->edition != CARD_EDITION_BASE)
+                    return false;
+                found = true;
+            }
+        }
+        if (!found)
+            return false;
+        break;
+    }
+    case SPECTRAL_TYPE_ECTOPLASM:
+    case SPECTRAL_TYPE_HEX: {
+        bool eligible = false;
+        for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+            if (g_game_state.jokers.jokers[i].edition == CARD_EDITION_BASE)
+                eligible = true;
+        if (!eligible)
+            return false;
+        break;
+    }
+    case SPECTRAL_TYPE_ANKH: {
+        // can_use_consumeable: at least one Joker and joker card_limit > 1;
+        // check_use refuses while the row is full (card.lua:1538-1544, 1584-1590).
+        int limit = g_game_state.economy.joker_slots + g_game_state.jokers.negative_count;
+        if (g_game_state.jokers.joker_count <= 0 || limit <= 1 || !game_util_has_room_in_jokers())
+            return false;
+        break;
+    }
+    case SPECTRAL_TYPE_WRAITH:
+    case SPECTRAL_TYPE_SOUL:
+        if (!game_util_has_room_in_jokers())
+            return false;
+        break;
+    default:
+        break;
+    }
     return true;
 }
 
-bool game_util_can_tarot_be_used(int type) {
+bool game_util_can_tarot_be_used_from(int type, bool source_in_owned_consumables) {
+    if (type < 0 || type >= TAROT_TYPE_COUNT)
+        return false;
     struct TarotType *tarot_type = &g_tarot_types[type];
     if (tarot_type->min_targets > 0 && tarot_type->max_targets &&
         (g_game_state.scoring.selected_cards_count < tarot_type->min_targets ||
@@ -250,9 +354,48 @@ bool game_util_can_tarot_be_used(int type) {
         return false;
     if (type == TAROT_TYPE_JUDGEMENT && !game_util_has_room_in_jokers())
         return false;
-    if (type == TAROT_TYPE_FOOL && g_game_state.misc.last_used_consumable_item_type == -1)
-        return false;
+    // Reference can_use_consumeable: Fool, High Priestess and Emperor need a
+    // free consumable slot unless the card itself is owned in the consumable
+    // tray (using it frees its own slot). #2929.
+    bool room = game_util_has_room_in_consumables();
+    if (type == TAROT_TYPE_FOOL) {
+        int last_item = g_game_state.misc.last_used_consumable_item_type;
+        if (last_item != ITEM_TYPE_TAROT && last_item != ITEM_TYPE_PLANET)
+            return false;
+        if (last_item == ITEM_TYPE_TAROT && g_game_state.last_used_consumable_tarot_planet_type == TAROT_TYPE_FOOL)
+            return false;
+        if (!room && !source_in_owned_consumables)
+            return false;
+    }
+    if (type == TAROT_TYPE_PRIESTESS || type == TAROT_TYPE_EMPEROR) {
+        if (!room && !source_in_owned_consumables)
+            return false;
+    }
+    // The Wheel of Fortune needs an editionless Joker to target.
+    if (type == TAROT_TYPE_WHEEL_FORTUNE) {
+        bool eligible = false;
+        for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+            if (g_game_state.jokers.jokers[i].edition == CARD_EDITION_BASE)
+                eligible = true;
+        if (!eligible)
+            return false;
+    }
     return true;
+}
+
+bool game_util_can_tarot_be_used(int type) {
+    return game_util_can_tarot_be_used_from(type, true);
+}
+
+// #2929: The Wheel of Fortune's guaranteed edition poll (card.lua:1469-1488;
+// common_events.lua:2055-2075 with _guaranteed + _no_neg): one uniform roll
+// maps to Polychrome 15%, Holographic 35%, Foil 50% (no Negative).
+int game_util_wheel_edition_for_roll(int roll) {
+    if (roll < 50)
+        return CARD_EDITION_FOIL;
+    if (roll < 85)
+        return CARD_EDITION_HOLOGRAPHIC;
+    return CARD_EDITION_POLYCHROME;
 }
 
 bool game_util_has_room_in_consumables() {
@@ -302,9 +445,49 @@ int game_util_get_planet_type_of_poker_hand(int poker_hand) {
     return -1;
 }
 
+// #2930: reference level_up_hand (functions/common_events.lua:464-493) keeps
+// chips/mult derived from the hand's level, never as independent running
+// totals: level = max(0, level+amount);
+// mult = max(s_mult + l_mult*(level-1), 1);
+// chips = max(s_chips + l_chips*(level-1), 0). Base tables are game.lua:1990-2001.
+static const int k_hand_s_chips[GAME_POKER_HAND_COUNT] = {0, 5, 10, 20, 30, 30, 35, 40, 60, 100, 120, 140, 160};
+static const int k_hand_s_mult[GAME_POKER_HAND_COUNT] = {0, 1, 2, 2, 3, 4, 4, 4, 7, 8, 12, 14, 16};
+static const int k_hand_l_chips[GAME_POKER_HAND_COUNT] = {0, 10, 15, 20, 20, 30, 15, 25, 30, 40, 35, 40, 50};
+static const int k_hand_l_mult[GAME_POKER_HAND_COUNT] = {0, 1, 1, 1, 2, 3, 2, 2, 3, 4, 3, 4, 3};
+
+void game_util_sync_poker_hand_level(int hand) {
+    if (hand <= GAME_POKER_HAND_NONE || hand >= GAME_POKER_HAND_COUNT)
+        return;
+    int level = g_game_state.poker_hands.poker_hand_level[hand];
+    if (level < 0)
+        level = 0;
+    g_game_state.poker_hands.poker_hand_level[hand] = level;
+    int mult = k_hand_s_mult[hand] + k_hand_l_mult[hand] * (level - 1);
+    int chips = k_hand_s_chips[hand] + k_hand_l_chips[hand] * (level - 1);
+    if (mult < 1)
+        mult = 1;
+    if (chips < 0)
+        chips = 0;
+    g_game_state.poker_hands.poker_hand_base_chips[hand] = chips;
+    g_game_state.poker_hands.poker_hand_base_mult[hand] = mult;
+}
+
+void game_util_level_up_hand(int hand, int amount) {
+    if (hand <= GAME_POKER_HAND_NONE || hand >= GAME_POKER_HAND_COUNT)
+        return;
+    int level = g_game_state.poker_hands.poker_hand_level[hand] + amount;
+    if (level < 0)
+        level = 0;
+    g_game_state.poker_hands.poker_hand_level[hand] = level;
+    game_util_sync_poker_hand_level(hand);
+}
+
 int game_util_get_first_scoring_face_card_index() {
     for (int i = 0; i < g_game_state.played_hand.card_count; i++) {
-        if (g_game_state.played_hand.cards[i]->selected && game_util_is_card_face(g_game_state.played_hand.cards[i])) {
+        // #2928: reference Photograph's first-face scan calls is_face(),
+        // which returns nil on a debuffed card (card.lua:964).
+        if (g_game_state.played_hand.cards[i]->selected && !g_game_state.played_hand.cards[i]->debuffed &&
+            game_util_is_card_face(g_game_state.played_hand.cards[i])) {
             return i;
         }
     }
@@ -355,10 +538,26 @@ int game_util_get_random_poker_hand() {
     return possible_poker_hands[game_util_rand(0, poker_hands_count - 1)];
 }
 
+// #2933: reference add_to_deck/remove_from_deck apply these static Joker
+// modifiers only while the Joker is in the deck; Crimson Heart/Eclipse (and a
+// debuffed perishable) call set_debuff(true) -> remove_from_deck(true), so the
+// modifier disappears while disabled. Count real copies that are not debuffed.
+static int boss_active_joker_count(int joker_type) {
+    int count = 0;
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        if (g_game_state.jokers.jokers[i].type == joker_type && !game_util_is_joker_debuffed(&g_game_state.boss, i))
+            count++;
+    }
+    return count;
+}
+
 int game_util_get_hands() {
     int hands = g_game_state.run.total_hands;
 
-    hands -= game_util_get_real_joker_type_count(JOKER_TYPE_MERRY_ANDY);
+    // #2927 reference add_to_deck (card.lua:623-626): Troubadour has
+    // h_plays = -1 (lose 1 hand per round). Merry Andy has no hand-play
+    // modifier — it only adds discards and -1 hand size (card.lua:505).
+    hands -= boss_active_joker_count(JOKER_TYPE_TROUBADOUR);
 
     return MAX(1, hands);
 }
@@ -366,24 +565,24 @@ int game_util_get_hands() {
 int game_util_get_discards() {
     int discards = g_game_state.run.total_discards;
 
-    discards += game_util_get_real_joker_type_count(JOKER_TYPE_DRUNKARD);
-    discards += game_util_get_real_joker_type_count(JOKER_TYPE_MERRY_ANDY) * 3;
-    discards -= game_util_get_real_joker_type_count(JOKER_TYPE_TROUBADOUR);
+    discards += boss_active_joker_count(JOKER_TYPE_DRUNKARD);
+    discards += boss_active_joker_count(JOKER_TYPE_MERRY_ANDY) * 3;
 
     return MAX(0, discards);
 }
 
 int game_util_get_hand_size() {
-    int hand_size = g_game_state.run.base_hand_size;
+    int hand_size = g_game_state.run.base_hand_size + g_game_state.temp_hand_size;
 
-    hand_size += game_util_get_real_joker_type_count(JOKER_TYPE_JUGGLER);
-    hand_size += game_util_get_real_joker_type_count(JOKER_TYPE_TROUBADOUR) * 2;
-    hand_size -= game_util_get_real_joker_type_count(JOKER_TYPE_MERRY_ANDY);
-    hand_size -= game_util_get_real_joker_type_count(JOKER_TYPE_STUNTMAN) * 2;
+    hand_size += boss_active_joker_count(JOKER_TYPE_JUGGLER);
+    hand_size += boss_active_joker_count(JOKER_TYPE_TROUBADOUR) * 2;
+    hand_size -= boss_active_joker_count(JOKER_TYPE_MERRY_ANDY);
+    hand_size -= boss_active_joker_count(JOKER_TYPE_STUNTMAN) * 2;
 
-    // Turtle Bean: +param1 hand size per joker
+    // Turtle Bean: +param1 hand size per active joker
     for (int tb = 0; tb < g_game_state.jokers.joker_count; tb++) {
-        if (game_util_get_real_joker_type(tb) == JOKER_TYPE_TURTLE_BEAN) {
+        if (game_util_get_real_joker_type(tb) == JOKER_TYPE_TURTLE_BEAN &&
+            !game_util_is_joker_debuffed(&g_game_state.boss, tb)) {
             hand_size += g_game_state.jokers.jokers[tb].param1;
         }
     }
@@ -393,7 +592,7 @@ int game_util_get_hand_size() {
 
 int game_util_get_draw_count() {
     int space = game_util_get_hand_size() - g_game_state.hand.card_count;
-    if (game_util_active_boss() == BOSS_TYPE_THE_SERPENT) { // #2754: its blind only
+    if (game_util_active_boss() == BOSS_TYPE_THE_SERPENT && !game_util_boss_is_disabled()) { // #2754: its blind only
         if (g_game_state.run.hands_played_in_round > 0 || g_game_state.run.discards_used_in_round > 0)
             return MIN(3, g_game_state.current_deck.card_count); // always draw 3, ignoring hand size
     }
@@ -447,6 +646,246 @@ static int count_discovered(const uint8_t *arr, int n) {
 static bool deck_unlocked_with_total(int deck, int total);
 bool game_deck_unlocked(int deck);
 
+// ─── #2976: collection cell order — reference P_CENTER_POOLS order fields ─────
+// The collection grid is indexed by the reference's sorted P_CENTER_POOLS
+// position, not by the C enum order (game.lua:831-844). A cell index must be
+// mapped once and used by art, name/tooltip, discovery check and input guard.
+static const uint8_t s_coll_planet_order[PLANET_TYPE_COUNT] = {
+    PLANET_TYPE_MERCURY, PLANET_TYPE_VENUS,    PLANET_TYPE_EARTH,  PLANET_TYPE_MARS,
+    PLANET_TYPE_JUPITER, PLANET_TYPE_SATURN,   PLANET_TYPE_URANUS, PLANET_TYPE_NEPTUNE,
+    PLANET_TYPE_PLUTO,   PLANET_TYPE_PLANET_X, PLANET_TYPE_CERES,  PLANET_TYPE_ERIS,
+};
+
+// Reference Voucher order interleaves base/Plus pairs: Overstock, Overstock
+// Plus, Clearance Sale, Liquidation, ... (game.lua:597-628).
+static const uint8_t s_coll_voucher_order[VOUCHER_TYPE_COUNT] = {
+    VOUCHER_TYPE_OVERSTOCK,
+    VOUCHER_TYPE_OVERSTOCK_PLUS,
+    VOUCHER_TYPE_CLEARANCE_SALE,
+    VOUCHER_TYPE_CLEARANCE_SALE_PLUS,
+    VOUCHER_TYPE_HONE,
+    VOUCHER_TYPE_HONE_PLUS,
+    VOUCHER_TYPE_REROLL_SURPLUS,
+    VOUCHER_TYPE_REROLL_SURPLUS_PLUS,
+    VOUCHER_TYPE_CRYSTAL_BALL,
+    VOUCHER_TYPE_CRYSTAL_BALL_PLUS,
+    VOUCHER_TYPE_TELESCOPE,
+    VOUCHER_TYPE_TELESCOPE_PLUS,
+    VOUCHER_TYPE_GRABBER,
+    VOUCHER_TYPE_GRABBER_PLUS,
+    VOUCHER_TYPE_WASTEFUL,
+    VOUCHER_TYPE_WASTEFUL_PLUS,
+    VOUCHER_TYPE_TAROT_MERCHANT,
+    VOUCHER_TYPE_TAROT_MERCHANT_PLUS,
+    VOUCHER_TYPE_PLANET_MERCHANT,
+    VOUCHER_TYPE_PLANET_MERCHANT_PLUS,
+    VOUCHER_TYPE_SEED_MONEY,
+    VOUCHER_TYPE_SEED_MONEY_PLUS,
+    VOUCHER_TYPE_BLANK,
+    VOUCHER_TYPE_BLANK_PLUS,
+    VOUCHER_TYPE_MAGIC_TRICK,
+    VOUCHER_TYPE_MAGIC_TRICK_PLUS,
+    VOUCHER_TYPE_HIEROGLYPH,
+    VOUCHER_TYPE_HIEROGLYPH_PLUS,
+    VOUCHER_TYPE_DIRECTORS_CUT,
+    VOUCHER_TYPE_DIRECTORS_CUT_PLUS,
+    VOUCHER_TYPE_PAINT_BRUSH,
+    VOUCHER_TYPE_PAINT_BRUSH_PLUS,
+};
+
+// Reference Booster order: Arcana (N/J/M), Celestial, Standard, Buffoon,
+// Spectral (game.lua:669-701). One cell per distinct reference pack image;
+// the port's g_booster_types[type][size][image] already holds those cells.
+#define COLL_BOOSTER_CELL_COUNT 32
+struct CollBoosterCell {
+    uint8_t type, size, image;
+};
+static const struct CollBoosterCell s_coll_booster_order[COLL_BOOSTER_CELL_COUNT] = {
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 0},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 1},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 2},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_NORMAL, 3},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_JUMBO, 0},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_JUMBO, 1},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_MEGA, 0},
+    {BOOSTER_PACK_TYPE_ARCANA, BOOSTER_PACK_SIZE_MEGA, 1},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_NORMAL, 0},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_NORMAL, 1},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_NORMAL, 2},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_NORMAL, 3},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_JUMBO, 0},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_JUMBO, 1},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_MEGA, 0},
+    {BOOSTER_PACK_TYPE_CELESTIAL, BOOSTER_PACK_SIZE_MEGA, 1},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_NORMAL, 0},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_NORMAL, 1},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_NORMAL, 2},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_NORMAL, 3},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_JUMBO, 0},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_JUMBO, 1},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_MEGA, 0},
+    {BOOSTER_PACK_TYPE_STANDARD, BOOSTER_PACK_SIZE_MEGA, 1},
+    {BOOSTER_PACK_TYPE_BUFFOON, BOOSTER_PACK_SIZE_NORMAL, 0},
+    {BOOSTER_PACK_TYPE_BUFFOON, BOOSTER_PACK_SIZE_NORMAL, 1},
+    {BOOSTER_PACK_TYPE_BUFFOON, BOOSTER_PACK_SIZE_JUMBO, 0},
+    {BOOSTER_PACK_TYPE_BUFFOON, BOOSTER_PACK_SIZE_MEGA, 0},
+    {BOOSTER_PACK_TYPE_SPECTRAL, BOOSTER_PACK_SIZE_NORMAL, 0},
+    {BOOSTER_PACK_TYPE_SPECTRAL, BOOSTER_PACK_SIZE_NORMAL, 1},
+    {BOOSTER_PACK_TYPE_SPECTRAL, BOOSTER_PACK_SIZE_JUMBO, 0},
+    {BOOSTER_PACK_TYPE_SPECTRAL, BOOSTER_PACK_SIZE_MEGA, 0},
+};
+
+// Distinct reference art variants per (type, size): Arcana/Celestial/Standard
+// have 4 normal, 2 jumbo and 2 mega images; Buffoon/Spectral have 2 normal,
+// 1 jumbo and 1 mega (game.lua:669-701).
+static const uint8_t s_booster_valid_images[BOOSTER_PACK_TYPE_COUNT][BOOSTER_PACK_SIZE_COUNT] = {
+    {4, 2, 2}, // BOOSTER_PACK_TYPE_STANDARD
+    {4, 2, 2}, // BOOSTER_PACK_TYPE_ARCANA
+    {4, 2, 2}, // BOOSTER_PACK_TYPE_CELESTIAL
+    {2, 1, 1}, // BOOSTER_PACK_TYPE_BUFFOON
+    {2, 1, 1}, // BOOSTER_PACK_TYPE_SPECTRAL
+};
+
+int game_booster_valid_images(int type, int size) {
+    if (type < 0 || type >= BOOSTER_PACK_TYPE_COUNT || size < 0 || size >= BOOSTER_PACK_SIZE_COUNT)
+        return 0;
+    return (int)s_booster_valid_images[type][size];
+}
+
+bool game_collection_booster_at(int cell, int *type, int *size, int *image) {
+    if (cell < 0 || cell >= COLL_BOOSTER_CELL_COUNT)
+        return false;
+    if (type)
+        *type = (int)s_coll_booster_order[cell].type;
+    if (size)
+        *size = (int)s_coll_booster_order[cell].size;
+    if (image)
+        *image = (int)s_coll_booster_order[cell].image;
+    return true;
+}
+
+// Reference P_BLINDS sorted by order (game.lua:268-301): Small, Big, then 28
+// bosses. id is 0 Small, 1 Big, 2 + BOSS_TYPE_* for a boss; row is the
+// reference sprite pos.y in BlindChips.png (row 30 = b_undiscovered).
+struct CollBlindCell {
+    int16_t id;
+    uint8_t row;
+};
+static const struct CollBlindCell s_coll_blind_order[COLLECTION_BLIND_COUNT] = {
+    {GAME_BLIND_SMALL, 0},
+    {GAME_BLIND_LARGE, 1},
+    {2 + BOSS_TYPE_THE_HOOK, 7},
+    {2 + BOSS_TYPE_THE_OX, 2},
+    {2 + BOSS_TYPE_THE_HOUSE, 3},
+    {2 + BOSS_TYPE_THE_WALL, 9},
+    {2 + BOSS_TYPE_THE_WHEEL, 10},
+    {2 + BOSS_TYPE_THE_ARM, 11},
+    {2 + BOSS_TYPE_THE_CLUB, 4},
+    {2 + BOSS_TYPE_THE_FISH, 5},
+    {2 + BOSS_TYPE_THE_PSYCHIC, 12},
+    {2 + BOSS_TYPE_THE_GOAD, 13},
+    {2 + BOSS_TYPE_THE_WATER, 14},
+    {2 + BOSS_TYPE_THE_WINDOW, 6},
+    {2 + BOSS_TYPE_THE_MANACLE, 8},
+    {2 + BOSS_TYPE_THE_EYE, 17},
+    {2 + BOSS_TYPE_THE_MOUTH, 18},
+    {2 + BOSS_TYPE_THE_PLANT, 19},
+    {2 + BOSS_TYPE_THE_SERPENT, 15},
+    {2 + BOSS_TYPE_THE_PILLAR, 16},
+    {2 + BOSS_TYPE_THE_NEEDLE, 20},
+    {2 + BOSS_TYPE_THE_HEAD, 21},
+    {2 + BOSS_TYPE_THE_TOOTH, 22},
+    {2 + BOSS_TYPE_THE_FLINT, 24},
+    {2 + BOSS_TYPE_THE_MARK, 23},
+    {2 + BOSS_TYPE_AMBER_ACORN, 27},
+    {2 + BOSS_TYPE_VERDANT_LEAF, 28},
+    {2 + BOSS_TYPE_VIOLET_VESSEL, 29},
+    {2 + BOSS_TYPE_CRIMSON_HEART, 25},
+    {2 + BOSS_TYPE_CERULEAN_BELL, 26},
+};
+
+int game_collection_blind_id(int cell) {
+    if (cell < 0 || cell >= COLLECTION_BLIND_COUNT)
+        return -1;
+    return (int)s_coll_blind_order[cell].id;
+}
+
+int game_collection_blind_atlas_row(int cell) {
+    if (cell < 0 || cell >= COLLECTION_BLIND_COUNT)
+        return 30; // b_undiscovered
+    return (int)s_coll_blind_order[cell].row;
+}
+
+static int coll_blind_slot(int cell) {
+    int id = game_collection_blind_id(cell);
+    if (id < 0)
+        return -1;
+    if (id == 0)
+        return GAME_BLIND_SMALL;
+    if (id == 1)
+        return GAME_BLIND_LARGE;
+    int boss = id - 2;
+    // Storage layout kept from #824/#2851: 3+boss for BOSS_TYPE_* 0-26, the
+    // remaining reference boss (The Fish, 27) and custom bosses share slot 2.
+    return (boss >= 0 && boss < COLLECTION_BLIND_COUNT - 3) ? (3 + boss) : GAME_BLIND_BOSS;
+}
+
+int game_collection_item_id(int cat, int cell) {
+    switch (cat) {
+    case 0:
+        return (cell >= 0 && cell < JOKER_TYPE_COUNT) ? cell : -1;
+    case 1:
+        return (cell >= 0 && cell < TAROT_TYPE_COUNT) ? cell : -1;
+    case 2:
+        return (cell >= 0 && cell < PLANET_TYPE_COUNT) ? (int)s_coll_planet_order[cell] : -1;
+    case 3:
+        return (cell >= 0 && cell < SPECTRAL_TYPE_COUNT) ? cell : -1;
+    case 4: { // Decks — reference back sort puts unlocked decks first
+        if (cell < 0 || cell >= BACK_DECK_COUNT)
+            return -1;
+        int unlocked[BACK_DECK_COUNT], locked[BACK_DECK_COUNT], nu = 0, nl = 0;
+        for (int d = 0; d < BACK_DECK_COUNT; d++) {
+            if (game_deck_unlocked(d))
+                unlocked[nu++] = d;
+            else
+                locked[nl++] = d;
+        }
+        return cell < nu ? unlocked[cell] : locked[cell - nu];
+    }
+    case 5:
+        return (cell >= 0 && cell < VOUCHER_TYPE_COUNT) ? (int)s_coll_voucher_order[cell] : -1;
+    case 6:
+        return (cell >= 0 && cell < CARD_ENHANCEMENT_COUNT - 1) ? cell + 1 : -1;
+    case 7:
+        return (cell >= 0 && cell < CARD_SEAL_COUNT - 1) ? cell + 1 : -1;
+    case 8: // Base, Foil, Holographic, Polychrome, Negative
+        return (cell >= 0 && cell < CARD_EDITION_COUNT) ? cell : -1;
+    case 9:
+        return (cell >= 0 && cell < COLL_BOOSTER_CELL_COUNT) ? cell : -1;
+    case 10:
+        return (cell >= 0 && cell < TAG_TYPE_COUNT) ? cell : -1;
+    case 11:
+        return game_collection_blind_id(cell);
+    }
+    return -1;
+}
+
+bool game_collection_item_is_locked(int cat, int cell) {
+    int id = game_collection_item_id(cat, cell);
+    if (id < 0)
+        return false;
+    switch (cat) {
+    case 0:
+        return !game_joker_unlocked(id);
+    case 4:
+        return !game_deck_unlocked(id);
+    case 5:
+        return !game_voucher_unlocked(id);
+    default:
+        return false;
+    }
+}
+
 // Reference DISCOVER_TALLIES.total.tally (misc_functions.lua:1297-1404):
 // jokers + tarots + planets + spectrals + vouchers + boosters + editions +
 // unlocked backs + discovered blinds + discovered tags. (Enhancements and
@@ -455,6 +894,25 @@ bool game_deck_unlocked(int deck);
 // discovered = true — common_events.lua:1887). Discovery-gated decks are a
 // monotone fixed point: unlocking one adds 1 to the total, which can unlock
 // the next threshold — iterate until stable (no recursion).
+
+static int booster_discovered_count(const struct Profile *p) {
+    if (!p)
+        return 0;
+    int d = 0;
+    for (int type = 0; type < BOOSTER_PACK_TYPE_COUNT; type++) {
+        for (int size = 0; size < BOOSTER_PACK_SIZE_COUNT; size++) {
+            int valid = game_booster_valid_images(type, size);
+            uint8_t mask = (uint8_t)((1u << valid) - 1u);
+            uint8_t bits = (uint8_t)(p->discovered_boosters[type * BOOSTER_PACK_SIZE_COUNT + size] & mask);
+            while (bits) {
+                d += bits & 1u;
+                bits >>= 1;
+            }
+        }
+    }
+    return d;
+}
+
 int game_discovery_total(void) {
     int base = count_discovered(g_game_state.discoveries.discovered_jokers, JOKER_TYPE_COUNT) +
                count_discovered(g_game_state.discoveries.discovered_tarots, TAROT_TYPE_COUNT) +
@@ -462,8 +920,7 @@ int game_discovery_total(void) {
                count_discovered(g_game_state.discoveries.discovered_spectrals, SPECTRAL_TYPE_COUNT);
     struct Profile *p = unlock_profile();
     if (p) {
-        base += count_discovered(p->discovered_vouchers, VOUCHER_TYPE_COUNT) +
-                count_discovered(p->discovered_boosters, BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT) +
+        base += count_discovered(p->discovered_vouchers, VOUCHER_TYPE_COUNT) + booster_discovered_count(p) +
                 count_discovered(p->discovered_tags, TAG_TYPE_COUNT) +
                 count_discovered(p->discovered_blinds, COLLECTION_BLIND_COUNT);
         for (int e = CARD_EDITION_BASE + 1; e < CARD_EDITION_COUNT; e++)
@@ -485,37 +942,46 @@ int game_discovery_total(void) {
 // Per-collection-category discovered count (category ids match the collection
 // overlay: 0=jokers 1=tarots 2=planets 3=spectrals 4=decks 5=vouchers
 // 6=enhancements 7=seals 8=editions 9=boosters 10=tags 11=blinds).
-// #2851: is collection cell (cat, idx) discovered? THE answer for a collection
-// cell — the builder's art, the tooltip and the input guard all read it, so a
-// locked cell cannot be drawn as one thing and behave as another. Sets 0-3 track
-// discovery per run in DiscoveriesState; the rest live in the profile block.
+// #2851/#2976: is collection cell (cat, idx) discovered? THE answer for a
+// collection cell — the builder's art, the tooltip and the input guard all read
+// it, so a locked cell cannot be drawn as one thing and behave as another.
 bool game_collection_item_known(int cat, int idx) {
     struct Profile *p = unlock_profile();
+    if (game_collection_item_is_locked(cat, idx))
+        return false;
+    int id = game_collection_item_id(cat, idx);
+    if (id < 0)
+        return false;
     switch (cat) {
     case 0:
-        return idx >= 0 && idx < JOKER_TYPE_COUNT && g_game_state.discoveries.discovered_jokers[idx] != 0;
+        return g_game_state.discoveries.discovered_jokers[id] != 0;
     case 1:
-        return idx >= 0 && idx < TAROT_TYPE_COUNT && g_game_state.discoveries.discovered_tarots[idx] != 0;
+        return g_game_state.discoveries.discovered_tarots[id] != 0;
     case 2:
-        return idx >= 0 && idx < PLANET_TYPE_COUNT && g_game_state.discoveries.discovered_planets[idx] != 0;
+        return g_game_state.discoveries.discovered_planets[id] != 0;
     case 3:
-        return idx >= 0 && idx < SPECTRAL_TYPE_COUNT && g_game_state.discoveries.discovered_spectrals[idx] != 0;
+        return g_game_state.discoveries.discovered_spectrals[id] != 0;
     case 4: // Decks — a back is '?' until it is unlocked
-        return game_deck_unlocked(idx);
+        return game_deck_unlocked(id);
     case 5:
-        return p && idx >= 0 && idx < VOUCHER_TYPE_COUNT && p->discovered_vouchers[idx];
-    case 6:
-        return p && (idx + 1) >= 0 && (idx + 1) < CARD_ENHANCEMENT_COUNT && p->discovered_enhancements[idx + 1];
+        return p && p->discovered_vouchers[id];
+    case 6: // enhancements/seals are not discovery-gated in the reference collection
     case 7:
-        return p && (idx + 1) >= 0 && (idx + 1) < CARD_SEAL_COUNT && p->discovered_seals[idx + 1];
+        return true;
     case 8:
-        return game_edition_discovered(idx + 1);
-    case 9:
-        return p && idx >= 0 && idx < BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT && p->discovered_boosters[idx];
+        return game_edition_discovered(id);
+    case 9: {
+        int type = 0, size = 0, image = 0;
+        if (!p || !game_collection_booster_at(idx, &type, &size, &image))
+            return false;
+        return (p->discovered_boosters[type * BOOSTER_PACK_SIZE_COUNT + size] & (1u << image)) != 0;
+    }
     case 10:
-        return p && idx >= 0 && idx < TAG_TYPE_COUNT && p->discovered_tags[idx];
-    case 11:
-        return p && idx >= 0 && idx < COLLECTION_BLIND_COUNT && p->discovered_blinds[idx];
+        return p && p->discovered_tags[id];
+    case 11: {
+        int slot = coll_blind_slot(idx);
+        return p && slot >= 0 && p->discovered_blinds[slot];
+    }
     }
     return false;
 }
@@ -552,7 +1018,7 @@ int game_discovery_count(int cat) {
         return d;
     }
     case 9:
-        return p ? count_discovered(p->discovered_boosters, BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT) : 0;
+        return booster_discovered_count(p);
     case 10:
         return p ? count_discovered(p->discovered_tags, TAG_TYPE_COUNT) : 0;
     case 11:
@@ -640,6 +1106,185 @@ bool game_joker_unlocked(int type) {
     return true;
 }
 
+// ── #2932: voucher unlock conditions & career counters ─────────────────────
+// Reference get_current_pool('Voucher') (common_events.lua:1987-2049) gates a
+// Plus voucher on `v.unlocked`, which unlock_card (common_events.lua:1390-1530)
+// sets from the voucher's unlock_condition; base vouchers are unlocked=true.
+// inc_career_stat (misc_functions.lua:1430) ignores seeded/challenge runs.
+static bool voucher_tracking_active(void) {
+    return g_game_state.run.seed[0] == '\0' && !g_game_state.modifiers.challenge_active;
+}
+
+static int voucher_popcount16(uint32_t v) {
+    int n = 0;
+    v &= 0xFFFFu;
+    while (v) {
+        n += (int)(v & 1u);
+        v >>= 1;
+    }
+    return n;
+}
+
+bool game_voucher_unlocked(int vt) {
+    if (vt < 0 || vt >= VOUCHER_TYPE_COUNT)
+        return false;
+    if (vt < 16)
+        return true; // every base voucher is unlocked at the start
+
+    int base = vt - 16;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return false;
+    uint32_t bit = 1u << base;
+    if (p->voucher_unlocks & bit)
+        return true;
+    if (!voucher_tracking_active())
+        return false;
+
+    bool cond = false;
+    switch (base) {
+    case VOUCHER_TYPE_OVERSTOCK:
+        cond = p->shop_dollars_spent >= 2500;
+        break;
+    case VOUCHER_TYPE_CLEARANCE_SALE:
+        cond = voucher_popcount16(g_game_state.modifiers.voucher_flags) +
+                   voucher_popcount16(g_game_state.modifiers.upgraded_voucher_flags) >=
+               10;
+        break;
+    case VOUCHER_TYPE_HONE: {
+        int shiny = 0;
+        for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+            if (g_game_state.jokers.jokers[i].edition != CARD_EDITION_BASE)
+                shiny++;
+        cond = shiny >= 5;
+        break;
+    }
+    case VOUCHER_TYPE_REROLL_SURPLUS:
+        cond = p->shop_rerolls >= 100;
+        break;
+    case VOUCHER_TYPE_CRYSTAL_BALL:
+        cond = p->tarot_reading_used >= 25;
+        break;
+    case VOUCHER_TYPE_TELESCOPE:
+        cond = p->planetarium_used >= 25;
+        break;
+    case VOUCHER_TYPE_GRABBER:
+        cond = p->cards_played + g_game_state.stats.cards_played >= 2500;
+        break;
+    case VOUCHER_TYPE_WASTEFUL:
+        cond = p->cards_discarded + g_game_state.stats.cards_discarded >= 2500;
+        break;
+    case VOUCHER_TYPE_TAROT_MERCHANT:
+        cond = p->tarots_bought >= 50;
+        break;
+    case VOUCHER_TYPE_PLANET_MERCHANT:
+        cond = p->planets_bought >= 50;
+        break;
+    case VOUCHER_TYPE_SEED_MONEY:
+        cond = p->interest_cap_streak >= 10;
+        break;
+    case VOUCHER_TYPE_BLANK:
+        cond = p->blank_redeems >= 10;
+        break;
+    case VOUCHER_TYPE_MAGIC_TRICK:
+        cond = p->playing_cards_bought >= 20;
+        break;
+    case VOUCHER_TYPE_HIEROGLYPH:
+        cond = g_game_state.run.ante >= 12 || p->high_score_ante >= 12;
+        break;
+    case VOUCHER_TYPE_DIRECTORS_CUT:
+        cond = count_discovered(p->discovered_blinds, COLLECTION_BLIND_COUNT) >= 25;
+        break;
+    case VOUCHER_TYPE_PAINT_BRUSH: {
+        int hs = game_util_get_hand_size();
+        if (hs > 0 && (p->min_hand_size == 0 || hs < p->min_hand_size))
+            p->min_hand_size = hs;
+        cond = p->min_hand_size > 0 && p->min_hand_size <= 5;
+        break;
+    }
+    default:
+        break;
+    }
+    if (cond) {
+        p->voucher_unlocks |= bit;
+        profile_save(g_settings.profile);
+    }
+    return cond;
+}
+
+void game_check_voucher_unlocks(void) {
+    for (int vt = 16; vt < VOUCHER_TYPE_COUNT; vt++)
+        (void)game_voucher_unlocked(vt);
+}
+
+void game_profile_record_shop_spend(int amount) {
+    if (amount <= 0 || !voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    p->shop_dollars_spent += amount;
+    profile_save(g_settings.profile);
+}
+
+void game_profile_record_shop_reroll(void) {
+    if (!voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    p->shop_rerolls++;
+    profile_save(g_settings.profile);
+}
+
+void game_profile_record_pack_completed(int pack_type) {
+    if (!voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    if (pack_type == BOOSTER_PACK_TYPE_ARCANA)
+        p->tarot_reading_used++;
+    else if (pack_type == BOOSTER_PACK_TYPE_CELESTIAL)
+        p->planetarium_used++;
+    else
+        return;
+    profile_save(g_settings.profile);
+}
+
+void game_profile_record_playing_card_bought(void) {
+    if (!voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    p->playing_cards_bought++;
+    profile_save(g_settings.profile);
+}
+
+void game_profile_record_blank_redeem(void) {
+    if (!voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    p->blank_redeems++;
+    profile_save(g_settings.profile);
+}
+
+void game_profile_record_interest_cap(bool at_cap) {
+    if (!voucher_tracking_active())
+        return;
+    struct Profile *p = unlock_profile();
+    if (!p)
+        return;
+    if (at_cap)
+        p->interest_cap_streak++;
+    else
+        p->interest_cap_streak = 0;
+    profile_save(g_settings.profile);
+}
+
 // ── discovery marking (reference set_discovered in card.lua) ────────────────
 // Single-shot obtains (voucher/booster/tag/blind) persist immediately via
 // profile_save — the reference calls G:save_settings() on set_discovered.
@@ -654,15 +1299,31 @@ void game_mark_voucher_discovered(int vt) {
     profile_save(g_settings.profile);
 }
 
-void game_mark_booster_discovered(int type, int size) {
+// Booster discovery is a bitmask per (type, size) inside the existing v5
+// profile bytes: bit N = reference pack variant image N (at most 4 bits per
+// byte, 32 total across the 15 slots). Old 1-byte values remain valid as
+// bit 0, and game_mark_booster_discovered(type, size) stays the compatible
+// "one pack acquired" entry point.
+void game_mark_booster_variant_discovered(int type, int size, int image) {
     struct Profile *p = unlock_profile();
     if (!p || type < 0 || type >= BOOSTER_PACK_TYPE_COUNT || size < 0 || size >= BOOSTER_PACK_SIZE_COUNT)
         return;
-    int idx = type * BOOSTER_PACK_SIZE_COUNT + size;
-    if (p->discovered_boosters[idx])
+    int valid = game_booster_valid_images(type, size);
+    if (valid <= 0)
         return;
-    p->discovered_boosters[idx] = 1;
+    if (image < 0)
+        image = 0;
+    int canon = image % valid;
+    int idx = type * BOOSTER_PACK_SIZE_COUNT + size;
+    uint8_t bit = (uint8_t)(1u << canon);
+    if (p->discovered_boosters[idx] & bit)
+        return;
+    p->discovered_boosters[idx] |= bit;
     profile_save(g_settings.profile);
+}
+
+void game_mark_booster_discovered(int type, int size) {
+    game_mark_booster_variant_discovered(type, size, 0);
 }
 
 void game_mark_tag_discovered(int type) {

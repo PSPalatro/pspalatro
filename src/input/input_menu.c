@@ -415,6 +415,7 @@ void game_input_update_challenge_select(bool no_input) {
         g_game_state.modifiers.challenge_active = true;
         g_game_state.modifiers.challenge_index = *hl;
         g_game_state.setup.selected_back = 0; // Challenge Deck
+        g_game_state.setup.selected_stake = STAKE_WHITE; // #2943: challenges are White stake
         g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS;
         g_game_state.ui_anim.splash_ticks = 0;
     }

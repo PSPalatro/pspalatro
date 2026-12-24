@@ -41,7 +41,10 @@ void game_go_to_next_blind();
 void game_blind_states_refresh(void);
 void game_clear_boss_effects(void);
 void game_apply_boss_effect(int boss_type);
+void game_boss_round_defeated(void);
 void game_set_joker_position(void);
+void game_set_consumable_position(void);
+void game_restore_run_layout(void);
 
 void game_go_back_to_previous_stage();
 void game_return_to_main_menu(void);
@@ -120,6 +123,8 @@ void game_sell_consumable();
 bool game_use_consumable();
 bool game_use_booster_item();
 void game_skip_booster(void);
+// #2927: Perkeo ending-shop hook (reference context.ending_shop).
+void game_apply_ending_shop_jokers(void);
 
 void game_init_draw_object(struct DrawObject *draw);
 
@@ -127,6 +132,10 @@ void game_remove_card_from_played_hand(int index);
 void game_remove_card_from_full_deck(struct Card *card);
 struct Card *game_set_new_card();
 void game_add_card_to_full_deck(struct Card *card);
+// #2929: recompute cached full-deck hint counters after rank/enhancement changes.
+void game_refresh_full_deck_counts(void);
+// #2929: derive run used-card masks from live held/shop/pack cards.
+void game_refresh_used_masks(void);
 void game_add_card_shuffled_to_current_deck(struct Card *card);
 
 void game_remove_joker(int index);
@@ -174,6 +183,9 @@ int tag_get_blind_tag(int blind_idx);
 bool tag_add_tag(int type);
 void tag_process_trigger(int trigger);
 const char *tag_get_name(int type);
+const char *tag_get_description(int type);
+int tag_atlas_cell(int type);
+bool tag_take_pending(int trigger, int *value_out);
 
 void game_add_card_to_hand(struct Card *card);
 

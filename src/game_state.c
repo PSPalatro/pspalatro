@@ -31,7 +31,7 @@ struct Settings g_settings = {
     0,     // profile
     false, // high_contrast
     false, // reduced_motion
-    true,  // run_stake_stickers (reference default: stickers shown in run, #1065)
+    false, // run_stake_stickers (reference default: win stickers hidden in run, #1065/#2943)
     0,     // button_position
     0      // language (0 = English)
 };
@@ -108,6 +108,7 @@ void game_init_logic(void) {
     g_joker_types[JOKER_TYPE_LUCKY_CAT].enabled = false;
 
     g_game_state.scoring.score = 0.0;
+    g_game_state.scoring.last_poker_hand = GAME_POKER_HAND_NONE;
     g_game_state.run.ante = 1;
     g_game_state.run.blind = GAME_BLIND_SMALL;
     g_game_state.run.total_hands = g_settings.hands;
@@ -120,6 +121,12 @@ void game_init_logic(void) {
 
     g_game_state.misc.last_used_consumable_item_type = -1;
     g_game_state.last_used_consumable_tarot_planet_type = -1;
+    g_game_state.used_tarot_mask = 0;
+    g_game_state.used_planet_mask = 0;
+    memset(g_game_state.used_joker_mask, 0, sizeof(g_game_state.used_joker_mask));
+    g_game_state.tarot_uses_total = 0;
+    g_game_state.run_planets_used = 0;
+    g_game_state.ecto_minus = 1;
 
     g_game_state.ui_anim.sort_criteria = SORT_CRITERIA_RANK;
 
@@ -176,6 +183,7 @@ void game_init_logic(void) {
 
     game_init_full_deck();
     game_util_copy_deck(&g_game_state.full_deck, &g_game_state.current_deck);
+    g_game_state.modifiers.starting_deck_size = g_game_state.full_deck.card_count;
 
     g_game_state.jokers.joker_count = 0;
     g_game_state.jokers.negative_count = 0;
@@ -215,6 +223,18 @@ void game_init_logic(void) {
     {
         g_game_state.stats.poker_hands_played[i] = 0;
     }
+    // #2933: reference current_round.most_played_poker_hand starts High Card
+    // (game.lua:1952) and boss-use counters start at zero per boss.
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.boss.boss_mouth_hand = -1;
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
+    memset(g_game_state.boss_uses, 0, sizeof(g_game_state.boss_uses));
+    g_game_state.boss_disabled = false;
+    g_game_state.boss_manacle_applied = false;
+    g_game_state.boss_needle_hands_saved = 0;
+    g_game_state.boss_water_discards_saved = 0;
 
     memset(&g_game_state.modifiers, 0, sizeof(g_game_state.modifiers));
     memset(g_game_state.discoveries.discovered_jokers, 0, sizeof(g_game_state.discoveries.discovered_jokers));
@@ -247,7 +267,13 @@ void game_init_logic(void) {
     g_game_state.modifiers.tag_booster_type = 0;
     g_game_state.modifiers.tag_booster_size = 0;
     g_game_state.modifiers.tag_booster_return_to_blinds = false;
+    g_game_state.shop.voucher_type2 = -1;
+    g_game_state.shop.voucher_available2 = false;
+    g_game_state.ui_anim.tag_focus_index = 0;
     g_game_state.run.skips = 0;
+    g_game_state.run_hands_played_total = 0;
+    g_game_state.run_unused_discards = 0;
+    g_game_state.temp_hand_size = 0;
 
     g_game_state.stage_state.stage = GAME_STAGE_MENU;
     g_game_state.stage_state.screen_layer = LAYER_GAME;
@@ -299,7 +325,52 @@ static void qa_log_stage_change(void); // defined below (PSP-288 markers)
 
 void game_start_run(void) {
     g_game_state.boss.current_boss = BOSS_TYPE_NONE;
+    g_game_state.boss_disabled = false;
+    g_game_state.boss_manacle_applied = false;
+    g_game_state.boss_needle_hands_saved = 0;
+    g_game_state.boss_water_discards_saved = 0;
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.boss.boss_mouth_hand = -1;
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
+    memset(g_game_state.boss_uses, 0, sizeof(g_game_state.boss_uses));
+    for (int bi = 0; bi < GAME_POKER_HAND_COUNT; bi++)
+        g_game_state.boss.boss_eyes_used[bi] = false;
+    g_game_state.boss.boss_mouth_hand = -1;
+    g_game_state.boss.boss_triggered = false;
+    g_game_state.boss.boss_verdant_disabled = false;
+    g_game_state.boss.boss_crimson_prepped = false;
+    g_game_state.boss.boss_eclipse_prepped = false;
+    g_game_state.boss.boss_fish_prepped = false;
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
     g_game_state.run.seen_bosses = 0;
+    g_game_state.scoring.last_poker_hand = GAME_POKER_HAND_NONE; // #2934
+    // #2929: every run starts with no cards used and no tarot history.
+    g_game_state.used_tarot_mask = 0;
+    g_game_state.used_planet_mask = 0;
+    memset(g_game_state.used_joker_mask, 0, sizeof(g_game_state.used_joker_mask));
+    g_game_state.tarot_uses_total = 0;
+    g_game_state.run_planets_used = 0;
+    g_game_state.ecto_minus = 1;
+    g_game_state.misc.last_used_consumable_item_type = -1;
+    g_game_state.last_used_consumable_tarot_planet_type = -1;
+    // #2930: Flush Five / Flush House / Five of a Kind are unplayed on a fresh
+    // run, so the planet softlock pool opens from the same zero state.
+    g_game_state.flush_five_enabled = false;
+    g_game_state.flush_house_enabled = false;
+    g_game_state.five_of_a_kind_enabled = false;
+    // #2943: sticker modifiers belong to the stake run only. Clear them before
+    // applying thresholds so a previous run's flags can never survive into a
+    // new run, and force challenge runs to White stake (reference
+    // start_challenge_run passes stake = 1, button_callbacks.lua:1792).
+    g_game_state.modifiers.enable_eternals = false;
+    g_game_state.modifiers.enable_perishables = false;
+    g_game_state.modifiers.enable_rentals = false;
+    if (g_game_state.modifiers.challenge_active)
+        g_game_state.setup.selected_stake = STAKE_WHITE;
     int back = g_game_state.setup.selected_back;
     int stake = g_game_state.setup.selected_stake;
     const struct DeckConfig *cfg = &g_deck_configs[back];
@@ -384,6 +455,7 @@ void game_start_run(void) {
             c->type = ITEM_TYPE_SPECTRAL;
             c->spectral.type = SPECTRAL_TYPE_HEX;
             c->spectral.edition = CARD_EDITION_BASE;
+            c->spectral.extra_value = 0;
         }
     }
 
@@ -470,6 +542,8 @@ void game_start_run(void) {
     }
 
     g_game_state.run.blind = GAME_BLIND_SMALL;
+    // Fresh run: assign this ante's Small/Big blind tags (game.lua:2169-2170).
+    tag_assign_blind_tags();
     // #2751: a fresh run's row is Small=Select, Big/Boss=Upcoming — and a
     // previous run's DEFEATED/SKIPPED must not survive into it.
     for (int i = 0; i < GAME_BLIND_COUNT; i++)
@@ -505,6 +579,9 @@ void game_start_run(void) {
     debug_log_event(DBG_CAT_INIT, DBG_LVL_INFO, "start_run_step", "step_s", "after_invalidate", NULL);
 
     // Save initial state so Continue button works
+    // #2927: persist the run-start deck size with the fresh save (Abandoned
+    // deck is already 40 here; challenge override below re-applies its size).
+    g_game_state.modifiers.starting_deck_size = g_game_state.full_deck.card_count;
     game_save_run();
     debug_log_event(DBG_CAT_INIT, DBG_LVL_INFO, "start_run_step", "step_s", "after_save", NULL);
 
@@ -529,6 +606,9 @@ void game_start_run(void) {
     {
         game_start_challenge_run(g_game_state.modifiers.challenge_index);
     }
+    // #2927: reference sets starting_deck_size after the final deck build
+    // (game.lua:2365); Erosion scores against this, not a hardcoded 52.
+    g_game_state.modifiers.starting_deck_size = g_game_state.full_deck.card_count;
 
     // PSP-297/#1729: the cover for this leg. The splash's black quad has been
     // opaque since tick 30 and this function is about to destroy the menu tree
@@ -1154,13 +1234,13 @@ void game_force_stage(enum GameStage stage)
         case GAME_STAGE_SHOP:
             game_start_shop(true);
             g_game_state.shop.total_items = 2;
-            // Re-apply Overstock/Overstock Plus bonuses (lost by reset above)
-            if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK)) {
-                if (g_game_state.modifiers.upgraded_voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK))
-                    g_game_state.shop.total_items += 2;
-                else
-                    g_game_state.shop.total_items++;
-            }
+            // Re-apply Overstock/Overstock Plus bonuses (lost by reset above):
+            // each voucher adds +1 slot, so owning both gives 4 total.
+            if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK))
+                g_game_state.shop.total_items++;
+            if (g_game_state.modifiers.upgraded_voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_OVERSTOCK))
+                g_game_state.shop.total_items++;
+            g_game_state.shop.item_count = g_game_state.shop.total_items;
             g_game_state.shop.reroll_cost = 5;
             g_game_state.economy.wealth = 20;
             break;

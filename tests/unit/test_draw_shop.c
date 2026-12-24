@@ -61,6 +61,32 @@ static int failures;
 static struct UINode *shop_root;
 static char *last_substage_trace;
 
+/* #2875: RECORDING edition helpers (strong override of test_stubs.c's weak
+ * no-ops). The owned joker row is a direct draw in shop.c, not game_draw_joker;
+ * it must still bracket Negative and draw edition overlays. */
+static int g_neg_begin_calls, g_neg_end_calls, g_edition_overlay_calls, g_last_overlay_edition;
+void card_draw_edition_begin(int edition) {
+    if (edition == CARD_EDITION_NEGATIVE)
+        g_neg_begin_calls++;
+}
+void card_draw_edition_end(int edition) {
+    if (edition == CARD_EDITION_NEGATIVE)
+        g_neg_end_calls++;
+}
+void card_draw_edition_overlay(const struct DrawObject *draw, int edition, float x, float y, float w, float h,
+                               float angle) {
+    (void)draw;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)angle;
+    if (edition != CARD_EDITION_BASE && edition != CARD_EDITION_NEGATIVE) {
+        g_edition_overlay_calls++;
+        g_last_overlay_edition = edition;
+    }
+}
+
 static void drive(enum GameSubstage substage) {
     // Release the root the previous case built. drive() runs once per case and
     // each run builds a fresh tree, so overwriting the pointer leaked one per
@@ -123,6 +149,30 @@ int main(void) {
             last_substage_trace = strdup(draw_shop_order_str());
         CHECK(draw_shop_saw_chrome(), "substage %d drew no sidebar (trace=[%s])", (int)substages[i],
               draw_shop_order_str());
+    }
+
+    /* #2875: the owned joker row must render the joker's edition — Negative
+     * brackets the base sprite (inversion), Foil/Holo/Poly overlay it. */
+    {
+        memset(&g_game_state, 0, sizeof(g_game_state));
+        g_game_state.jokers.joker_count = 1;
+        g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_NEGATIVE;
+        g_game_state.jokers.jokers[0].draw.scale = 1.0f;
+        g_game_state.jokers.jokers[0].draw.alpha = 1.0f;
+        g_neg_begin_calls = g_neg_end_calls = 0;
+        drive(GAME_SUBSTAGE_SHOP_MAIN);
+        CHECK(g_neg_begin_calls == 1 && g_neg_end_calls == 1,
+              "owned Negative joker must bracket its base sprite with the inversion (%d/%d)", g_neg_begin_calls,
+              g_neg_end_calls);
+
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_FOIL;
+        g_neg_begin_calls = g_neg_end_calls = g_edition_overlay_calls = g_last_overlay_edition = 0;
+        drive(GAME_SUBSTAGE_SHOP_MAIN);
+        CHECK(g_neg_begin_calls == 0 && g_neg_end_calls == 0, "non-Negative joker must not use the inversion bracket");
+        CHECK(g_edition_overlay_calls == 1 && g_last_overlay_edition == CARD_EDITION_FOIL,
+              "owned Foil joker must draw its edition overlay (%d, edition=%d)", g_edition_overlay_calls,
+              g_last_overlay_edition);
     }
 
     /* Release the last root so the suite exits with nothing outstanding. */

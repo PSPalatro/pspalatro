@@ -243,8 +243,11 @@ int main(void)
     for (int i = 0; i < 5; i++) ptrs[i] = &cards[i];
     hand = game_get_selected_poker_hand(ptrs, 5, scoring_cards, &sc_count);
     assert(hand == GAME_POKER_HAND_PAIR);
-    assert(sc_count == 3);  /* pair (2) + stone (1) */
-    printf("OK: Pair with Stone card\n");
+    /* #2934: reference evaluate_poker_hand selects the pair; evaluate_play
+     * appends Stone cards as pure scoring cards later
+     * (game_set_scoring_cards_in_played_hand; state_events.lua:580-599). */
+    assert(sc_count == 2); /* pair (2); Stone appended by evaluate_play */
+    printf("OK: Pair with Stone card (pair selected; Stone appended in evaluate_play)\n");
 
     /* ── A-low straight (A-2-3-4-5) ───────────────────────────── */
     cards[0] = C(CARD_RANK_ACE, CARD_SUIT_CLUBS);
