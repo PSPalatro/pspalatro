@@ -43,7 +43,7 @@ and closes it. No band draws a band it does not own.
 `draw_screen_chrome()` (`src/draw_gameplay.c:813`) is the one chrome entry point for
 every run screen. It is called once per frame by the shop (`src/screen/shop.c:225`),
 in-game (`src/screen/ingame.c:829`), blind select (`src/screen/blinds.c:789`) and
-cashout (`src/ui/ui_cashout.c:368`). Since #2467 it **draws no pixels**: it binds the
+cashout (`src/ui/ui_cashout.c:349`). Since #2467 it **draws no pixels**: it binds the
 sidebar's texture array (`ui_sidebar_bind_chrome_textures()`) and the paint itself
 happens in the host tree (next section).
 

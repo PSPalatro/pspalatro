@@ -16,6 +16,7 @@
 
 #include "draw_api.h"    // SCREEN_WIDTH/SCREEN_HEIGHT, CARD_WIDTH/CARD_HEIGHT
 #include "hand_layout.h" // HAND_FAN_Y_RISE: the scoring band is the fan's, not a second shape
+#include "ui_radius.h"   // #2519/#2521: PANEL_RAIL_RADIUS is the table's rail row
 
 // ── The panel and its neighbours (sidebar.md §6.1, §7) ──────────────────────
 #define PANEL_GAP_REGION 8
@@ -74,7 +75,7 @@
 #define PANEL_RAIL_CHILD_H (1.4988f * PANEL_RAIL_UNIT)           // 31.603
 #define PANEL_RAIL_VERB_W (2.5f * PANEL_RAIL_UNIT)               // 52.713
 #define PANEL_RAIL_SORT_W (2.3f * PANEL_RAIL_UNIT)               // 48.496
-#define PANEL_RAIL_RADIUS (0.1f * PANEL_RAIL_UNIT)               // 2.109
+#define PANEL_RAIL_RADIUS UI_RADIUS_RAIL                         // 2.109 (one radius table)
 #define PANEL_RAIL_SHADOW (1.5f * PANEL_RAIL_UNIT / 20.0f)       // 1.581 px below
 #define PANEL_RAIL_SORT_PAD (0.1f * PANEL_RAIL_UNIT)             // 2.109
 #define PANEL_RAIL_SORT_ROW_W (2.1f * PANEL_RAIL_UNIT)           // 44.279

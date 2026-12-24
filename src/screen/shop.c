@@ -113,16 +113,12 @@ void game_shop_overlay_slot(ShopOverlaySlot slot, int idx, int count, float *x, 
 // starts fully below its settled rect and arrives at frame 20. A negative frame is the
 // "done" marker (nothing to offset), and a settled frame returns 0 exactly.
 //
-// The cash-out's entry is the same idea over 24 frames (#841) driven by
-// cash_out_panel_y; that 4-frame deviation is #2552's, not copied here.
-#define SHOP_ENTRY_FRAMES 20 // REF: panel.md §5 — 20 frames for both overlays (#2551)
+// #2552: the cash-out overlay shares this curve and duration through
+// panel_overlay_entry_offset() in panel.c — one owner for both entries.
+#define SHOP_ENTRY_FRAMES PANEL_ENTRY_LOCK_FRAMES // REF: panel.md §5 — 20 frames for both overlays (#2551)
 
 float shop_overlay_entry_offset(int frame, float height) {
-    if (frame < 0 || frame >= SHOP_ENTRY_FRAMES || height <= 0.0f)
-        return 0.0f;
-    float t = (float)frame / (float)SHOP_ENTRY_FRAMES;
-    float eased = 1.0f - (1.0f - t) * (1.0f - t); // ease-out quad: most of the rise early
-    return height * (1.0f - eased);
+    return panel_overlay_entry_offset(frame, height);
 }
 
 static int g_shop_entry_frame = -1; // entry frame, -1 = settled
@@ -1369,7 +1365,7 @@ void ui_build_shop(void) {
         if (g_font_slots[FONT_ROLE_BODY] >= 0)
             nb->font_id = g_font_slots[FONT_ROLE_BODY];
         nb->focusable = true;
-        nb->corner_r = 4.0f;
+        nb->corner_r = UI_RADIUS_CONTROL;
         ui_add_child(bst, nb);
     }
 
@@ -1392,7 +1388,7 @@ void ui_build_shop(void) {
         if (g_font_slots[FONT_ROLE_BODY] >= 0)
             rb->font_id = g_font_slots[FONT_ROLE_BODY];
         rb->focusable = true;
-        rb->corner_r = 4.0f;
+        rb->corner_r = UI_RADIUS_CONTROL;
         ui_add_child(bst, rb);
     } // #1252
 
@@ -1521,8 +1517,8 @@ void ui_build_shop(void) {
     ui_sort_layer_walk(root);
     ui_build_focus_list(root);
     g_shop_anim_frame = 0; // start fly-in animation
-    // #2551 slice 4: the overlay rises from the panel's bottom edge. Reduced motion
-    // parks it settled — the cash-out's rule for cash_out_panel_y (#841).
+    // #2551 slice 4 / #2552: the overlay rises from the panel's bottom edge with
+    // the shared entry curve. Reduced motion parks it settled.
     g_shop_entry_frame = g_settings.reduced_motion ? SHOP_ENTRY_FRAMES : 0;
     // #2554: the entry is a 20-frame lock. Reduced motion parks the transition,
     // so there is nothing to lock; a visible entry is never skippable.

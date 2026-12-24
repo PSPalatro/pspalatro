@@ -23,10 +23,15 @@ USAGE
   make status                      # rewrite the generated blocks in docs/STATUS.md
   python3 scripts/doc-status.py            # print the blocks
   python3 scripts/doc-status.py --check    # gate form: 0 ok, 1 stale/invalid, 2 error
+python3 scripts/doc-status.py --check-online   # also compare blocks to GitHub (needs gh)
 
-The `gh` calls (issue and PR counts) are needed only to REGENERATE. `--check`
-runs offline from git alone, which is what the commit lane and pre-merge gate can
-afford.
+`--check` runs offline from git alone, which is what the commit lane and
+pre-merge gate can afford. `--check-online` adds the network check for a stale
+generated queue (run it after closing issues, e.g. `make status-check`).
+
+`PSP_LATRO_REF` selects an explicit integration ref (same override as
+`check-suite-erosion.sh`); use it when checking a public-sync branch from a
+private-clone worktree, where bare `origin/main` would be the private line.
 """
 
 from __future__ import annotations
@@ -76,8 +81,9 @@ def mainline_ref() -> str:
     was stamped — and its freshness measured — against the wrong line (#1559). The
     shared resolver knows the answer or refuses; it is never guessed here.
     """
-    proc = subprocess.run(["bash", MAINLINE_LIB, "integration"], cwd=root(),
-                          capture_output=True, text=True)
+    explicit = os.environ.get("PSP_LATRO_REF", "").strip()
+    cmd = ["bash", MAINLINE_LIB, "resolve", explicit] if explicit else ["bash", MAINLINE_LIB, "integration"]
+    proc = subprocess.run(cmd, cwd=root(), capture_output=True, text=True)
     fields = (proc.stdout.rstrip("\n").split("\t") + [""] * 5)[:5]
     state, _name, full, _source, reason = fields
     if state == "OK" and full:
@@ -215,11 +221,19 @@ def replace_block(text: str, begin: str, end: str, block: str, path: str) -> str
     return f"{head}{block}{after}"
 
 
+def block_text(text: str, begin: str, end: str) -> str:
+    if begin not in text or end not in text:
+        return ""
+    _, _, tail = text.partition(begin)
+    body, _, _ = tail.partition(end)
+    return begin + body + end
+
+
 def main() -> int:
     args = sys.argv[1:]
-    unknown = [a for a in args if a not in ("--check",)]
+    unknown = [a for a in args if a not in ("--check", "--check-online")]
     if unknown:
-        print(f"usage: {os.path.basename(sys.argv[0])} [--check]", file=sys.stderr)
+        print(f"usage: {os.path.basename(sys.argv[0])} [--check] [--check-online]", file=sys.stderr)
         return 2
 
     path = os.path.join(root(), TARGET)
@@ -229,7 +243,7 @@ def main() -> int:
         print(f"FATAL: cannot read {TARGET}: {exc}", file=sys.stderr)
         return 2
 
-    if "--check" in args:
+    if "--check" in args or "--check-online" in args:
         problems = []
         for begin, end in ((BEGIN, END), (BEGIN_ISSUES, END_ISSUES)):
             if begin not in text or end not in text:
@@ -262,15 +276,29 @@ def main() -> int:
                                         f"{tip} (bound {FRESHNESS_COMMITS}, derived from "
                                         f"the observed ~2 regenerations/week) — regenerate "
                                         f"with 'python3 scripts/doc-status.py' (or: make status)")
+        if not problems and "--check-online" in args:
+            try:
+                expected_identity = identity_block()
+                expected_issues = issues_block()
+            except SystemExit as exc:
+                print(f"[COULD NOT AUDIT] status page online check: {exc}", file=sys.stderr)
+                return 2
+            if block_text(text, BEGIN, END) != expected_identity:
+                problems.append(f"{TARGET}'s generated identity/queue block differs from the "
+                                f"current GitHub-grounded regeneration — run `make status`")
+            if block_text(text, BEGIN_ISSUES, END_ISSUES) != expected_issues:
+                problems.append(f"{TARGET}'s generated issue queue differs from the current "
+                                f"GitHub open issues — run `make status`")
         if problems:
             print("[FAIL] status page:")
             for p in problems:
                 print(f"  · {p}")
             return 1
         assert stamp is not None  # problems above covers the absent case
+        suffix = " (online blocks match GitHub)" if "--check-online" in args else ""
         print(f"status page ok: stamped at build v{int(stamp.group('build')[1:])}, "
               f"{behind} commit(s) behind the mainline (bound {FRESHNESS_COMMITS}), "
-              f"block present, no hand-typed figures")
+              f"block present, no hand-typed figures{suffix}")
         return 0
 
     new = replace_block(text, BEGIN, END, identity_block(), TARGET)

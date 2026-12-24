@@ -91,8 +91,8 @@ void graphics_draw_quad(float x, float y, float w, float h, float u, float v, fl
     (void)vh;
     rec_push(REC_QUAD, g_cur_tex, x, y, w, h, c, NULL);
 }
-void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border, uint32_t c) {
-    (void)border;
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t c) {
+    (void)radius;
     rec_push(REC_9SLICE, tex, x, y, w, h, c, NULL);
 }
 void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t c) {

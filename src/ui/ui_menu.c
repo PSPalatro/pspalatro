@@ -210,7 +210,7 @@ static struct UINode *menu_add_button(struct UINode *parent, const char *label, 
     b->h = h;
     b->on_activate = cb;
     b->focusable = true;
-    b->corner_r = 4;
+    b->corner_r = UI_RADIUS_CONTROL;
     b->shadow_offset = 2;
     b->shadow_color = 0x90000000;
     ui_add_child(parent, b);
@@ -224,7 +224,7 @@ static struct UINode *menu_panel(struct UINode *root, int x, int y, int w, int h
     c->w = w;
     c->h = h;
     c->color = MENU_CONTAINER_COLOR;
-    c->corner_r = 4;
+    c->corner_r = UI_RADIUS_CONTROL;
     c->shadow_offset = 2;
     c->shadow_color = 0x90000000;
     ui_add_child(root, c);
@@ -343,7 +343,7 @@ void ui_build_main_menu(void) {
     profile->border = 0;
     profile->no_fill = true;
     profile->focusable = true;
-    profile->corner_r = 4;
+    profile->corner_r = UI_RADIUS_CONTROL;
     profile->on_activate = menu_on_profile;
     profile->nav_right = play;
     profile->nav_left = NULL; // Language, once it exists (ring wrap)

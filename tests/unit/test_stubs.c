@@ -269,14 +269,14 @@ __attribute__((weak)) void graphics_draw_rounded_solid_quad_true(float x, float 
     (void)r;
     (void)color;
 }
-__attribute__((weak)) void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border,
+__attribute__((weak)) void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius,
                                                 uint32_t color) {
     (void)tex;
     (void)x;
     (void)y;
     (void)w;
     (void)h;
-    (void)border;
+    (void)radius;
     (void)color;
 }
 __attribute__((weak)) void graphics_draw_rotated_solid_quad(float x, float y, float w, float h, float angle,

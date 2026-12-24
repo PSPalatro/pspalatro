@@ -348,6 +348,11 @@ check-ci-runs:
 status:
 	@python3 scripts/doc-status.py
 
+# status-check: verify the generated queue against GitHub (online; `--check` stays
+# offline for hooks). Run after closing issues, before handoff.
+status-check:
+	@python3 scripts/doc-status.py --check-online
+
 # Full asset gate: drift/orphans (check-textures) + reachability (#1327) + PSP
 # constraint limits (check-assets.sh: 512x512 max, 2MB audio, unsupported
 # formats). All hard-fail.
@@ -1399,7 +1404,7 @@ watch:
 watch-restart:
 	./scripts/dev-watch.sh --restart
 
-.PHONY: version bump pre-merge-check pre-merge-fast edit-gate landing-gate release-gate path-map check-path-map check-mainline-checkout check-stale-worktrees check-detached-head-work check-free-space check-hooks-path check-asset-geometry check-host-tests-no-art verify-push check-citation-guard test test-visual verify lint-lua fmt-lua deploy deploy-assets deploy-ppsspp bake generate-assets regen-ui-assets run check-manifest check-textures check-ui-asset-drift check-reachability verify-assets assets-from-game check-derived-assets check-assets-reproducible check-no-game-assets check-warnings build-info clean-old-builds watch watch-restart golden-test golden-update golden-sweep golden-fast golden-record golden-scope golden-status playthrough qa-case
+.PHONY: version bump pre-merge-check pre-merge-fast edit-gate landing-gate release-gate path-map check-path-map check-mainline-checkout check-stale-worktrees check-detached-head-work check-free-space check-hooks-path check-asset-geometry check-host-tests-no-art verify-push check-citation-guard status status-check test test-visual verify lint-lua fmt-lua deploy deploy-assets deploy-ppsspp bake generate-assets regen-ui-assets run check-manifest check-textures check-ui-asset-drift check-reachability verify-assets assets-from-game check-derived-assets check-assets-reproducible check-no-game-assets check-warnings build-info clean-old-builds watch watch-restart golden-test golden-update golden-sweep golden-fast golden-record golden-scope golden-status panel-acceptance playthrough qa-case
 
 # ============================================================================
 # VERIFICATION TIERS (#2573)
@@ -1757,6 +1762,12 @@ golden-scope:
 golden-status:
 	@python3 scripts/check-golden-stale.py --all
 
+# panel-acceptance: the panel system's acceptance pass in one command (#2555).
+# Runs test_panel (overflow/registry/bands/locks) and reports golden status;
+# while #2585 freezes the baseline it reports FROZEN/KNOWN-STALE, never green.
+panel-acceptance:
+	@bash scripts/gates/panel-acceptance.sh
+
 # golden-update: re-record the goldens and VERIFY each new anchor before keeping it
 # (scripts/golden-update.sh, #1542). A capture is not deterministic across runs, and the raw
 # recorder stores whatever it captured — so one flaky capture redefines the baseline. That anchor
@@ -1766,11 +1777,16 @@ golden-status:
 # two disagree: an unverified anchor is worse than a failed update, and the operator is present.
 # Exit codes: 0 all recorded and verified · 1 a capture disagreed (that screen reverted) ·
 #             2 could not run (busy, or a runtime without the licensed archive).
+# For more than one screen the record and verify passes use the one-boot batch capture
+# path (#3041); pass --no-batch for the per-screen lane.
 # Usage: make golden-update
 #        make golden-update GOLDEN_UPDATE_ARGS="--screens menu:0"
 #        make golden-update GOLDEN_UPDATE_ARGS="--no-verify"   # raw behaviour, no second capture
+#        make golden-update GOLDEN_UPDATE_ARGS="--no-batch"    # per-screen boots
 golden-update:
-	@GOLDEN_RUNTIME="$(GOLDEN_RUNTIME)" bash scripts/golden-update.sh $(GOLDEN_UPDATE_ARGS)
+	@GOLDEN_RUNTIME="$(GOLDEN_RUNTIME)" GOLDEN_PPSSPP="$(GOLDEN_PPSSPP)" \
+	 GOLDEN_TIMEOUT="$(GOLDEN_TIMEOUT)" GOLDEN_HOME="$(GOLDEN_HOME)" \
+	 bash scripts/golden-update.sh $(GOLDEN_UPDATE_ARGS)
 	@echo "=== golden distinctness (catches a warp that silently renders the menu) ==="
 	@set -- $$(for pair in $(GOLDEN_ALL_SCREENS); do s=$${pair%%:*}; \
 	        [ -f tests/integration/golden/$${s}_frame_120.raw ] && echo $$s; done); \

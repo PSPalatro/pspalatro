@@ -131,7 +131,7 @@ nonexistent path. No ref on `origin` was touched; no repository was created.
 | Outcome | Command | Result |
 |---|---|---|
 | clean dry-run | 3 clean refs, no `--apply` | 3 `<ref> <sha>` lines, rc **0**, remote ref list byte-identical |
-| moved tip | audit sha `f4fd888d`, remote tip moved to a lease commit | `REFUSED` with new tip + `issue-lease` payload, rc **1**, ref kept |
+| moved tip | audit sha of the archived fixture branch (patch-identical to landed `acfdc1fb`), remote tip moved to a lease commit | `REFUSED` with new tip + `issue-lease` payload, rc **1**, ref kept |
 | missing ref | ref deleted from the remote before the run | `ABSENT … not attempted`, rc **0** |
 | guard refusal | clean `archive/p2132` + protected `archive/fix/2157-…` (`fac57fd5`) | guard `REFUSE`, rc **1**, neither ref deleted |
 | clean apply | 2 clean refs, `--backend update-ref` | 2 lines, rc **0**, both refs gone; re-run rc 0 / absent |

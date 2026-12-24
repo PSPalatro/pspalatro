@@ -23,6 +23,8 @@ CHECKS
     2. `game_init_draw_load_fonts()` appears after `archive_open(` in the same function
        (#2951 fonts come from `resources/fonts/m6x11plus.ttf` inside the archive).
     3. `graphics_show_loading_text()` guards on the font slot being valid and resident.
+    4. `graphics_init()` consumes the pure `display_config_default()` geometry before
+       issuing the GU draw-buffer/display setup (#2675).
 
 Exit: 0 ok · 1 a check failed · 2 the source could not be read as expected.
 """
@@ -48,6 +50,17 @@ def init_more_stuff(text):
     if start < 0:
         return None
     # The function ends at the first line that is exactly "}" after the opening brace.
+    end = re.search(r"\n\}\n", text[start:])
+    if not end:
+        return None
+    return text[start:start + end.start()]
+
+
+def graphics_init_body(text):
+    """The body of graphics_init(), or None when it moved or was renamed."""
+    start = text.find("void graphics_init()")
+    if start < 0:
+        return None
     end = re.search(r"\n\}\n", text[start:])
     if not end:
         return None
@@ -105,6 +118,41 @@ def main():
             "font draws garbage glyphs instead of nothing (#2671)")
     else:
         print("  ok   graphics_show_loading_text() guards on a resident font")
+
+    gbody = graphics_init_body(graphics)
+    if gbody is None:
+        print("check-boot-order: graphics_init() not found — update this check with it")
+        return 2
+    cfg_call = first_offset(gbody, "display_config_default()")
+    draw_call = first_offset(gbody, "sceGuDrawBuffer(")
+    disp_call = first_offset(gbody, "sceGuDisplay(GU_TRUE)")
+    if cfg_call < 0:
+        failures.append(
+            "graphics_init() does not read display_config_default() — the display geometry is "
+            "inline again and no host suite can judge it (#2675)")
+    elif draw_call < 0 or cfg_call > draw_call:
+        failures.append(
+            "graphics_init() reads display_config_default() after sceGuDrawBuffer — the display "
+            "must be configured before anything draws (#2675)")
+    elif disp_call < 0 or cfg_call > disp_call:
+        failures.append(
+            "graphics_init() reads display_config_default() after sceGuDisplay(GU_TRUE) — the "
+            "display must be configured before anything draws (#2675)")
+    else:
+        print("  ok   graphics_init() configures the display from display_config_default() before drawing")
+
+    for call in (
+        "sceGuDrawBuffer(dc.pixel_format, g_frame_buffer_0, dc.stride)",
+        "sceGuDispBuffer(dc.screen_width, dc.screen_height, g_frame_buffer_1, dc.stride)",
+        "sceGuOffset(dc.offset_x, dc.offset_y)",
+        "sceGuViewport(dc.viewport_cx, dc.viewport_cy, dc.screen_width, dc.screen_height)",
+        "sceGuScissor(dc.scissor_x, dc.scissor_y, dc.scissor_w, dc.scissor_h)",
+        "sceGumOrtho(dc.ortho_left, dc.ortho_right, dc.ortho_top, dc.ortho_bottom, -1, 1)",
+    ):
+        if call not in gbody:
+            failures.append(
+                "graphics_init() no longer applies the pure display configuration via %s (#2675)"
+                % call)
 
     if failures:
         print("\ncheck-boot-order: FAILED")

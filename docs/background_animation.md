@@ -20,7 +20,7 @@ tags: [animation, graphics]
 > `RENDER_TEST` + `FRAMEBUFFER_DUMP`).
 > **Callers:** splash and menu only (`draw_stage_background()` →
 > `bg_tune_for_state()`). Blinds, in-game and shop draw the **baked felt paint
-> texture** instead (`felt_paint.png`, drifted; #2688) — see §2.10. The felt
+> texture** instead (`felt_paint.png`, drifted; #2688) — see §2.13. The felt
 > never draws the swirl.
 > **Replaces:** the old pre-baked 10-frame `anim_frames.bin` playback (5 MB RAM,
 > 2 fps, loop seam). Now a live vertex-deformed mesh (~228 verts, 18×11 grid).
@@ -392,7 +392,7 @@ Hard numbers from the sweep + frame-diff analysis, so nobody re-tunes blind:
   matches reference behavior. Any visible rotation we ship is beyond the
   reference by construction.
 
-### 2.10 Gameplay felt and splash backdrop are baked textures (#2688)
+### 2.13 Gameplay felt and splash backdrop are baked textures (#2688)
 
 Both backgrounds are now textures generated offline and moved by UVs; the
 per-vertex colour field below survives only as a fallback.

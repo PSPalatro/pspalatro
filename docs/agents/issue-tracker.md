@@ -67,8 +67,12 @@ Sub-issues and blocking relationships have **no** `gh` subcommand in `gh` 2.101;
 
 - List sub-issues of #N:
   `gh api repos/PSPalatro/pspalatro/issues/N/sub_issues`
-- Resolve an issue's database id: `gh issue view N -R PSPalatro/pspalatro --json id -q .id`
-  (large number, NOT the issue #N). All write-calls below take this database id.
+- Resolve an issue's **numeric REST id**:
+  `gh api repos/PSPalatro/pspalatro/issues/N --jq .id`
+  (NOT the issue #N, and NOT the GraphQL node id `I_kwD…` that
+  `gh issue view --json id` returns — the sub-issue/dependency endpoints reject
+  the node id with HTTP 422 "not of type integer"). All write-calls below take
+  this numeric database id.
 - Add a sub-issue (prefix changed; use -F typed field):
   `gh api repos/PSPalatro/pspalatro/issues/N/sub_issues -X POST -F sub_issue_id=<child-db-id>`
 - List what blocks #N: `gh api repos/PSPalatro/pspalatro/issues/N/dependencies/blocked_by`
@@ -87,7 +91,9 @@ Bare `#N` resolves against this repo by default.
 - The map is one issue labelled `wayfinder:map`; its tickets are its sub-issues.
 - Ticket label: exactly one of `wayfinder:research|prototype|grilling|task`, plus `wayfinder:map`
   on the parent. Wayfinder issues never carry triage labels (no `ready-for-agent`).
-- Child->parent comes from the sub-issue relationship, not a body field.
+- Child->parent comes from the sub-issue relationship, not a body field. A
+  sub-issue has **exactly one parent**; attach children with the numeric REST id
+  above (a GraphQL node id is rejected).
 - Frontier query: open sub-issues of the map with empty `dependencies/blocked_by` and no
   assignee.
 - Blocking uses the native GitHub dependency relationship only (see Operations above).

@@ -33,13 +33,13 @@ void graphics_draw_quad(float x, float y, float w, float h, float u, float v, fl
     (void)vh;
     (void)c;
 }
-void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border, uint32_t c) {
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t c) {
     (void)tex;
     (void)x;
     (void)y;
     (void)w;
     (void)h;
-    (void)border;
+    (void)radius;
     (void)c;
 }
 void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t c) {

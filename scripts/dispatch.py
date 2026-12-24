@@ -16,7 +16,9 @@ panes will miss:
   * never propose a second agent into a directory another running agent has
     already claimed -- leases stop two agents taking the SAME issue, not two
     agents converging on the same source tree. Measured cross-agent conflict
-    rate is ~41.7%, and it is semantic, so git will not catch it;
+    rate is ~41.7%, and it is semantic, so git will not catch it. A worktree
+    with a live session refuses a second agent; an errored/dead one does not
+    (#2491, shared with the manual wrapper scripts/prompt_agent.sh);
   * never propose a dispatch to an agent that is not idle.
 
 What stays human: which issue matters, and reviewing what comes back.
@@ -53,6 +55,7 @@ import sys
 # question about an agent's worktree must be asked of the repo that owns it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import dispatch_guard as dg  # noqa: E402  (#2491)
 import dispatch_worktree as dt  # noqa: E402
 from dispatch_issue_dirs import issue_dirs  # noqa: E402  (#2158)
 
@@ -806,16 +809,16 @@ def propose(include: list[int] | None, exclude: set[str] | None = None,
         # when its status is NOT idle/done. A running agent therefore never
         # registered a busy directory: fix the rule and it still did not fire,
         # which is why this had to be corrected as well as enforced.
-        if a["status"] in ("idle", "done"):
+        if a["status"] in ("idle", "done") or not dg.is_live_status(a["status"]):
             continue
         for d in touches(a["cwd"], conflict_dirs):
             busy_dirs.setdefault(d, []).append(a["name"])
 
-    # A worktree is busy unless its occupant is `idle` -- the same rule as the
-    # pairing filter, and it must stay in step with it. Counting `done` as free
-    # here let a `done` agent's worktree look available, so its idle neighbour
-    # (sharing the tree) was paired into work the finished agent still held.
-    busy_trees = {a["cwd"] for a in fleet if a["status"] != "idle"}
+    # #2491: a worktree is busy while any live session occupies it, and an
+    # errored/dead session does not. Evidence is the fleet snapshot plus the
+    # trees claimed earlier in this run; an errored session must not block a
+    # free worktree (the two states used to collapse into one).
+    paired_trees: set[str] = set()
 
     # A nested worktree is a HARD SKIP, not a warning. An agent parked inside
     # another worktree's .worktrees/ chain is where the a/b session collision
@@ -970,11 +973,31 @@ def propose(include: list[int] | None, exclude: set[str] | None = None,
     # free issue and the two clean agents behind it were never reached.
     remaining = list(free)
     for agent in idle:
-        if busy_trees & {agent["cwd"]}:
+        tree_key = dg.real_path(agent["cwd"])
+        if tree_key and any(dg.same_worktree(agent["cwd"], seen) for seen in paired_trees):
             blocked.append(
                 {"issue": "-", "why": f"agent {agent['name']} shares a busy worktree"}
             )
             continue
+        if tree_key:
+            others = [
+                a for a in fleet
+                if a["name"] != agent["name"]
+                and dg.is_live_status(a["status"])
+                and dg.same_worktree(a["cwd"], agent["cwd"])
+            ]
+            if others:
+                named = ", ".join(f"{a['name']} (status={a['status']})" for a in others)
+                blocked.append(
+                    {
+                        "issue": "-",
+                        "why": (
+                            f"agent {agent['name']} shares a worktree with live "
+                            f"session: {named}"
+                        ),
+                    }
+                )
+                continue
         # #2003: an idle agent whose worktree holds unmerged commits or an
         # uncommitted tree is NOT free capacity -- it is unfinished work that
         # nobody has reviewed. Dispatching over it is how an agent's branch gets
@@ -1112,10 +1135,12 @@ def propose(include: list[int] | None, exclude: set[str] | None = None,
             f"--exclude {' '.join(sorted(exclude))}".rstrip()
         )
         pair["prompt_only"] = (
-            f"herdr agent prompt {agent['name']} '{prompt_text(pair)}'"
+            f"scripts/prompt_agent.sh {agent['name']} {agent['cwd']} "
+            f"'{prompt_text(pair)}'"
         )
         pairs.append(pair)
-        busy_trees.add(agent["cwd"])
+        if tree_key:
+            paired_trees.add(agent["cwd"])
 
     # Whatever is left over genuinely had no agent. `remaining` -- not
     # `free[len(idle):]` -- because agents skipped for a busy worktree do not

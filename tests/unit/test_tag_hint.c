@@ -23,9 +23,9 @@ void graphics_draw_text_center(int font, const char *text, float x, float y, flo
     }
 }
 
-void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border, uint32_t color) {
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t color) {
     (void)tex;
-    (void)border;
+    (void)radius;
     (void)color;
     g_panel_calls++;
     g_panel_x = x;

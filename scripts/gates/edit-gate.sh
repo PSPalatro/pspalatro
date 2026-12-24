@@ -224,6 +224,18 @@ if [ "$BUILD_NEEDED" = "1" ]; then
         say "verdict: budget-exceeded — no time left to build"
         exit 124
     fi
+    # Game-derived art is gitignored, so a fresh linked worktree has none and
+    # its first build fails deep in the asset pipeline. Provision from the
+    # primary checkout/archive first, or say plainly why the build will fail.
+    if ! bash scripts/check-derived-assets.sh --root "$ROOT" --quiet >/dev/null 2>&1; then
+        say "assets: derived game assets missing — provisioning via scripts/worktree-assets.sh"
+        if bash scripts/worktree-assets.sh >> "$REPORT_DIR/build.log" 2>&1; then
+            say "assets: ok"
+        else
+            say "assets: could not provision — run 'make worktree-assets' (see $REPORT_DIR/build.log)"
+        fi
+    fi
+    LEFT=$(remaining)
     say "--- build (make -j$JOBS dev), ${LEFT}s left ---"
     python3 - "$LEFT" make "-j$JOBS" dev > "$REPORT_DIR/build.log" 2>&1 <<'PY'
 import subprocess, sys

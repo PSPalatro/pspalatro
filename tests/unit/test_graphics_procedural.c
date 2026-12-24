@@ -26,43 +26,39 @@
 struct Texture g_textures[MAX_TEXTURES];
 
 /* ── Stubs ──────────────────────────────────────────────────────── */
-void *dbg_malloc(size_t size, const char *file, int line)
-{
-    (void)file; (void)line;
+void *dbg_malloc(size_t size, const char *file, int line) {
+    (void)file;
+    (void)line;
     return malloc(size);
 }
 
-void dbg_free(void *ptr, const char *file, int line)
-{
-    (void)file; (void)line;
+void dbg_free(void *ptr, const char *file, int line) {
+    (void)file;
+    (void)line;
     free(ptr);
 }
 
-void swizzle_fast(uint8_t *out, const uint8_t *in, unsigned int w, unsigned int h)
-{
+void swizzle_fast(uint8_t *out, const uint8_t *in, unsigned int w, unsigned int h) {
     memcpy(out, in, w * h);
 }
 
-void swizzle_fast_16bit(uint8_t *out, const uint8_t *in, unsigned int w, unsigned int h)
-{
+void swizzle_fast_16bit(uint8_t *out, const uint8_t *in, unsigned int w, unsigned int h) {
     memcpy(out, in, w * h);
 }
 
-void *memalign(size_t align, size_t sz)
-{
+void *memalign(size_t align, size_t sz) {
     (void)align;
     return malloc(sz);
 }
 
-void hal_kernel_dcache_writeback_invalidate_all(void) {}
+void hal_kernel_dcache_writeback_invalidate_all(void) {
+}
 
 /* ── Helpers ────────────────────────────────────────────────────── */
-static void reset_textures(void)
-{
+static void reset_textures(void) {
     /* GH #1329: release through the shipped path, then assert the invariants.
      * A release that leaked or mis-charged would fail here, not in the field. */
-    for (int i = 0; i < MAX_TEXTURES; i++)
-    {
+    for (int i = 0; i < MAX_TEXTURES; i++) {
         texture_slot_release(&g_textures[i]);
     }
     assert(g_texture_count == 0);
@@ -70,8 +66,7 @@ static void reset_textures(void)
     assert(g_texture_static_bytes == 0);
 }
 
-static void assert_valid_slot(int slot, const char *fn, int expect_w, int expect_h)
-{
+static void assert_valid_slot(int slot, const char *fn, int expect_w, int expect_h) {
     (void)fn;
     assert(slot >= 0 && slot < MAX_TEXTURES);
     assert(g_textures[slot].in_use);
@@ -85,11 +80,9 @@ static void assert_valid_slot(int slot, const char *fn, int expect_w, int expect
 }
 
 /* Verify all alpha values are from the 5-level ramp {0,4,8,12,15} */
-static void assert_valid_alpha_ramp(int slot, int npixels)
-{
+static void assert_valid_alpha_ramp(int slot, int npixels) {
     uint16_t *px = (uint16_t *)g_textures[slot].data;
-    for (int i = 0; i < npixels; i++)
-    {
+    for (int i = 0; i < npixels; i++) {
         uint16_t a = (px[i] >> 12) & 0xF;
         assert(a == 0 || a == 4 || a == 8 || a == 12 || a == 15);
     }
@@ -108,8 +101,7 @@ int graphics_create_missing_texture(void);
  *  Tests
  * ═══════════════════════════════════════════════════════════════════ */
 
-static void test_vignette_basic(void)
-{
+static void test_vignette_basic(void) {
     reset_textures();
     int s = graphics_create_vignette_texture(128);
     assert_valid_slot(s, "vignette", 128, 128);
@@ -124,46 +116,45 @@ static void test_vignette_basic(void)
     printf("PASS: vignette basic (centre α=0, edge α=15)\n");
 }
 
-static void test_vignette_rounds_up(void)
-{
+static void test_vignette_rounds_up(void) {
     reset_textures();
     int s = graphics_create_vignette_texture(100);
     assert_valid_slot(s, "vignette round", 128, 128);
     printf("PASS: vignette rounds to power-of-two (100→128)\n");
 }
 
-static void test_vignette_max_texture_limit(void)
-{
+static void test_vignette_max_texture_limit(void) {
     reset_textures();
     /* Fill every slot AND keep the tally consistent with it: release decrements
      * on in_use (GH #1329), so a faked occupancy must be counted too. */
-    for (int i = 0; i < MAX_TEXTURES; i++) g_textures[i].in_use = true;
+    for (int i = 0; i < MAX_TEXTURES; i++)
+        g_textures[i].in_use = true;
     g_texture_count = MAX_TEXTURES;
     int s = graphics_create_vignette_texture(64);
     assert(s == -1);
     printf("PASS: vignette fails at max textures\n");
 }
 
-static void test_background_tile(void)
-{
+static void test_background_tile(void) {
     reset_textures();
     int s = graphics_create_background_tile_texture();
     assert_valid_slot(s, "bg_tile", 64, 64);
     uint16_t *px = (uint16_t *)g_textures[s].data;
     /* All pixels should be opaque (α=15) */
-    for (int i = 0; i < 64 * 64; i++)
-    {
+    for (int i = 0; i < 64 * 64; i++) {
         uint16_t a = (px[i] >> 12) & 0xF;
         assert(a == 15);
     }
     printf("PASS: background tile (64×64, all opaque)\n");
 }
 
-static void test_panel_border(void)
-{
+static void test_panel_border(void) {
     reset_textures();
     int s = graphics_create_panel_border_texture();
     assert_valid_slot(s, "panel_border", 16, 16);
+    /* #2520: square border texture — slice is thickness (2), not a corner radius. */
+    assert(g_textures[s].corner_r == 0);
+    assert(g_textures[s].slice_px == 2);
     uint16_t *px = (uint16_t *)g_textures[s].data;
     /* Corner (0,0) — border → opaque */
     uint16_t a_corner = (px[0] >> 12) & 0xF;
@@ -174,12 +165,15 @@ static void test_panel_border(void)
     printf("PASS: panel border (corner α=15, centre α=6)\n");
 }
 
-static void test_rounded_rect_basic(void)
-{
+static void test_rounded_rect_basic(void) {
     reset_textures();
     int s = graphics_create_rounded_rect_texture(3);
     assert_valid_slot(s, "rounded_rect", 16, 16);
     assert_valid_alpha_ramp(s, 16 * 16);
+    /* #2520: the texture records its baked radius so draw_9slice can scale it
+     * to whatever radius the node asks for. */
+    assert(g_textures[s].corner_r == 3);
+    assert(g_textures[s].slice_px == 3);
     /* Centre should be fully opaque */
     uint16_t *px = (uint16_t *)g_textures[s].data;
     uint16_t a_centre = (px[8 * 16 + 8] >> 12) & 0xF;
@@ -187,8 +181,7 @@ static void test_rounded_rect_basic(void)
     printf("PASS: rounded rect (valid alpha ramp, centre α=15)\n");
 }
 
-static void test_rounded_rect_clamp_min(void)
-{
+static void test_rounded_rect_clamp_min(void) {
     reset_textures();
     int s = graphics_create_rounded_rect_texture(0);
     assert_valid_slot(s, "rr_min", 16, 16);
@@ -196,8 +189,7 @@ static void test_rounded_rect_clamp_min(void)
     printf("PASS: rounded rect corner_r=0 clamped to 1\n");
 }
 
-static void test_rounded_rect_clamp_max(void)
-{
+static void test_rounded_rect_clamp_max(void) {
     reset_textures();
     int s = graphics_create_rounded_rect_texture(100);
     assert_valid_slot(s, "rr_max", 16, 16);
@@ -205,8 +197,7 @@ static void test_rounded_rect_clamp_max(void)
     printf("PASS: rounded rect corner_r=100 clamped to 6\n");
 }
 
-static void test_rounded_rect_white(void)
-{
+static void test_rounded_rect_white(void) {
     reset_textures();
     int s = graphics_create_rounded_rect_white_texture(3);
     assert_valid_slot(s, "rr_white", 16, 16);
@@ -218,8 +209,7 @@ static void test_rounded_rect_white(void)
     printf("PASS: rounded rect white (centre RGB=0xFFF, valid ramp)\n");
 }
 
-static void test_button_bevel(void)
-{
+static void test_button_bevel(void) {
     reset_textures();
     int s = graphics_create_button_bevel_texture();
     assert_valid_slot(s, "bevel", 16, 16);
@@ -231,8 +221,7 @@ static void test_button_bevel(void)
     printf("PASS: button bevel (centre α=6)\n");
 }
 
-static void test_missing_texture(void)
-{
+static void test_missing_texture(void) {
     reset_textures();
     int s = graphics_create_missing_texture();
     assert_valid_slot(s, "missing", 16, 16);
@@ -244,8 +233,7 @@ static void test_missing_texture(void)
     printf("PASS: missing texture checkerboard pattern\n");
 }
 
-static void test_texture_counter(void)
-{
+static void test_texture_counter(void) {
     reset_textures();
     graphics_create_vignette_texture(64);
     assert(g_texture_count == 1);
@@ -328,8 +316,7 @@ static void test_slot_bytes_rule(void) {
     printf("PASS: slot byte rule (4444 = 2 B/px, 8888 = 4 B/px)\n");
 }
 
-int main(void)
-{
+int main(void) {
     printf("=== test_graphics_procedural ===\n");
     test_vignette_basic();
     test_vignette_rounds_up();

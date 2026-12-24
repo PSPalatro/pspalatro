@@ -126,8 +126,8 @@ void game_draw_joker(struct Joker *joker) {
             static float next_no_tile_log;
             if (g_real_time_sec >= next_no_tile_log) {
                 next_no_tile_log = g_real_time_sec + 1.0f;
-                debug_log_event(DBG_CAT_INIT, DBG_LVL_WARN, "joker_tray", "msg", "no tile for joker", "name", joker_type->name,
-                                "type_i", (int)joker->type, NULL);
+                debug_log_event(DBG_CAT_INIT, DBG_LVL_WARN, "joker_tray", "msg", "no tile for joker", "name",
+                                joker_type->name, "type_i", (int)joker->type, NULL);
             }
             _tex = -1;
             _u = 1 + joker_type->u * 71.0f;
@@ -216,7 +216,8 @@ void game_draw_item_button(struct DrawObject *draw, int gamepad_ui, char *text, 
     float item_x = draw->x, item_y = draw->y;
     float x = left ? item_x - 40.0f - (cw - CARD_WIDTH) / 2.0f : item_x + CARD_WIDTH + (cw - CARD_WIDTH) / 2.0f;
     float height = text2 != NULL ? 35.0f : 30.0f;
-    graphics_draw_rounded_solid_quad(x, item_y + (CARD_HEIGHT / 2.0f) - 20.0f, 40.0f, height, 4.0f, button_color);
+    graphics_draw_rounded_solid_quad(x, item_y + (CARD_HEIGHT / 2.0f) - 20.0f, 40.0f, height, UI_RADIUS_CONTROL,
+                                     button_color);
     graphics_set_texture(g_tex_handles[TEX_GAMEPAD_UI], GRAPHICS_TEXTURE_FILTER_LINEAR);
     float gui_scale = 0.8f; // gamepad_ui.png is loaded at 512 instead of 640
     graphics_draw_quad(x + 7.0f, item_y + (CARD_HEIGHT / 2.0f) - 22.0f, 18.0f, 18.0f,
@@ -325,7 +326,7 @@ void game_draw_price_tag_scaled_role(struct DrawObject *draw, int price, float s
     if (scale <= 0.0f)
         scale = 1.0f;
     graphics_draw_rounded_solid_quad_true(cx - 15.0f * scale, cy - 8.0f * scale, 30.0f * scale, 16.0f * scale,
-                                          4.0f * scale, fill);
+                                          UI_RADIUS_CONTROL * scale, fill);
     char str[16];
     snprintf(str, sizeof(str), "$%d", price);
     graphics_draw_text_center(g_font_slots[role], str, cx, cy, scale, ink);

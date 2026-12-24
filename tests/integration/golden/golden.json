@@ -728,6 +728,7 @@
             "src/ui/ui_def.h",
             "src/ui/ui_high_scores.h",
             "src/ui/ui_ids.h",
+            "src/ui/ui_radius.h",
             "src/ui/ui_run_setup.h",
             "src/ui/ui_scoring.c",
             "src/ui/ui_screen.h",

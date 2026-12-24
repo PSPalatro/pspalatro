@@ -104,8 +104,9 @@ design fixes; anything longer needs a reason written down.
 A build is done when these pass, in this order:
 
 1. **Overflow** — every drawn element's rect lies inside the region that owns it. The defect #2528 exists for.
-2. **The registry** — every numbered element has a row in the rect table, and every drawn element matches its
-   row. A number appears once; a row with `—` is a known gap, not a pass.
+2. **The registry** — every numbered element has one stable entry in the approved drawings/specs, and
+   every drawn element matches its rect. A number appears once; a row with `—` is a known gap, not a
+   pass. (There is no generated rect table in the tree: the draft generator #2532 / PR #2544 was closed.)
 3. **Bands** — 53's four bands keep their rects in every phase, and the rail is absent for the whole
    scoring pass.
 4. **Locks** — input is inert during scoring and during a 20-frame entry; a press during entry is still
@@ -114,6 +115,8 @@ A build is done when these pass, in this order:
    runtime exists. "No runtime" is reported, never passed silently.
 
 A build that satisfies 1–4 and cannot record goldens is **incomplete**, not green.
+`make panel-acceptance` runs the panel checks in one command and reports the golden tier:
+a stale golden baseline is reported as `FROZEN / KNOWN-STALE — NOT GREEN`, never as a pass; the live refreshed baseline (#2585) reports `CLEAN`.
 
 ## See Also
 

@@ -15,11 +15,14 @@
 // White border + dark charcoal fill (matches run setup panel style)
 static void draw_settings_panel_border(struct UINode *n) {
     float dx = n->x, dy = n->y, dw = n->w, dh = n->h;
-    graphics_draw_rounded_solid_quad(dx, dy, dw, dh, 6.0f, COLOR_WHITE);
+    float cr = ui_radius_for(n->corner_r);
+    float inner_r = cr > 1.0f ? cr - 1.0f : cr;
+    graphics_draw_rounded_solid_quad(dx, dy, dw, dh, cr, COLOR_WHITE);
     if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx + 1, dy + 1, dw - 2, dh - 2, 4, 0xFF413B2Bu);
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx + 1, dy + 1, dw - 2, dh - 2, inner_r,
+                             0xFF413B2Bu);
     else
-        graphics_draw_rounded_solid_quad(dx + 1, dy + 1, dw - 2, dh - 2, 5.0f, 0xFF413B2Bu);
+        graphics_draw_rounded_solid_quad(dx + 1, dy + 1, dw - 2, dh - 2, inner_r, 0xFF413B2Bu);
 }
 
 // ─── Forward declarations ────────────────────────────────────────────────────
@@ -57,25 +60,29 @@ static const char *g_tab_names[4] = {"Game", "Video", "Graphics", "Audio"};
 // under HOST_TEST the single-shape path is kept.
 static void settings_round_rect(float x, float y, float w, float h, uint32_t color) {
 #ifdef HOST_TEST
-    graphics_draw_rounded_solid_quad(x, y, w, h, 3.0f, color);
+    graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CHIP, color);
 #else
     if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x, y, w, h, 4, color);
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x, y, w, h, UI_RADIUS_CHIP, color);
     else
-        graphics_draw_rounded_solid_quad(x, y, w, h, 3.0f, color);
+        graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CHIP, color);
 #endif
 }
 
 static void settings_round_rect_bordered(float x, float y, float w, float h, uint32_t fill, uint32_t border) {
 #ifdef HOST_TEST
     (void)border;
-    graphics_draw_rounded_solid_quad(x, y, w, h, 3.0f, fill);
+    graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CHIP, fill);
 #else
     if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0) {
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, 4, border);
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, 4, fill);
+        float outer_r = UI_RADIUS_CHIP + 1.0f;
+        float inner_r = UI_RADIUS_CHIP > 1.0f ? UI_RADIUS_CHIP - 1.0f : UI_RADIUS_CHIP;
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outer_r,
+                             border);
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, inner_r,
+                             fill);
     } else {
-        graphics_draw_rounded_solid_quad(x, y, w, h, 3.0f, fill);
+        graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CHIP, fill);
     }
 #endif
 }
@@ -133,7 +140,7 @@ static void add_setting_row(struct UINode *parent, const char *label_text, struc
         row->expand_h = true;
         row->color = COLOR_SIDEBAR_TILE;
         row->border = 1;
-        row->corner_r = 3;
+        row->corner_r = UI_RADIUS_CHIP;
 
         struct UINode *lead = ui_spacer(8, 0);
         if (lead)
@@ -199,7 +206,8 @@ static void draw_button_pos_carousel(struct UINode *self) {
 
 static struct UINode *make_button_pos_carousel(void *ref) {
     struct UINode *c = ui_create(UI_OBJECT);
-    if (!c) return NULL;
+    if (!c)
+        return NULL;
     /* #1752/#2850: the cluster is 16 + 3 + chip + 3 + 16, and "Discard/Play"
        (12 chars) makes the chip 86 px. */
     c->min_w = 124;
@@ -264,8 +272,9 @@ static void on_speed_cycle(struct UINode *self) {
 
 static struct UINode *make_speed_carousel(void *ref) {
     struct UINode *c = ui_create(UI_OBJECT);
-    if (!c) return NULL; // #1252: pool exhaustion
-    c->min_w = 76;       // "< 0.5x >": 16 + 3 + 38 + 3 + 16
+    if (!c)
+        return NULL; // #1252: pool exhaustion
+    c->min_w = 76;   // "< 0.5x >": 16 + 3 + 38 + 3 + 16
     c->min_h = 18;
     c->color = COLOR_SUBPAGE_SURFACE;
     c->focusable = true;
@@ -300,8 +309,9 @@ static void draw_shake_slider(struct UINode *self) {
 // Create a slider control (custom draw, reads from ref_ptr)
 static struct UINode *make_slider(void *ref, int vmin, int vmax) {
     struct UINode *s = ui_create(UI_OBJECT);
-    if (!s) return NULL; // #1252: pool exhaustion
-    s->min_w = 70;       // "< 100 >": 16 + 3 + 32 + 3 + 16
+    if (!s)
+        return NULL; // #1252: pool exhaustion
+    s->min_w = 70;   // "< 100 >": 16 + 3 + 32 + 3 + 16
     s->min_h = 18;
     s->userdata = vmin;
     s->userdata2 = vmax;
@@ -378,8 +388,9 @@ static void draw_int_stepper(struct UINode *self) {
 static struct UINode *make_int_stepper(void *ref, int vmin, int vmax, const char *fmt, uint32_t color) {
     (void)color; // the cluster owns the colours now
     struct UINode *btn = ui_create(UI_OBJECT);
-    if (!btn) return NULL; // #1252: pool exhaustion
-    btn->min_w = 94;       // widest format, "< 10 >": 16 + 3 + 56 + 3 + 16
+    if (!btn)
+        return NULL; // #1252: pool exhaustion
+    btn->min_w = 94; // widest format, "< 10 >": 16 + 3 + 56 + 3 + 16
     btn->min_h = 18;
     ui_set_ref(btn, UI_REF_INT, ref, fmt);
     btn->on_activate = on_int_cycle;
@@ -412,8 +423,9 @@ static void on_language_activate(struct UINode *self) {
 
 static struct UINode *make_language_picker(void) {
     struct UINode *c = ui_create(UI_OBJECT);
-    if (!c) return NULL; // #1252: pool exhaustion
-    c->min_w = 94;       // "< English >": 16 + 3 + 56 + 3 + 16
+    if (!c)
+        return NULL; // #1252: pool exhaustion
+    c->min_w = 94;   // "< English >": 16 + 3 + 56 + 3 + 16
     c->min_h = 18;
     c->color = COLOR_SUBPAGE_SURFACE;
     c->focusable = true;
@@ -512,7 +524,8 @@ static struct UINode *build_tab_bar(void) {
 
     // VBOX: focus ring (drawn first) + tab button row
     struct UINode *vbox = ui_vbox(0, 27, 0);
-    if (!vbox) return NULL; // #1252: pool exhaustion
+    if (!vbox)
+        return NULL; // #1252: pool exhaustion
     vbox->expand_w = true;
     vbox->no_fill = true;
 
@@ -528,7 +541,8 @@ static struct UINode *build_tab_bar(void) {
 
     // Tab button row — 24px for 24px buttons
     struct UINode *tab_row = ui_hbox(0, 24, 2);
-    if (!tab_row) return vbox; // #1252: partial bar (no tabs) beats a crash
+    if (!tab_row)
+        return vbox; // #1252: partial bar (no tabs) beats a crash
     tab_row->expand_w = true;
     tab_row->no_fill = true;
     tab_row->halign = UI_ALIGN_CENTER;
@@ -541,7 +555,7 @@ static struct UINode *build_tab_bar(void) {
         lb->min_h = 24;
         lb->focusable = false;
         lb->border = 1;
-        lb->corner_r = 3;
+        lb->corner_r = UI_RADIUS_CHIP;
         ui_set_font(lb, FONT_ROLE_BODY);
         ui_add_child(tab_row, lb);
     }
@@ -575,7 +589,7 @@ static struct UINode *build_tab_bar(void) {
         rb->min_h = 24;
         rb->focusable = false;
         rb->border = 1;
-        rb->corner_r = 3;
+        rb->corner_r = UI_RADIUS_CHIP;
         ui_set_font(rb, FONT_ROLE_BODY);
         ui_add_child(tab_row, rb);
     }
@@ -780,7 +794,8 @@ void ui_build_settings_screen(void) {
 
     // Panel ZSTACK (white border + dark charcoal fill)
     struct UINode *panel = ui_zstack(SETTINGS_PANEL_W, SETTINGS_PANEL_H);
-    if (!panel) return; // #1252: partial root survives, retry next frame
+    if (!panel)
+        return; // #1252: partial root survives, retry next frame
     panel->halign = UI_ALIGN_CENTER;
     panel->valign = UI_ALIGN_CENTER;
     panel->layer = OVERLAY_LAYER_MODAL;
@@ -789,12 +804,14 @@ void ui_build_settings_screen(void) {
     if (panel_bg) {
         panel_bg->expand_w = true;
         panel_bg->expand_h = true;
+        panel_bg->corner_r = UI_RADIUS_MODAL;
         panel_bg->variant.draw_func = draw_settings_panel_border;
         ui_add_child(panel, panel_bg);
     }
 
     g_settings_root = ui_vbox(SETTINGS_PANEL_W - 20, SETTINGS_PANEL_H - 8, 1);
-    if (!g_settings_root) return; // #1252: rebuild_settings_content NULL-guards
+    if (!g_settings_root)
+        return; // #1252: rebuild_settings_content NULL-guards
     g_settings_root->no_fill = true;
     // #2850: the ZSTACK does not apply the panel's pad, and a narrower child
     // defaults to the left edge — that is the 10 px drift the settings page

@@ -4,8 +4,8 @@
 #include "dbg_mem.c"
 #include "hal/hal_power.h"
 #include "hal/hal_kernel.h"
-#include <pspiofilemgr.h>  // sceIoOpen/sceIoWrite for FRAMEBUFFER_DUMP
-#include <time.h>          // wall-clock boot seed (#2249)
+#include <pspiofilemgr.h> // sceIoOpen/sceIoWrite for FRAMEBUFFER_DUMP
+#include <time.h>         // wall-clock boot seed (#2249)
 
 #ifdef FRAMEBUFFER_DUMP
 #include <pspiofilemgr.h>
@@ -187,8 +187,8 @@ struct DebugInfo g_debug_info;
 // free region.
 enum {
     FB_DUMP_SCRATCH_OFFSET = 3 * BUFFER_WIDTH * SCREEN_HEIGHT * 4, // 0x198600
-    FB_DUMP_CHUNK_ROWS     = 136,
-    FB_DUMP_CHUNKS         = (SCREEN_HEIGHT + FB_DUMP_CHUNK_ROWS - 1) / FB_DUMP_CHUNK_ROWS,
+    FB_DUMP_CHUNK_ROWS = 136,
+    FB_DUMP_CHUNKS = (SCREEN_HEIGHT + FB_DUMP_CHUNK_ROWS - 1) / FB_DUMP_CHUNK_ROWS,
 };
 static void assetpoc_dump_to(const char *path) {
     int fd = sceIoOpen(path, PSP_O_CREAT | PSP_O_WRONLY | PSP_O_TRUNC, 0777);
@@ -210,8 +210,8 @@ static void assetpoc_dump_to(const char *path) {
         // the CPU streams the scratch out, the transfer (and PPSSPP's
         // host-side readback) has completed.
         graphics_begin_draw();
-        sceGuCopyImage(GU_PSM_8888, 0, src_y, SCREEN_WIDTH, FB_DUMP_CHUNK_ROWS,
-                       BUFFER_WIDTH, (void *)(0x04000000u + fb_off), 0, 0, BUFFER_WIDTH,
+        sceGuCopyImage(GU_PSM_8888, 0, src_y, SCREEN_WIDTH, FB_DUMP_CHUNK_ROWS, BUFFER_WIDTH,
+                       (void *)(0x04000000u + fb_off), 0, 0, BUFFER_WIDTH,
                        (void *)(0x04000000u + FB_DUMP_SCRATCH_OFFSET));
         graphics_end_draw();
         for (int r = 0; r < FB_DUMP_CHUNK_ROWS; r++)
@@ -272,25 +272,17 @@ static void assetpoc_dump_batch(int screen) {
 // the state to change" is a read of the freshest line, not a diff.
 // Format is one line of `key=value` pairs, space separated, so the
 // harness can parse it with a plain split — no schema, no padding.
-static void playthrough_write_state(void)
-{
-    int fd = sceIoOpen("ms0:/PSP/GAME/PSPalatroBGTest/play_state.txt",
-                       PSP_O_CREAT | PSP_O_WRONLY | PSP_O_TRUNC, 0777);
+static void playthrough_write_state(void) {
+    int fd = sceIoOpen("ms0:/PSP/GAME/PSPalatroBGTest/play_state.txt", PSP_O_CREAT | PSP_O_WRONLY | PSP_O_TRUNC, 0777);
     if (fd < 0)
         return;
     char line[192];
     int n = snprintf(line, sizeof(line),
                      "stage=%d sub=%d zone=%d hl=%d frame=%u blind=%d score=%d cash=%d cards=%d hand=%d\n",
-                     (int)g_game_state.stage_state.stage,
-                     (int)g_game_state.stage_state.sub_stage,
-                     (int)g_game_state.input_state.input_focused_zone,
-                     g_game_state.ui_anim.highlighted_item,
-                     g_game_counter,
-                     (int)g_game_state.run.blind,
-                     (int)g_game_state.scoring.score,
-                     (int)g_game_state.economy.wealth,
-                     g_game_state.shop.total_items,
-                     g_game_state.hand.card_count);
+                     (int)g_game_state.stage_state.stage, (int)g_game_state.stage_state.sub_stage,
+                     (int)g_game_state.input_state.input_focused_zone, g_game_state.ui_anim.highlighted_item,
+                     g_game_counter, (int)g_game_state.run.blind, (int)g_game_state.scoring.score,
+                     (int)g_game_state.economy.wealth, g_game_state.shop.total_items, g_game_state.hand.card_count);
     if (n > 0)
         sceIoWrite(fd, line, (SceSize)n);
     sceIoClose(fd);
@@ -1398,180 +1390,252 @@ int main(int argc, char **argv) {
                 game_go_to_stage(render_screen, 0);
             }
 #ifdef FRAMEBUFFER_DUMP
-        // #1844: the util RNG seed moved to ABOVE this preset chain, so a
-        // preset that pumps a deal (slots 2, 9, 11) gets the same draw on every
-        // boot. Seeding here instead was too late — the deal had already run.
-        // Re-seeding below would also undo any RNG a preset consumed, so it is
-        // removed rather than duplicated. Dump fires at frame 120.
+            // #1844: the util RNG seed moved to ABOVE this preset chain, so a
+            // preset that pumps a deal (slots 2, 9, 11) gets the same draw on every
+            // boot. Seeding here instead was too late — the deal had already run.
+            // Re-seeding below would also undo any RNG a preset consumed, so it is
+            // removed rather than duplicated. Dump fires at frame 120.
 #endif
 #ifdef BG_TUNE_SWEEP
-        // One-boot parameter sweep: render the background with each tune
-        // variant at a FIXED time (1.0s) so knobs are comparable side-by-side,
-        // and dump one frame per variant. Build: make RENDER_TEST=1
-        // FRAMEBUFFER_DUMP=1 BG_TUNE_SWEEP=1 deploy PSP_DIR=...
-         static const BgTune g_sweep_tunes[] = {
-             // CALM-PLASMA sweep: rotation off -> barely-on, flow 2.0 -> 4.0
-             // (4.0 = the reference's SPIN_SPEED), to find the signature
-             // Balatro calm plasma feel. All felt palette.
-             // c1               c2               c3              contrast spin_amount spin_speed flow_speed
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.0f, 2.0f }, // 00 rotation OFF, flow 2.0 (reference-style)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.02f, 2.0f }, // 01 rotation 0.02 (barely perceptible)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.1f, 2.0f }, // 02 rotation 0.10
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.3f, 2.0f }, // 03 rotation 0.30 (CURRENT default)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.0f, 3.0f }, // 04 rotation OFF, flow 3.0
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.0f, 4.0f }, // 05 rotation OFF, flow 4.0 (ref SPIN_SPEED)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.02f, 4.0f }, // 06 rot 0.02 + flow 4.0
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.0f, 2.0f }, // 07 (dup of 00, control)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.2f, 0.65f, 0.0f, 2.0f }, // 08 contrast 1.2, no rot
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.80f, 0.0f, 2.0f }, // 09 spin_amount 0.80, no rot
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.0f, 2.0f }, // 10 (dup, control 2)
-             { {0.282f,0.466f,0.388f},{0.408f,0.673f,0.561f},{0.220f,0.362f,0.302f}, 1.0f, 0.65f, 0.05f, 3.0f }, // 11 rot 0.05 + flow 3.0
-         };
-        const int sweep_count = (int)(sizeof(g_sweep_tunes) / sizeof(g_sweep_tunes[0]));
-        // 3 frames per variant (t=1.0/1.5/2.0s) so temporal knobs
-        // (spin_speed, flow_speed) are visible, not just the still frame.
-        static const float sweep_times[3] = { 1.0f, 1.5f, 2.0f };
-        for (int v = 0; v < sweep_count; v++) {
-            for (int t = 0; t < 3; t++) {
-                graphics_begin_draw();
-                game_draw_animated_background(sweep_times[t], g_sweep_tunes[v]);
-                graphics_end_draw();
-                // Pad frame: sceGuSwapBuffers hands back the buffer that was
-                // just presented, so a dump immediately after end_draw reads
-                // the PREVIOUS frame. One more swap makes the dump read the
-                // frame we just drew.
-                graphics_begin_draw();
-                graphics_end_draw();
-                assetpoc_dump_sweep(v * 3 + t);
+            // One-boot parameter sweep: render the background with each tune
+            // variant at a FIXED time (1.0s) so knobs are comparable side-by-side,
+            // and dump one frame per variant. Build: make RENDER_TEST=1
+            // FRAMEBUFFER_DUMP=1 BG_TUNE_SWEEP=1 deploy PSP_DIR=...
+            static const BgTune g_sweep_tunes[] = {
+                // CALM-PLASMA sweep: rotation off -> barely-on, flow 2.0 -> 4.0
+                // (4.0 = the reference's SPIN_SPEED), to find the signature
+                // Balatro calm plasma feel. All felt palette.
+                // c1               c2               c3              contrast spin_amount spin_speed flow_speed
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.0f,
+                 2.0f}, // 00 rotation OFF, flow 2.0 (reference-style)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.02f,
+                 2.0f}, // 01 rotation 0.02 (barely perceptible)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.1f,
+                 2.0f}, // 02 rotation 0.10
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.3f,
+                 2.0f}, // 03 rotation 0.30 (CURRENT default)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.0f,
+                 3.0f}, // 04 rotation OFF, flow 3.0
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.0f,
+                 4.0f}, // 05 rotation OFF, flow 4.0 (ref SPIN_SPEED)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.02f,
+                 4.0f}, // 06 rot 0.02 + flow 4.0
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.0f,
+                 2.0f}, // 07 (dup of 00, control)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.2f,
+                 0.65f,
+                 0.0f,
+                 2.0f}, // 08 contrast 1.2, no rot
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.80f,
+                 0.0f,
+                 2.0f}, // 09 spin_amount 0.80, no rot
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.0f,
+                 2.0f}, // 10 (dup, control 2)
+                {{0.282f, 0.466f, 0.388f},
+                 {0.408f, 0.673f, 0.561f},
+                 {0.220f, 0.362f, 0.302f},
+                 1.0f,
+                 0.65f,
+                 0.05f,
+                 3.0f}, // 11 rot 0.05 + flow 3.0
+            };
+            const int sweep_count = (int)(sizeof(g_sweep_tunes) / sizeof(g_sweep_tunes[0]));
+            // 3 frames per variant (t=1.0/1.5/2.0s) so temporal knobs
+            // (spin_speed, flow_speed) are visible, not just the still frame.
+            static const float sweep_times[3] = {1.0f, 1.5f, 2.0f};
+            for (int v = 0; v < sweep_count; v++) {
+                for (int t = 0; t < 3; t++) {
+                    graphics_begin_draw();
+                    game_draw_animated_background(sweep_times[t], g_sweep_tunes[v]);
+                    graphics_end_draw();
+                    // Pad frame: sceGuSwapBuffers hands back the buffer that was
+                    // just presented, so a dump immediately after end_draw reads
+                    // the PREVIOUS frame. One more swap makes the dump read the
+                    // frame we just drew.
+                    graphics_begin_draw();
+                    graphics_end_draw();
+                    assetpoc_dump_sweep(v * 3 + t);
+                }
             }
-        }
 #else
 #ifdef INGAME_DUMP
-        // Scripted run: deterministic seed → direct stage warp → populate
-        // hand → settle → dump frame_ingame.raw for 3-phase diffing.
-        // Pattern follows mem_measure_run() — skip menu/blind flow, warp
-        // straight to INGAME and top up hand manually.
-        {
-            game_util_rng_seed(123456789u);
-            // Warp to ingame (same approach as mem_measure_run stage 7)
-            game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_PICK_HAND);
-            // Let the stage transition settle
-            for (int f = 0; f < 30; f++)
-                game_run_frame();
-            // Populate hand with a variety of cards (different suits/ranks)
+            // Scripted run: deterministic seed → direct stage warp → populate
+            // hand → settle → dump frame_ingame.raw for 3-phase diffing.
+            // Pattern follows mem_measure_run() — skip menu/blind flow, warp
+            // straight to INGAME and top up hand manually.
             {
-                static struct Card s_hand_cards[8];
-                int hand_slots = g_settings.hand_size;
-                if (hand_slots > 8)
-                    hand_slots = 8;
-                int to_add = hand_slots - g_game_state.hand.card_count;
-                if (to_add > 8)
-                    to_add = 8;
-                for (int i = 0; i < to_add; i++) {
-                    memset(&s_hand_cards[i], 0, sizeof(struct Card));
-                    s_hand_cards[i].rank = i % 13;
-                    s_hand_cards[i].suit = i % 4;
-                    game_init_draw_object(&s_hand_cards[i].draw);
-                    game_add_card_to_hand(&s_hand_cards[i]);
+                game_util_rng_seed(123456789u);
+                // Warp to ingame (same approach as mem_measure_run stage 7)
+                game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_PICK_HAND);
+                // Let the stage transition settle
+                for (int f = 0; f < 30; f++)
+                    game_run_frame();
+                // Populate hand with a variety of cards (different suits/ranks)
+                {
+                    static struct Card s_hand_cards[8];
+                    int hand_slots = g_settings.hand_size;
+                    if (hand_slots > 8)
+                        hand_slots = 8;
+                    int to_add = hand_slots - g_game_state.hand.card_count;
+                    if (to_add > 8)
+                        to_add = 8;
+                    for (int i = 0; i < to_add; i++) {
+                        memset(&s_hand_cards[i], 0, sizeof(struct Card));
+                        s_hand_cards[i].rank = i % 13;
+                        s_hand_cards[i].suit = i % 4;
+                        game_init_draw_object(&s_hand_cards[i].draw);
+                        game_add_card_to_hand(&s_hand_cards[i]);
+                    }
                 }
+                // Settle: let springs + card draws stabilize
+                for (int f = 0; f < 60; f++)
+                    game_run_frame();
+                // Dump the framebuffer (variant -2 → frame_ingame.raw)
+                graphics_begin_draw();
+                graphics_end_draw();
+                assetpoc_dump_sweep(-2);
             }
-            // Settle: let springs + card draws stabilize
-            for (int f = 0; f < 60; f++)
+            // Dump written — idle until the harness kills the process (PPSSPP
+            // has no self-exit in this path; cf. the menu RENDER_TEST loop).
+            while (running())
                 game_run_frame();
-            // Dump the framebuffer (variant -2 → frame_ingame.raw)
-            graphics_begin_draw();
-            graphics_end_draw();
-            assetpoc_dump_sweep(-2);
-        }
-        // Dump written — idle until the harness kills the process (PPSSPP
-        // has no self-exit in this path; cf. the menu RENDER_TEST loop).
-        while (running())
-            game_run_frame();
 #else
-        // Auto-exit after showing menu for 200 frames (~33 seconds at 6fps)
-        // #1831: slot 12 is a playtest warp, not a capture — buying a pack and
-        // taking a joker takes longer than 200 frames, and the 33s budget would
-        // quit mid-test. It idles until the harness kills the process instead,
-        // like the INGAME_DUMP path above.
-        int _autoexit_frames = 200;
-        if (render_screen == 12) {
-            _autoexit_frames = 60 * 60 * 30; /* 30 min at 60fps */
-        }
-        for (int frame = 0; frame < _autoexit_frames; frame++) {
-            if (render_screen == 8) {
-                // Run info's second step (#1650): once the shop the warp entered is
-                // current and the fade it runs under has finished, open the layer the
-                // way its own trigger does. Waiting on the state rather than on a
-                // frame number keeps this independent of how fast the emulator runs
-                // the loop; the condition is false again the frame after the call
-                // (sub_stage is no longer SHOP_MAIN), and the dump at frame 120 is
-                // well past both the stage fade and the layer's own sub-transition.
-                if (g_game_state.stage_state.stage == GAME_STAGE_SHOP &&
-                    g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_SHOP_MAIN &&
-                    !g_game_state.ui_anim.transition_active) {
-                    game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_RUN_INFO);
-                }
-            } else if (render_screen == 18) {
-                // #2058: hold the shuffle-and-deal ceremony at tick 20 for the whole
-                // run. The arm's own while-loop cannot do this: game_run_frame()
-                // calls game_input_update_menu(), which re-increments splash_ticks
-                // and fires game_start_run() the moment it passes 55
-                // (input_menu.c:869-880). Left alone, the substage is gone long
-                // before any dump and the frame shows the run already started — a
-                // real screen, the wrong one, hashing consistently. Re-pinning to 20
-                // each frame keeps the substage live at the #2058 tick — one where a
-                // card is plausibly in flight and before overlay opacity reaches
-                // full black — so the frame carries the draw the issue asked for
-                // rather than a washed-out or empty one.
-                if (g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS)
-                    g_game_state.ui_anim.splash_ticks = 20;
+            // Auto-exit after showing menu for 200 frames (~33 seconds at 6fps)
+            // #1831: slot 12 is a playtest warp, not a capture — buying a pack and
+            // taking a joker takes longer than 200 frames, and the 33s budget would
+            // quit mid-test. It idles until the harness kills the process instead,
+            // like the INGAME_DUMP path above.
+            int _autoexit_frames = 200;
+            if (render_screen == 12) {
+                _autoexit_frames = 60 * 60 * 30; /* 30 min at 60fps */
             }
-            game_run_frame();
+            for (int frame = 0; frame < _autoexit_frames; frame++) {
+                if (render_screen == 8) {
+                    // Run info's second step (#1650): once the shop the warp entered is
+                    // current and the fade it runs under has finished, open the layer the
+                    // way its own trigger does. Waiting on the state rather than on a
+                    // frame number keeps this independent of how fast the emulator runs
+                    // the loop; the condition is false again the frame after the call
+                    // (sub_stage is no longer SHOP_MAIN), and the dump at frame 120 is
+                    // well past both the stage fade and the layer's own sub-transition.
+                    if (g_game_state.stage_state.stage == GAME_STAGE_SHOP &&
+                        g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_SHOP_MAIN &&
+                        !g_game_state.ui_anim.transition_active) {
+                        game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_RUN_INFO);
+                    }
+                } else if (render_screen == 18) {
+                    // #2058: hold the shuffle-and-deal ceremony at tick 20 for the whole
+                    // run. The arm's own while-loop cannot do this: game_run_frame()
+                    // calls game_input_update_menu(), which re-increments splash_ticks
+                    // and fires game_start_run() the moment it passes 55
+                    // (input_menu.c:869-880). Left alone, the substage is gone long
+                    // before any dump and the frame shows the run already started — a
+                    // real screen, the wrong one, hashing consistently. Re-pinning to 20
+                    // each frame keeps the substage live at the #2058 tick — one where a
+                    // card is plausibly in flight and before overlay opacity reaches
+                    // full black — so the frame carries the draw the issue asked for
+                    // rather than a washed-out or empty one.
+                    if (g_game_state.stage_state.sub_stage == GAME_SUBSTAGE_MENU_TRANSITION_TO_BLINDS)
+                        g_game_state.ui_anim.splash_ticks = 20;
+                }
+                game_run_frame();
 #ifdef FRAMEBUFFER_DUMP
-            // Deterministic: fixed frame well after the menu is stable.
-            // #1769: RENDER_TEST_DUMP_FRAME lets a screen that needs a
-            // mid-animation frame (the scoring coroutine's spread/count/sweep)
-            // pick its own tick. Defaults to 120 so every existing screen keeps
-            // its committed frame unchanged.
+                // Deterministic: fixed frame well after the menu is stable.
+                // #1769: RENDER_TEST_DUMP_FRAME lets a screen that needs a
+                // mid-animation frame (the scoring coroutine's spread/count/sweep)
+                // pick its own tick. Defaults to 120 so every existing screen keeps
+                // its committed frame unchanged.
 #ifndef RENDER_TEST_DUMP_FRAME
 #define RENDER_TEST_DUMP_FRAME 120
 #endif
 #ifdef RENDER_TEST_DUMP_FRAMES
-            // #1479: a SEQUENCE capture. RENDER_TEST_DUMP_FRAMES is a
-            // comma-separated list of frame numbers ("40,48,72"); every frame in
-            // the list is dumped, named frame_<screen>_f<NNN>.raw, so motion
-            // becomes reviewable instead of judged by eye. RENDER_TEST_DUMP_FRAME
-            // above still selects the single legacy frame when this is not
-            // defined, so all eleven committed goldens keep their exact frame and
-            // their exact bytes — a screen opts in by compiling this, and the
-            // default build is byte-identical to before.
-            //
-            // The gate compares a sequence only after re-capturing it and getting
-            // the same bytes twice: an animation that is not deterministic frames
-            // a flaky golden, which is worse than no golden at all.
-            static const int _seq_frames[] = {RENDER_TEST_DUMP_FRAMES};
-            for (size_t _si = 0; _si < sizeof(_seq_frames) / sizeof(_seq_frames[0]); _si++) {
-                if (frame == _seq_frames[_si]) {
+                // #1479: a SEQUENCE capture. RENDER_TEST_DUMP_FRAMES is a
+                // comma-separated list of frame numbers ("40,48,72"); every frame in
+                // the list is dumped, named frame_<screen>_f<NNN>.raw, so motion
+                // becomes reviewable instead of judged by eye. RENDER_TEST_DUMP_FRAME
+                // above still selects the single legacy frame when this is not
+                // defined, so all eleven committed goldens keep their exact frame and
+                // their exact bytes — a screen opts in by compiling this, and the
+                // default build is byte-identical to before.
+                //
+                // The gate compares a sequence only after re-capturing it and getting
+                // the same bytes twice: an animation that is not deterministic frames
+                // a flaky golden, which is worse than no golden at all.
+                static const int _seq_frames[] = {RENDER_TEST_DUMP_FRAMES};
+                for (size_t _si = 0; _si < sizeof(_seq_frames) / sizeof(_seq_frames[0]); _si++) {
+                    if (frame == _seq_frames[_si]) {
+                        graphics_begin_draw();
+                        graphics_end_draw();
+                        assetpoc_dump_seq(RENDER_TEST_SCREEN, frame);
+                    }
+                }
+#else
+                if (frame == RENDER_TEST_DUMP_FRAME) {
                     graphics_begin_draw();
                     graphics_end_draw();
-                    assetpoc_dump_seq(RENDER_TEST_SCREEN, frame);
+                    if (render_batch_count > 1) {
+                        assetpoc_dump_batch(render_screen);
+                        if (render_batch_i == render_batch_count - 1)
+                            assetpoc_dump_sweep(-1); // final frame also lands as frame_base.raw
+                    } else {
+                        assetpoc_dump_sweep(-1); // -1 → frame_base.raw (legacy name)
+                    }
                 }
-            }
-#else
-            if (frame == RENDER_TEST_DUMP_FRAME) {
-                graphics_begin_draw();
-                graphics_end_draw();
-                if (render_batch_count > 1) {
-                    assetpoc_dump_batch(render_screen);
-                    if (render_batch_i == render_batch_count - 1)
-                        assetpoc_dump_sweep(-1); // final frame also lands as frame_base.raw
-                } else {
-                    assetpoc_dump_sweep(-1); // -1 → frame_base.raw (legacy name)
-                }
-            }
 #endif // RENDER_TEST_DUMP_FRAMES
 #endif // FRAMEBUFFER_DUMP
-        }
+            }
 #endif // INGAME_DUMP
 #endif // RENDER_TEST check
         } // end render batch loop

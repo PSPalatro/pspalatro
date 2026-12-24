@@ -151,9 +151,12 @@ static const PanelRegionRect s_regions[] = {
      (float)PANEL_BLIND_H},
     {UI_ID_PANEL_BLIND_3, "blind 3", (float)PANEL_BLIND_X(2), (float)PANEL_RECT_Y, (float)PANEL_BLIND_W,
      (float)PANEL_BLIND_H},
-    // 58 is the panel's own rect: the shop draws OVER 32, inside it (shop.md §8),
-    // not beside it. The frame and its contents stay visible around the overlay.
+    // 58/59 are the panel's own rect: the shop and cash-out overlays draw OVER 32,
+    // inside it (shop.md §8, cashout.md §8), not beside it. The frame and its
+    // contents stay visible around the overlay.
     {UI_ID_PANEL_SHOP_OVERLAY, "shop overlay", (float)PANEL_RECT_X, (float)PANEL_RECT_Y, (float)PANEL_RECT_W,
+     (float)PANEL_RECT_H},
+    {UI_ID_PANEL_CASHOUT_OVERLAY, "cash-out overlay", (float)PANEL_RECT_X, (float)PANEL_RECT_Y, (float)PANEL_RECT_W,
      (float)PANEL_RECT_H},
     // 60's two zones. They are rows of the registry in their own right: the
     // cards inside them are positioned from the zone (5 : 2 on the 4 px gutter),
@@ -208,6 +211,14 @@ bool panel_lock_active(PanelLockKind kind) {
 
 bool panel_input_locked(void) {
     return s_locks[PANEL_LOCK_SCORING].active || s_locks[PANEL_LOCK_ENTRY].active;
+}
+
+float panel_overlay_entry_offset(int frame, float height) {
+    if (frame < 0 || frame >= PANEL_ENTRY_LOCK_FRAMES || height <= 0.0f)
+        return 0.0f;
+    float t = (float)frame / (float)PANEL_ENTRY_LOCK_FRAMES;
+    float eased = 1.0f - (1.0f - t) * (1.0f - t); // ease-out quad: most of the rise early
+    return height * (1.0f - eased);
 }
 
 void panel_lock_sync_scoring(void) {
@@ -314,7 +325,7 @@ static void draw_panel_contents(struct UINode *n) {
 //
 // The shadow that IS painted on that felt is `panel_shadow`: the hand band and
 // the two trays share it, and no node here carries a fill of its own.
-const PanelShadow panel_shadow = {COLOR_SHADOW_SOFT, 8.0f, (float)PANEL_SHADOW_PAD, 0.0f};
+const PanelShadow panel_shadow = {COLOR_SHADOW_SOFT, UI_RADIUS_LARGE, (float)PANEL_SHADOW_PAD, 0.0f};
 
 // ─── The card row's layout (#2549) ──────────────────────────────────────────
 // Pure functions: the draw reads the answer, the tests and the screen both ask
@@ -698,6 +709,15 @@ void ui_panel_build(struct UINode *parent, SidebarPhase phase) {
                 ui_destroy(overlay);
         }
     }
+    if (phase == SIDEBAR_PHASE_CASHOUT) {
+        // #2552: the cash-out overlay is the same kind of region as the shop's —
+        // inside 32's rect, transparent container, no draw hook of its own.
+        struct UINode *overlay = panel_zone_region(UI_ID_PANEL_CASHOUT_OVERLAY, NULL);
+        if (!overlay || !ui_add_child(parent, overlay)) {
+            if (overlay)
+                ui_destroy(overlay);
+        }
+    }
 }
 
 void ui_panel_place(struct UINode *root) {
@@ -718,9 +738,9 @@ void ui_panel_place(struct UINode *root) {
         // trays' cards read the region's rect (#2551/#2562).
         if (root->id == UI_ID_PANEL_TABLE)
             ui_layout(root, r->x, r->y, r->w, r->h);
-        if (root->id == UI_ID_PANEL_SHOP_OVERLAY || root->id == UI_ID_PANEL_JOKER_TRAY ||
-            root->id == UI_ID_PANEL_CONSUMABLE_TRAY || root->id == UI_ID_PANEL_BLIND_1 ||
-            root->id == UI_ID_PANEL_BLIND_2 || root->id == UI_ID_PANEL_BLIND_3) {
+        if (root->id == UI_ID_PANEL_SHOP_OVERLAY || root->id == UI_ID_PANEL_CASHOUT_OVERLAY ||
+            root->id == UI_ID_PANEL_JOKER_TRAY || root->id == UI_ID_PANEL_CONSUMABLE_TRAY ||
+            root->id == UI_ID_PANEL_BLIND_1 || root->id == UI_ID_PANEL_BLIND_2 || root->id == UI_ID_PANEL_BLIND_3) {
             for (int i = 0; i < root->child_count; i++)
                 ui_layout(root->children[i], r->x, r->y, r->w, r->h);
         }

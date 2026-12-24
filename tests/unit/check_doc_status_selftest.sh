@@ -127,6 +127,49 @@ case "$OUT" in
 esac
 git -C "$F" update-ref refs/remotes/github/main refs/heads/main
 
+# case 6: PSP_LATRO_REF is the explicit public-sync mainline override.
+git -C "$F" update-ref -d refs/remotes/github/main
+STAMP_NOW=$(git -C "$F" rev-parse refs/heads/main)
+stamp_fixture "$STAMP_NOW"
+OUT=""; RC=0
+OUT="$(cd "$F" && PSP_LATRO_REF=refs/heads/main python3 scripts/doc-status.py --check 2>&1)" || RC=$?
+if [ "$RC" -eq 0 ]; then pass "PSP_LATRO_REF overrides the missing integration ref"; else fail "PSP_LATRO_REF override exits $RC, expected 0: $OUT"; fi
+git -C "$F" update-ref refs/remotes/github/main refs/heads/main
+
+# case 7: --check-online compares the generated queue blocks against gh.
+mkdir -p "$F/bin"
+cat >"$F/bin/gh" <<'GHSH'
+#!/usr/bin/env bash
+case "$*" in
+    *"--json number,title"*) printf '[{"number":1,"title":"[ui] one"}]\n' ;;
+    *"--state open"*"--jq length"*) echo 1 ;;
+    *"--state closed"*"--jq length"*) echo 1 ;;
+    *"--state merged"*"--jq length"*) echo 0 ;;
+    *) printf '[]\n' ;;
+esac
+GHSH
+chmod +x "$F/bin/gh"
+TIP=$(git -C "$F" rev-parse refs/heads/main)
+stamp_fixture "$TIP"
+(cd "$F" && PATH="$F/bin:$PATH" python3 scripts/doc-status.py >/dev/null 2>&1)
+OUT=""; RC=0
+OUT="$(cd "$F" && PATH="$F/bin:$PATH" python3 scripts/doc-status.py --check-online 2>&1)" || RC=$?
+if [ "$RC" -eq 0 ]; then pass "--check-online passes on a freshly generated page"; else fail "--check-online exits $RC on fresh page: $OUT"; fi
+python3 - "$F/docs/STATUS.md" <<'PYSED'
+import sys
+p = sys.argv[1]
+s = open(p).read().replace("| Queue | 1 open issues, 1 closed, 0 merged PRs |",
+                           "| Queue | 99 open issues, 1 closed, 0 merged PRs |")
+open(p, "w").write(s)
+PYSED
+OUT=""; RC=0
+OUT="$(cd "$F" && PATH="$F/bin:$PATH" python3 scripts/doc-status.py --check-online 2>&1)" || RC=$?
+if [ "$RC" -eq 1 ]; then pass "--check-online fails on a stale queue block"; else fail "--check-online exits $RC on stale queue, expected 1: $OUT"; fi
+case "$OUT" in
+    *"make status"*) pass "--check-online names the make status remedy" ;;
+    *) fail "--check-online does not name the remedy: $OUT" ;;
+esac
+
 echo ""
 if [ "$failures" -eq 0 ]; then
     echo "  ✅ check-doc-status: $checks case(s) — stale fails with bound+distance+remedy, boundary holds, consistency preserved"

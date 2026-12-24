@@ -577,16 +577,11 @@ bool automated_event_cash_out(void) {
         // presets reach a screen, and a warp must not replay the animation.
         ui_sidebar_slot_bump();
         game_go_to_stage(GAME_STAGE_INGAME, GAME_SUBSTAGE_INGAME_WON);
-        g_game_state.misc.cash_out_panel_y = 100.0f;
-        // #841: restore the panel rise 100→160 over 24 frames
-        // (ui_cashout.c reads cash_out_panel_y; reduced_motion → instant).
-        if (g_settings.reduced_motion)
-            g_game_state.misc.cash_out_panel_y = 160.0f;
-        else
-            event_add_interpolate_value(&g_game_state.misc.cash_out_panel_y, 100.0f, 160.0f, 24);
+        // #2552: ui_cashout.c owns the overlay entry — the shared 20-frame
+        // ease-out slide-up (panel.md §5), the same curve as the shop.
     }
 
-    AUTO_EVENT_STAGE_WAIT(CASHOUT_WAIT_RISE, 24)
+    AUTO_EVENT_STAGE_WAIT(CASHOUT_WAIT_RISE, 20)
 
     AUTO_EVENT_STAGE(CASHOUT_BLIND_MONEY) // Blind money
     {

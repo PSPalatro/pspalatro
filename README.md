@@ -16,7 +16,7 @@ all — content-complete, release-incomplete, and no hardware pass yet.
 *No CI badge yet: the workflow in `.github/workflows/ci.yml` exists but has not been
 switched on for this repository (#2610), so a badge would be decoration. The gates that
 exist run locally — `make edit-gate` after an edit, and `make landing-gate` on handoff
-(use `LANDING_GATE_ARGS=--no-pixels` while the pixel golden baseline is frozen, #2585).*
+(`LANDING_GATE_ARGS=--no-pixels` is an explicit skip when no emulator runtime is available).*
 
 ---
 

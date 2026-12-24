@@ -149,7 +149,7 @@ static struct UINode *build_stats_tab_bar(void) {
         lb->min_h = 24;
         lb->focusable = false;
         lb->border = 1;
-        lb->corner_r = 3;
+        lb->corner_r = UI_RADIUS_CHIP;
         ui_set_font(lb, FONT_ROLE_BODY);
         ui_add_child(tab_row, lb);
     }
@@ -180,7 +180,7 @@ static struct UINode *build_stats_tab_bar(void) {
         rb->min_h = 24;
         rb->focusable = false;
         rb->border = 1;
-        rb->corner_r = 3;
+        rb->corner_r = UI_RADIUS_CHIP;
         ui_set_font(rb, FONT_ROLE_BODY);
         ui_add_child(tab_row, rb);
     }
@@ -203,9 +203,9 @@ static struct UINode *build_stats_tab_bar(void) {
 // a coarse CPU quad, which is what made these boxes read as pixelated steps.
 static void stats_round_rect(float x, float y, float w, float h, uint32_t color) {
     if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x, y, w, h, 4, color);
+        graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], x, y, w, h, UI_RADIUS_CHIP, color);
     else
-        graphics_draw_rounded_solid_quad(x, y, w, h, 3.0f, color);
+        graphics_draw_rounded_solid_quad(x, y, w, h, UI_RADIUS_CHIP, color);
 }
 
 static void stats_round_rect_bordered(float x, float y, float w, float h, uint32_t fill, uint32_t border) {
@@ -245,7 +245,7 @@ static struct UINode *stats_header(const char *left_text, const char *right_text
     hdr->expand_w = true;
     hdr->color = COLOR_SIDEBAR_TILE;
     hdr->border = 1;
-    hdr->corner_r = 3;
+    hdr->corner_r = UI_RADIUS_CHIP;
     hdr->pad[0] = 4;
     hdr->pad[1] = 8;
     hdr->pad[2] = 4;

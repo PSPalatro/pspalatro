@@ -10,9 +10,9 @@
 #      compares the screens this branch can move plus the core set, so a renderer
 #      regression is caught by the frames it changed rather than by all 25
 #      (~14 min compare-only, ~37 min with rebuilds — golden/README.md:354).
-#      The committed 25-screen baseline is currently frozen/known-red (#2585):
-#      pass --no-pixels for handoff so this stage does not force a known-red
-#      pixel run; keep the default when validating a refreshed baseline.
+#      The committed 25-screen baseline is live (refreshed 2026-12-24, #2585):
+#      keep the default to run the diff-scoped pixel stage. Pass --no-pixels
+#      only as an explicit skip when no emulator runtime is available.
 #   B. boot markers — `make qa-case CASES=boot_menu`: a cold boot that proves
 #      itself through the [QA_STAGE] marker channel (src/game_state.c:566), not
 #      through a pixel. It is the assertion that a change did not stop the game
@@ -32,7 +32,7 @@
 # Usage:
 #   bash scripts/gates/landing-gate.sh [--base <ref>] [--no-markers] [--no-pixels] [--jobs N]
 #                                      # default jobs: 4 (same cap as golden-gate.sh)
-#                                      # --no-pixels skips the frozen pixel baseline (#2585)
+#                                      # --no-pixels explicitly skips the pixel stage
 #
 # Exit codes:
 #   0  landed: boot (and pixels when enabled) proved
@@ -120,7 +120,7 @@ if [ "$PIXELS" = "1" ]; then
     esac
     say "A: $A_VERDICT (rc=$rc)"
 else
-    say "--- A. golden-fast — skipped (--no-pixels; pixel baseline is frozen, #2585 — run 'make golden-status') ---"
+    say "--- A. golden-fast — skipped (--no-pixels; explicit pixel-stage skip) ---"
     say "A: skipped (--no-pixels)"
 fi
 

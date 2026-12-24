@@ -17,7 +17,7 @@
 static void draw_hint_panel(float left, float top, float width, float height) {
     int rr = g_tex_handles[TEX_ROUNDED_RECT_WHITE];
     if (rr >= 0) {
-        graphics_draw_9slice(rr, left, top, width, height, 4, RGBA_TO_PSP(40, 32, 32, 255));
+        graphics_draw_9slice(rr, left, top, width, height, UI_RADIUS_CONTROL, RGBA_TO_PSP(40, 32, 32, 255));
         // 1px soft border so the dark panel reads against dark backdrops
         graphics_draw_rect_outline(left + 1.0f, top + 1.0f, width - 2.0f, height - 2.0f, 1.0f,
                                    RGBA_TO_PSP(255, 255, 255, 80));

@@ -131,7 +131,7 @@ void ui_build_high_scores(void) {
     left_col->expand_h = true;
     left_col->color = COLOR_DARK_GREY_2;
     left_col->border = 1;
-    left_col->corner_r = 4;
+    left_col->corner_r = UI_RADIUS_CONTROL;
     left_col->pad[0] = 4;
     left_col->pad[1] = 4;
     left_col->pad[2] = 4;
@@ -159,7 +159,7 @@ void ui_build_high_scores(void) {
     right_col->expand_h = true;
     right_col->color = COLOR_DARK_GREY_2;
     right_col->border = 1;
-    right_col->corner_r = 4;
+    right_col->corner_r = UI_RADIUS_CONTROL;
     right_col->pad[0] = 4;
     right_col->pad[1] = 4;
     right_col->pad[2] = 4;

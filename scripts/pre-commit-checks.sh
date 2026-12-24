@@ -228,6 +228,14 @@ run_check "check-docs-portable" hard python3 scripts/check-docs-portable.py
 # The status page's stamp is verified offline: its sha must exist here and its
 # build number must be that sha's commit count, so a copied or remembered figure
 # fails without needing `gh` and a network.
+# #2559: a stale stamp is mechanical — repair it before evaluating the bound.
+# Regeneration needs `gh`; if it is unavailable the original check still fails
+# closed rather than silently passing.
+if ! python3 scripts/doc-status.py --check >/dev/null 2>&1; then
+  if python3 scripts/doc-status.py >/dev/null 2>&1; then
+    git add docs/STATUS.md 2>/dev/null || true
+  fi
+fi
 run_check "doc-status --check" hard python3 scripts/doc-status.py --check
 
 TOTAL_MS=$(( $(now_ms) - TOTAL_T0 ))

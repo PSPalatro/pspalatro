@@ -57,7 +57,7 @@ Spritesheet assets (block_chips, block_mult, score_value_box, separator) are 4×
 | **Border (unfocused)** | 1px `#555555` |
 | **Border (focused)** | 1px white round rect + a 3px white halo (`ui_draw_focus_pass`) |
 | **Focus scale** | ±3% pulse — `1.0 + 0.03·sin(menu tick·0.1)` |
-| **Corner radius** | `6` (fallback; the 9-slice texture carries the corners) |
+| **Corner radius** | `4` (`UI_RADIUS_CONTROL`); the node's `corner_r` is the value the 9-slice paints (#2519) |
 | **Nav** | `nav_up` / `nav_down` / `nav_left` / `nav_right` |
 
 ### Main-menu action tray (documented deviation — #2455)

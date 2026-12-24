@@ -384,10 +384,10 @@ int coll_total_count(int cat) {
 
 // ─── Category button colors (ABGR) — spec values ─────────────
 #define COLL_COL_BUTTON_RED COLOR_BUTTON_RED // #2770: the reference default button
-#define COLL_COL_TAROT 0xFFCC44AA       // #AA44CC — purple accent
-#define COLL_COL_PLANET 0xFF2BA8E0      // #E0A82B — amber/cyan accent
-#define COLL_COL_SPECTRAL 0xFFCC8844    // #4488CC — blue accent
-#define COLL_COL_BACK_ORANGE 0xFF4488FF // #FF8844 — Back button
+#define COLL_COL_TAROT 0xFFCC44AA            // #AA44CC — purple accent
+#define COLL_COL_PLANET 0xFF2BA8E0           // #E0A82B — amber/cyan accent
+#define COLL_COL_SPECTRAL 0xFFCC8844         // #4488CC — blue accent
+#define COLL_COL_BACK_ORANGE 0xFF4488FF      // #FF8844 — Back button
 
 // ─── build category selection view — split-column layout ─────
 static void ui_coll_build_category(struct UINode *root) {
@@ -397,7 +397,7 @@ static void ui_coll_build_category(struct UINode *root) {
     modal->valign = UI_ALIGN_CENTER;
     modal->color = COLOR_MODAL_BG;
     modal->border = 1;
-    modal->corner_r = 6.0f;
+    modal->corner_r = UI_RADIUS_MODAL;
     modal->shadow_offset = 4.0f;
     modal->pad[0] = 4;
     modal->pad[1] = 8;
@@ -454,7 +454,7 @@ static void ui_coll_build_category(struct UINode *root) {
     left->expand_h = true;
     left->color = COLOR_DARK_GREY_2; // 0xFF444444
     left->border = 1;
-    left->corner_r = 4.0f;
+    left->corner_r = UI_RADIUS_CONTROL;
     left->pad[0] = 3;
     left->pad[1] = 4;
     left->pad[2] = 3;
@@ -548,7 +548,7 @@ static void ui_coll_build_category(struct UINode *root) {
     right->expand_h = true;
     right->color = COLOR_DARK_GREY_2;
     right->border = 1;
-    right->corner_r = 4.0f;
+    right->corner_r = UI_RADIUS_CONTROL;
     right->pad[0] = 3;
     right->pad[1] = 4;
     right->pad[2] = 3;
@@ -1078,7 +1078,7 @@ static void ui_coll_build_list(struct UINode *root) {
     panel->valign = UI_ALIGN_CENTER;
     panel->color = COLOR_MODAL_BG;
     panel->border = 1;
-    panel->corner_r = 6.0f;
+    panel->corner_r = UI_RADIUS_MODAL;
     panel->shadow_offset = 4.0f;
     panel->layer = OVERLAY_LAYER_MODAL;
     ui_add_child(root, panel);
@@ -1239,7 +1239,7 @@ static void ui_coll_build_list(struct UINode *root) {
                 tip->max_h = tip_h;
                 tip->color = COLOR_SIDEBAR_BAND_BG;
                 tip->border = 1;
-                tip->corner_r = 4.0f;
+                tip->corner_r = UI_RADIUS_CONTROL;
                 tip->pad[0] = 5;
                 tip->pad[1] = 7;
                 tip->pad[2] = 5;
@@ -1398,7 +1398,7 @@ static void ui_coll_build_detail(struct UINode *root) {
     panel->valign = UI_ALIGN_CENTER;
     panel->color = COLOR_MODAL_BG;
     panel->border = 1;
-    panel->corner_r = 6.0f;
+    panel->corner_r = UI_RADIUS_MODAL;
     panel->shadow_offset = 4.0f;
     panel->layer = OVERLAY_LAYER_MODAL;
     ui_add_child(root, panel);
@@ -1422,7 +1422,7 @@ static void ui_coll_build_detail(struct UINode *root) {
         tip->max_h = 64;
         tip->color = COLOR_SIDEBAR_BAND_BG;
         tip->border = 1;
-        tip->corner_r = 4.0f;
+        tip->corner_r = UI_RADIUS_CONTROL;
         tip->pad[0] = 5;
         tip->pad[1] = 7;
         tip->pad[2] = 5;

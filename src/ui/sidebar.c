@@ -348,11 +348,13 @@ static float sidebar_band_height(int id) {
 }
 
 // ─── Element table (spec §6.2) ────────────────────────────────────────────
-// ONE declaration of every element's rect, in the documented screen frame. The
-// builder places the art rows from it, the update walk stamps the text and fill
-// rows from it, and sidebar_overflow() judges the result against it. A number in
-// this table is the design's element number (the comment), so a reader can put it
-// beside the wireframe without translating.
+// ONE declaration of every element's rect, sized by its band container. Each row
+// stores x/y as an inset from its band's origin and w/h inside that band; the
+// accessors below resolve the pair against sidebar_band_rect() to the absolute
+// screen rect the builder, the update walk and sidebar_overflow() use. No row
+// bakes an absolute screen coordinate, so a band and its occupants move together.
+// A number in this table is the design's element number (the comment), so a
+// reader can put it beside the wireframe without translating.
 //
 // The clusters are the point: band 3 is a name strip over a sprite row, band 20 is
 // a hand name over one chips × mult row, and band 21 is the buttons BESIDE the
@@ -360,71 +362,82 @@ static float sidebar_band_height(int id) {
 // more full-width rows. Ten linear rows is what this replaces.
 static const SidebarElement s_sidebar_elements[] = {
     // ── Band 3: blind container (D1) — name button, body, icon, text panel ──
-    {SIDEBAR_UD_NAME_STRIP, -1, SIDEBAR_BAND_BLIND, {10.0f, 10.0f, 88.0f, 15.0f}}, // 2  centred name button
-    {27, -1, SIDEBAR_BAND_BLIND, {13.0f, 29.0f, 84.0f, 6.0f}},                     //    debuff line 1 (boss)
-    {28, -1, SIDEBAR_BAND_BLIND, {13.0f, 35.0f, 84.0f, 6.0f}},                     //    debuff line 2 (boss)
-    {SIDEBAR_UD_INFO_BOX, -1, SIDEBAR_BAND_BLIND, {10.0f, 27.0f, 88.0f, 56.0f}},   // 5  body
-    {SIDEBAR_UD_SPRITE_ROW, -1, SIDEBAR_BAND_BLIND, {13.0f, 43.0f, 24.0f, 24.0f}}, // 23 icon field
-    {SIDEBAR_UD_BADGE, -1, SIDEBAR_BAND_BLIND, {13.0f, 43.0f, 24.0f, 24.0f}},      // 4  blind badge
-    {-1, SIDEBAR_OV_BLIND_TEXT, SIDEBAR_BAND_BLIND, {40.0f, 31.0f, 54.0f, 48.0f}}, //    text panel
-    {25, -1, SIDEBAR_BAND_BLIND, {40.0f, 37.0f, 54.0f, 6.0f}},                     //    "Score at least"
-    {4, -1, SIDEBAR_BAND_BLIND, {40.0f, 44.0f, 54.0f, 13.0f}},                     //    target score
-    {26, -1, SIDEBAR_BAND_BLIND, {40.0f, 62.0f, 54.0f, 9.0f}},                     //    reward line
-    {3, -1, SIDEBAR_BAND_BLIND, {10.0f, 10.0f, 88.0f, 15.0f}},                     //    blind name (in the button)
+    {SIDEBAR_UD_NAME_STRIP, -1, SIDEBAR_BAND_BLIND, {2.0f, 2.0f, 88.0f, 15.0f}},   // 2  centred name button
+    {27, -1, SIDEBAR_BAND_BLIND, {5.0f, 21.0f, 84.0f, 6.0f}},                      //    debuff line 1 (boss)
+    {28, -1, SIDEBAR_BAND_BLIND, {5.0f, 27.0f, 84.0f, 6.0f}},                      //    debuff line 2 (boss)
+    {SIDEBAR_UD_INFO_BOX, -1, SIDEBAR_BAND_BLIND, {2.0f, 19.0f, 88.0f, 56.0f}},    // 5  body
+    {SIDEBAR_UD_SPRITE_ROW, -1, SIDEBAR_BAND_BLIND, {5.0f, 35.0f, 24.0f, 24.0f}},  // 23 icon field
+    {SIDEBAR_UD_BADGE, -1, SIDEBAR_BAND_BLIND, {5.0f, 35.0f, 24.0f, 24.0f}},       // 4  blind badge
+    {-1, SIDEBAR_OV_BLIND_TEXT, SIDEBAR_BAND_BLIND, {32.0f, 23.0f, 54.0f, 48.0f}}, //    text panel
+    {25, -1, SIDEBAR_BAND_BLIND, {32.0f, 29.0f, 54.0f, 6.0f}},                     //    "Score at least"
+    {4, -1, SIDEBAR_BAND_BLIND, {32.0f, 36.0f, 54.0f, 13.0f}},                     //    target score
+    {26, -1, SIDEBAR_BAND_BLIND, {32.0f, 54.0f, 54.0f, 9.0f}},                     //    reward line
+    {3, -1, SIDEBAR_BAND_BLIND, {2.0f, 2.0f, 88.0f, 15.0f}},                       //    blind name (in the button)
     // ── Band 19: score ──
-    {SIDEBAR_UD_SCORE_LABELS, -1, SIDEBAR_BAND_SCORE, {10.0f, 91.0f, 30.0f, 6.0f}},   // "ROUND"
-    {SIDEBAR_UD_SCORE_LABELS_2, -1, SIDEBAR_BAND_SCORE, {10.0f, 98.0f, 30.0f, 6.0f}}, // "SCORE"
-    {2, -1, SIDEBAR_BAND_SCORE, {44.0f, 94.0f, 8.0f, 8.0f}},                          // stake glyph
-    {5, -1, SIDEBAR_BAND_SCORE, {54.0f, 90.0f, 44.0f, 16.0f}},                        // score value
-    {-1, SIDEBAR_OV_SCORE_PILL, SIDEBAR_BAND_SCORE, {42.0f, 89.0f, 56.0f, 18.0f}},    // score capsule
+    {SIDEBAR_UD_SCORE_LABELS, -1, SIDEBAR_BAND_SCORE, {2.0f, 3.0f, 30.0f, 6.0f}},    // "ROUND"
+    {SIDEBAR_UD_SCORE_LABELS_2, -1, SIDEBAR_BAND_SCORE, {2.0f, 10.0f, 30.0f, 6.0f}}, // "SCORE"
+    {2, -1, SIDEBAR_BAND_SCORE, {36.0f, 6.0f, 8.0f, 8.0f}},                          // stake glyph
+    {5, -1, SIDEBAR_BAND_SCORE, {46.0f, 2.0f, 44.0f, 16.0f}},                        // score value
+    {-1, SIDEBAR_OV_SCORE_PILL, SIDEBAR_BAND_SCORE, {34.0f, 1.0f, 56.0f, 18.0f}},    // score capsule
     // ── Band 20: hand ──
-    {6, -1, SIDEBAR_BAND_HAND, {12.0f, 118.0f, 84.0f, 10.0f}},                     // hand name + level
-    {7, -1, SIDEBAR_BAND_HAND, {12.0f, 135.0f, 39.0f, 24.0f}},                     // chips value
-    {8, -1, SIDEBAR_BAND_HAND, {57.0f, 135.0f, 39.0f, 24.0f}},                     // mult value
-    {SIDEBAR_UD_X, -1, SIDEBAR_BAND_HAND, {51.0f, 141.0f, 6.0f, 12.0f}},           // × between them
-    {-1, SIDEBAR_OV_CHIPS_PILL, SIDEBAR_BAND_HAND, {12.0f, 132.0f, 39.0f, 30.0f}}, // chips block
-    {-1, SIDEBAR_OV_MULT_PILL, SIDEBAR_BAND_HAND, {57.0f, 132.0f, 39.0f, 30.0f}},  // mult block
-    {-1, SIDEBAR_OV_HAND_PILLAR, SIDEBAR_BAND_HAND, {51.0f, 132.0f, 6.0f, 30.0f}}, // the × pillar
+    {6, -1, SIDEBAR_BAND_HAND, {4.0f, 7.0f, 84.0f, 10.0f}},                       // hand name + level
+    {7, -1, SIDEBAR_BAND_HAND, {4.0f, 24.0f, 39.0f, 24.0f}},                      // chips value
+    {8, -1, SIDEBAR_BAND_HAND, {49.0f, 24.0f, 39.0f, 24.0f}},                     // mult value
+    {SIDEBAR_UD_X, -1, SIDEBAR_BAND_HAND, {43.0f, 30.0f, 6.0f, 12.0f}},           // × between them
+    {-1, SIDEBAR_OV_CHIPS_PILL, SIDEBAR_BAND_HAND, {4.0f, 21.0f, 39.0f, 30.0f}},  // chips block
+    {-1, SIDEBAR_OV_MULT_PILL, SIDEBAR_BAND_HAND, {49.0f, 21.0f, 39.0f, 30.0f}},  // mult block
+    {-1, SIDEBAR_OV_HAND_PILLAR, SIDEBAR_BAND_HAND, {43.0f, 21.0f, 6.0f, 30.0f}}, // the × pillar
     // ── Band 21: foot — buttons, then the 2:1:2 grid ──
-    {-1, 2, SIDEBAR_BAND_FOOT, {10.0f, 174.0f, 32.0f, 43.0f}},                        // 11 Run Info
-    {-1, 3, SIDEBAR_BAND_FOOT, {10.0f, 219.0f, 32.0f, 43.0f}},                        // 12 Options
-    {18, -1, SIDEBAR_BAND_FOOT, {10.0f, 186.0f, 32.0f, 9.0f}},                        //    "Run"
-    {19, -1, SIDEBAR_BAND_FOOT, {10.0f, 196.0f, 32.0f, 9.0f}},                        //    "Info"
-    {20, -1, SIDEBAR_BAND_FOOT, {10.0f, 236.0f, 32.0f, 10.0f}},                       //    "Options"
-    {-1, SIDEBAR_OV_HANDS_TILE, SIDEBAR_BAND_FOOT, {44.0f, 174.0f, 26.0f, 28.0f}},    // 13 hands
-    {-1, SIDEBAR_OV_DISCARDS_TILE, SIDEBAR_BAND_FOOT, {72.0f, 174.0f, 26.0f, 28.0f}}, // 14 discards
-    {-1, SIDEBAR_OV_WALLET_TILE, SIDEBAR_BAND_FOOT, {44.0f, 204.0f, 54.0f, 28.0f}},   // 15 money (2:1:2)
-    {-1, SIDEBAR_OV_ANTE_TILE, SIDEBAR_BAND_FOOT, {44.0f, 234.0f, 26.0f, 28.0f}},     // 16 ante
-    {-1, SIDEBAR_OV_ROUND_TILE, SIDEBAR_BAND_FOOT, {72.0f, 234.0f, 26.0f, 28.0f}},    // 17 round
-    {-1, 26, SIDEBAR_BAND_FOOT, {46.0f, 176.0f, 22.0f, 24.0f}},                       // 26 hands field
-    {-1, 27, SIDEBAR_BAND_FOOT, {74.0f, 176.0f, 22.0f, 24.0f}},                       // 27 discards field
-    {-1, 28, SIDEBAR_BAND_FOOT, {46.0f, 206.0f, 50.0f, 24.0f}},                       // 28 money field
-    {-1, 29, SIDEBAR_BAND_FOOT, {46.0f, 236.0f, 22.0f, 24.0f}},                       // 29 ante field
-    {-1, 30, SIDEBAR_BAND_FOOT, {74.0f, 236.0f, 22.0f, 24.0f}},                       // 30 round field
-    {9, -1, SIDEBAR_BAND_FOOT, {46.0f, 180.0f, 22.0f, 16.0f}},                        //    hands value
-    {10, -1, SIDEBAR_BAND_FOOT, {74.0f, 180.0f, 22.0f, 16.0f}},                       //    discards value
-    {11, -1, SIDEBAR_BAND_FOOT, {46.0f, 210.0f, 50.0f, 16.0f}},                       //    money value
-    {12, -1, SIDEBAR_BAND_FOOT, {46.0f, 240.0f, 22.0f, 16.0f}},                       //    ante value
-    {13, -1, SIDEBAR_BAND_FOOT, {74.0f, 240.0f, 22.0f, 16.0f}},                       //    round value
+    {-1, 2, SIDEBAR_BAND_FOOT, {2.0f, 2.0f, 32.0f, 43.0f}},                         // 11 Run Info
+    {-1, 3, SIDEBAR_BAND_FOOT, {2.0f, 47.0f, 32.0f, 43.0f}},                        // 12 Options
+    {18, -1, SIDEBAR_BAND_FOOT, {2.0f, 14.0f, 32.0f, 9.0f}},                        //    "Run"
+    {19, -1, SIDEBAR_BAND_FOOT, {2.0f, 24.0f, 32.0f, 9.0f}},                        //    "Info"
+    {20, -1, SIDEBAR_BAND_FOOT, {2.0f, 64.0f, 32.0f, 10.0f}},                       //    "Options"
+    {-1, SIDEBAR_OV_HANDS_TILE, SIDEBAR_BAND_FOOT, {36.0f, 2.0f, 26.0f, 28.0f}},    // 13 hands
+    {-1, SIDEBAR_OV_DISCARDS_TILE, SIDEBAR_BAND_FOOT, {64.0f, 2.0f, 26.0f, 28.0f}}, // 14 discards
+    {-1, SIDEBAR_OV_WALLET_TILE, SIDEBAR_BAND_FOOT, {36.0f, 32.0f, 54.0f, 28.0f}},  // 15 money (2:1:2)
+    {-1, SIDEBAR_OV_ANTE_TILE, SIDEBAR_BAND_FOOT, {36.0f, 62.0f, 26.0f, 28.0f}},    // 16 ante
+    {-1, SIDEBAR_OV_ROUND_TILE, SIDEBAR_BAND_FOOT, {64.0f, 62.0f, 26.0f, 28.0f}},   // 17 round
+    {-1, 26, SIDEBAR_BAND_FOOT, {38.0f, 4.0f, 22.0f, 24.0f}},                       // 26 hands field
+    {-1, 27, SIDEBAR_BAND_FOOT, {66.0f, 4.0f, 22.0f, 24.0f}},                       // 27 discards field
+    {-1, 28, SIDEBAR_BAND_FOOT, {38.0f, 34.0f, 50.0f, 24.0f}},                      // 28 money field
+    {-1, 29, SIDEBAR_BAND_FOOT, {38.0f, 64.0f, 22.0f, 24.0f}},                      // 29 ante field
+    {-1, 30, SIDEBAR_BAND_FOOT, {66.0f, 64.0f, 22.0f, 24.0f}},                      // 30 round field
+    {9, -1, SIDEBAR_BAND_FOOT, {38.0f, 8.0f, 22.0f, 16.0f}},                        //    hands value
+    {10, -1, SIDEBAR_BAND_FOOT, {66.0f, 8.0f, 22.0f, 16.0f}},                       //    discards value
+    {11, -1, SIDEBAR_BAND_FOOT, {38.0f, 38.0f, 50.0f, 16.0f}},                      //    money value
+    {12, -1, SIDEBAR_BAND_FOOT, {38.0f, 68.0f, 22.0f, 16.0f}},                      //    ante value
+    {13, -1, SIDEBAR_BAND_FOOT, {66.0f, 68.0f, 22.0f, 16.0f}},                      //    round value
     // ── Band 20, shop occupant: the next-blind preview (§6.2) ──
     // "In the shop, 20 holds the next-blind preview and 2 becomes the shop sign."
     // The rows sit on the hand cluster's two rows (name over value), so the band
     // reads the same either way and the phase only chooses the occupant.
-    {SIDEBAR_UD_SHOP_NEXT_BLIND, -1, SIDEBAR_BAND_HAND, {10.0f, 115.0f, 88.0f, 14.0f}}, // 8  next blind name
-    {SIDEBAR_UD_SHOP_NEXT_SCORE, -1, SIDEBAR_BAND_HAND, {10.0f, 143.0f, 88.0f, 20.0f}}, // 9  next blind target
+    {SIDEBAR_UD_SHOP_NEXT_BLIND, -1, SIDEBAR_BAND_HAND, {2.0f, 4.0f, 88.0f, 14.0f}},  // 8  next blind name
+    {SIDEBAR_UD_SHOP_NEXT_SCORE, -1, SIDEBAR_BAND_HAND, {2.0f, 32.0f, 88.0f, 20.0f}}, // 9  next blind target
     // ── Band 3, shop occupant: the sign and its subtitle (§6.2: "2 becomes the shop sign") ──
-    {-1, SIDEBAR_OV_SHOP_SIGN, SIDEBAR_BAND_BLIND, {12.0f, 12.0f, 84.0f, 44.0f}},     // 2  shop sign
-    {SIDEBAR_UD_SHOP_SUBTITLE, -1, SIDEBAR_BAND_BLIND, {12.0f, 58.0f, 84.0f, 11.0f}}, //    "Improve your run!"
+    {-1, SIDEBAR_OV_SHOP_SIGN, SIDEBAR_BAND_BLIND, {4.0f, 4.0f, 84.0f, 44.0f}},      // 2  shop sign
+    {SIDEBAR_UD_SHOP_SUBTITLE, -1, SIDEBAR_BAND_BLIND, {4.0f, 50.0f, 84.0f, 11.0f}}, //    "Improve your run!"
 };
+
+// Turn one band-local table row into the absolute element rect callers consume.
+// The band is the container: its fixed rect owns the origin, the row owns the
+// inset and size inside it.
+static int sidebar_resolve_element(const SidebarElement *row, SidebarElement *out) {
+    SidebarRect band;
+    if (!row || !out || !sidebar_band_rect(row->band, &band))
+        return 0;
+    *out = *row;
+    out->r.x += band.x;
+    out->r.y += band.y;
+    return 1;
+}
 
 int sidebar_element(int userdata, int overlay, SidebarElement *out) {
     if (!out)
         return 0;
     for (size_t i = 0; i < sizeof(s_sidebar_elements) / sizeof(s_sidebar_elements[0]); i++) {
-        if (s_sidebar_elements[i].userdata == userdata && s_sidebar_elements[i].overlay == overlay) {
-            *out = s_sidebar_elements[i];
-            return 1;
-        }
+        if (s_sidebar_elements[i].userdata == userdata && s_sidebar_elements[i].overlay == overlay)
+            return sidebar_resolve_element(&s_sidebar_elements[i], out);
     }
     return 0;
 }
@@ -436,8 +449,7 @@ int sidebar_element_count(void) {
 int sidebar_element_at(int index, SidebarElement *out) {
     if (!out || index < 0 || index >= sidebar_element_count())
         return 0;
-    *out = s_sidebar_elements[index];
-    return 1;
+    return sidebar_resolve_element(&s_sidebar_elements[index], out);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -578,8 +590,8 @@ static void draw_sidebar_widget_overlays(struct UINode *panel, int *tex, int tex
         }
         // E3d: a flat fill is the whole container — no border, no 9-slice frame.
         uint32_t color = (n->color != 0) ? n->color : COLOR_SIDEBAR_FILL;
-        graphics_draw_rounded_solid_quad_true(ui_sidebar_painted_x(n), ui_sidebar_painted_y(n), n->w, n->h, 4.0f,
-                                              color);
+        graphics_draw_rounded_solid_quad_true(ui_sidebar_painted_x(n), ui_sidebar_painted_y(n), n->w, n->h,
+                                              UI_RADIUS_CONTROL, color);
     }
     graphics_set_no_texture();
 }
@@ -639,7 +651,7 @@ static void sidebar_paint_art(struct UINode *panel) {
         const SidebarBand *b = &s_sidebar_bands[i];
         if (b->id == SIDEBAR_BAND_FOOT)
             continue;
-        graphics_draw_rounded_solid_quad_true(b->r.x, b->r.y, b->r.w, b->r.h, 5.0f, COLOR_SIDEBAR_BAND_BG);
+        graphics_draw_rounded_solid_quad_true(b->r.x, b->r.y, b->r.w, b->r.h, UI_RADIUS_BAND, COLOR_SIDEBAR_BAND_BG);
     }
     draw_sidebar_widget_overlays(panel, NULL, 0, true);
 #else

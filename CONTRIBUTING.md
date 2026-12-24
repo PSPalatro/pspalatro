@@ -16,10 +16,10 @@ make
 # After an edit: build + the suites this diff links (seconds, no emulator)
 make edit-gate
 
-# On handoff: cold-boot markers + CI state while the pixel baseline is frozen (#2585)
-make landing-gate LANDING_GATE_ARGS=--no-pixels
-# Once the golden baseline is refreshed: diff-scoped pixels + cold-boot markers
+# On handoff: diff-scoped pixels + cold-boot markers + CI state
 make landing-gate
+# Explicit skip of the pixel stage when no emulator runtime is available
+make landing-gate LANDING_GATE_ARGS=--no-pixels
 
 # To cut a PBP: clean build + unit tests + cppcheck + golden baseline
 make release-gate
@@ -86,25 +86,23 @@ base is easy to pick and expensive to notice:
    `github/main` is the name the scripts expect (see Worktree base above).
 2. Make your changes (C code in `src/`, Lua in `Balatro V0.11/game_unpacked/`)
 3. Run `make edit-gate` after each edit (seconds: incremental build plus the
-   suites your diff links), and `make landing-gate LANDING_GATE_ARGS=--no-pixels`
-   once before you hand the work over (cold-boot markers + CI state while the
-   pixel golden baseline is frozen, #2585). Once the baseline is refreshed, use
-   plain `make landing-gate` (diff-scoped pixels plus a cold boot). `make
-   release-gate` is for cutting a PBP, not for a change — see ADR-0005.
+   suites your diff links), and `make landing-gate` once before you hand the
+   work over (diff-scoped pixels plus a cold boot). `LANDING_GATE_ARGS=--no-pixels`
+   is an explicit skip for a machine without a runtime. `make release-gate` is
+   for cutting a PBP, not for a change — see ADR-0005.
 4. Submit a PR with the checklist filled out
 
 ## PR checklist
 
-- [ ] `make landing-gate LANDING_GATE_ARGS=--no-pixels` passes locally while the
-      pixel baseline is frozen (#2585), or `make landing-gate` once refreshed
-      (diff-scoped pixels + boot markers)
+- [ ] `make landing-gate` passes locally (diff-scoped pixels + boot markers); use
+      `LANDING_GATE_ARGS=--no-pixels` only when the machine has no runtime
 - [ ] If the branch adds a source that no suite links, `make edit-gate` exited 3
       and the change record says why there is no suite
 - [ ] C and Lua linters show no new errors
 - [ ] If assets changed, `scripts/repack_love.sh` was run
 - [ ] Third-party binary changes documented with provenance and license
 - [ ] Changelog entry added (if behaviour changed — e.g. `make golden-status`
-      and `landing-gate --no-pixels` are recorded under `CHANGELOG.md` Unreleased)
+      is recorded under `CHANGELOG.md` Unreleased)
 - [ ] Version bumped if public API changed
 - [ ] Reviewer sign-off after emulator smoke test
 

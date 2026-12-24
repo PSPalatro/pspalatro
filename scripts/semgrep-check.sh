@@ -63,11 +63,31 @@ echo "── 1/2  main.c coordination gate (CONTEXT.md Hard Rule 1) ───"
 # reviewed/merged features that touched main.c must not fail CI.
 MAIN_C_UNSTAGED=$(git diff --name-only -- src/main.c 2>/dev/null | grep -c '^' || true)
 MAIN_C_STAGED=$(git diff --cached --name-only -- src/main.c 2>/dev/null | grep -c '^' || true)
+MERGE_IN_PROGRESS=0
+git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && MERGE_IN_PROGRESS=1
 if [ "${MAIN_C_UNSTAGED:-0}" -ne 0 ]; then
     echo "❌ src/main.c has changes this commit does not carry — CONTEXT.md Hard Rule 1"
     echo "   Stage them with this commit (or revert: git checkout -- src/main.c)"
     echo "   Concurrent ScreenDef work is what the rule asks you to rule out."
     FAIL=1
+elif [ "$MERGE_IN_PROGRESS" = "1" ] && [ "${MAIN_C_STAGED:-0}" -ne 0 ]; then
+    # A merge commit commonly carries upstream main.c edits staged against the
+    # first parent. That is not a local main.c edit; allow it when the index is
+    # exactly one parent's blob, and require the deliberate marker only for a
+    # merge resolution that changed main.c beyond both parents.
+    INDEX_BLOB=$(git rev-parse -q --verify :src/main.c 2>/dev/null || true)
+    HEAD_BLOB=$(git rev-parse -q --verify HEAD:src/main.c 2>/dev/null || true)
+    MERGE_BLOB=$(git rev-parse -q --verify MERGE_HEAD:src/main.c 2>/dev/null || true)
+    if [ -n "$INDEX_BLOB" ] && { [ "$INDEX_BLOB" = "$MERGE_BLOB" ] || [ "$INDEX_BLOB" = "$HEAD_BLOB" ]; }; then
+        echo "✅ src/main.c: merge commit carries a parent's main.c — no marker needed"
+    elif [ "${PSP_LATRO_ALLOW_MAIN_C:-0}" != "1" ]; then
+        echo "❌ this merge commit resolves src/main.c differently from both parents — CONTEXT.md Hard Rule 1"
+        echo "   If the resolution is deliberate: PSP_LATRO_ALLOW_MAIN_C=1 git commit ..."
+        echo "   That marker speaks only for main.c — the rest of the fast lane still runs."
+        FAIL=1
+    else
+        echo "✅ src/main.c: merge resolution marked deliberate"
+    fi
 elif [ "${MAIN_C_STAGED:-0}" -ne 0 ] && [ "${PSP_LATRO_ALLOW_MAIN_C:-0}" != "1" ]; then
     echo "❌ this commit changes src/main.c — CONTEXT.md Hard Rule 1"
     echo "   main.c is the unity-build root: an edit there re-orders the whole"

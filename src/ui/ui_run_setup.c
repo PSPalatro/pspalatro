@@ -66,7 +66,7 @@ static const ScreenDef run_setup_def[] = {
      .min_w = 400,
      .min_h = 240,
      .no_fill = true,
-     .corner_r = 6.0f,
+     .corner_r = UI_RADIUS_MODAL,
      .halign = UI_ALIGN_START,
      .off_x = 40.0f,
      .off_y = 14.0f,
@@ -80,6 +80,7 @@ static const ScreenDef run_setup_def[] = {
      .min_h = 240,
      .off_x = 0.0f,
      .off_y = 0.0f,
+     .corner_r = UI_RADIUS_LARGE,
      .id_str = "rs_panel_bg"},
 
     // 3: Tab — New Run (text tab, pattern 6: white when active, red underline below)
@@ -128,7 +129,7 @@ static const ScreenDef run_setup_def[] = {
      .type = UI_BUTTON,
      .no_fill = false,
      .color = COLOR_SUBPAGE_SURFACE, // #4F6367 — the card surface
-     .corner_r = 4.0f,
+     .corner_r = UI_RADIUS_CONTROL,
      .userdata = 821,
      .focus_order = 1,
      .nav_index = 1,
@@ -247,7 +248,7 @@ static const ScreenDef run_setup_def[] = {
      .type = UI_BUTTON,
      .no_fill = false,
      .color = RGBA_TO_PSP(47, 58, 60, 255), // #2F3A3C — the stake row, a step down
-     .corner_r = 4.0f,
+     .corner_r = UI_RADIUS_CONTROL,
      .userdata = 831,
      .focus_order = 2,
      .nav_index = 2,
@@ -578,12 +579,14 @@ static const uint32_t g_stake_chip_colours[STAKE_COUNT] = {
 static void draw_panel_border(struct UINode *n) {
     const float dx = n->x, dy = n->y, dw = n->w, dh = n->h;
     // Frame: #BFC7D5, r 8, with the reference's emboss (light top, dark bottom).
-    graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, 8.0f, COLOR_WHITE);
-    graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, 8.0f, RGBA_TO_PSP(191, 199, 213, 255));
+    const float frame_r = ui_radius_for(n->corner_r);
+    graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, frame_r, COLOR_WHITE);
+    graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, frame_r, RGBA_TO_PSP(191, 199, 213, 255));
     graphics_draw_rounded_solid_quad_true(dx + 1, dy + 1, dw - 2, 1.0f, 0.5f, RGBA_TO_PSP(255, 255, 255, 90));
     graphics_draw_rounded_solid_quad_true(dx + 1, dy + dh - 2, dw - 2, 1.0f, 0.5f, RGBA_TO_PSP(0, 0, 0, 60));
     // Panel: G.C.L_BLACK, r 6, inset 3 so three pixels of frame show.
-    graphics_draw_rounded_solid_quad_true(dx + 3, dy + 3, dw - 6, dh - 6, 6.0f, RGBA_TO_PSP(55, 71, 74, 255));
+    graphics_draw_rounded_solid_quad_true(dx + 3, dy + 3, dw - 6, dh - 6, UI_RADIUS_MODAL,
+                                          RGBA_TO_PSP(55, 71, 74, 255));
 }
 
 // 15 pagination dots: active dot white, rest dim
@@ -632,7 +635,7 @@ static void draw_tab_row(struct UINode *n) {
     for (int i = 0; i < 3; i++) {
         float x = n->x + (float)i * 90.0f;
         uint32_t col = (i == active) ? COLOR_BUTTON_RED : RGBA_TO_PSP(24, 32, 34, 235);
-        graphics_draw_rounded_solid_quad_true(x, n->y, 84.0f, n->h, 4.0f, col);
+        graphics_draw_rounded_solid_quad_true(x, n->y, 84.0f, n->h, UI_RADIUS_CONTROL, col);
     }
 }
 

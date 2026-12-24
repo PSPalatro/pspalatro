@@ -762,27 +762,28 @@ static void ui_draw_leaf(struct UINode *node) {
     col = (col & 0x00FFFFFF) | ((uint32_t)CLAMP(a, 0, 255) << 24);
 
     if (node->type == UI_BUTTON) {
+        // #2519/#2520: the node's corner_r is the one owner of the silhouette;
+        // the 9-slice paints it instead of a hidden 4 px literal.
+        float cr = ui_radius_for(node->corner_r);
         // Balatro's UIBox_button carries shadow = true: a dark rounded copy
         // behind the button. Only nodes that opt in (shadow_offset > 0) draw it.
         if (node->shadow_offset > 0) {
             uint32_t sc = node->shadow_color ? node->shadow_color : 0x60000000;
             if (node->solid_round) {
-                float cr = node->corner_r > 0.0f ? node->corner_r : 5.0f;
                 graphics_draw_rounded_solid_quad_true(dx + node->shadow_offset, dy + node->shadow_offset, dw, dh, cr,
                                                       sc);
             } else if (g_tex_handles[TEX_ROUNDED_RECT] >= 0)
                 graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT], dx + node->shadow_offset,
-                                     dy + node->shadow_offset, dw, dh, 4, sc);
+                                     dy + node->shadow_offset, dw, dh, cr, sc);
             else
-                graphics_draw_rounded_solid_quad(dx + node->shadow_offset, dy + node->shadow_offset, dw, dh, 5.0f, sc);
+                graphics_draw_rounded_solid_quad(dx + node->shadow_offset, dy + node->shadow_offset, dw, dh, cr, sc);
         }
         // Skip fill if no_fill set (baked PNG provides visual)
         bool draw_fill = !node->no_fill;
         if (draw_fill && node->solid_round) {
             // #2744: exact small radius on the true solid-quad path. The 9-slice
-            // textures carry a fixed 4 px slice and the fallback a fixed 5 px
-            // corner, either of which rounds a 2.1 px reference button too far.
-            float cr = node->corner_r > 0.0f ? node->corner_r : 5.0f;
+            // textures carry baked corner art whose radius is now scaled to
+            // `cr`, so the node's 2.1 px rail radius paints as 2.1 px here too.
             if (node->focused)
                 graphics_draw_rounded_solid_quad_true(dx - 1, dy - 1, dw + 2, dh + 2, cr + 1.0f, COLOR_WHITE);
             graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, cr, col);
@@ -792,29 +793,33 @@ static void ui_draw_leaf(struct UINode *node) {
                 // drawn here so the control's own label and art still land on
                 // top of it. It used to be dx-2/dw+4 with a 3% pulse: two visible
                 // pixels and a shimmer, which is what read as "thick and square".
+                float ring_r = cr + 1.0f; // matches the solid_round focus ring above
                 if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx - 1, dy - 1, dw + 2, dh + 2, 4,
+                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx - 1, dy - 1, dw + 2, dh + 2, ring_r,
                                          COLOR_WHITE);
                 else
-                    graphics_draw_rounded_solid_quad(dx - 1, dy - 1, dw + 2, dh + 2, 5.0f, COLOR_WHITE);
+                    graphics_draw_rounded_solid_quad(dx - 1, dy - 1, dw + 2, dh + 2, ring_r, COLOR_WHITE);
             }
 
             if (node->border == 1) {
                 uint32_t border_col = node->focused ? COLOR_WHITE : 0xFF555555;
+                float outer_r = cr + 1.0f;
+                float inner_r = cr > 1.0f ? cr - 1.0f : cr; // 1 px inset from the node rect
                 if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx - 1, dy - 1, dw + 2, dh + 2, 4,
+                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx - 1, dy - 1, dw + 2, dh + 2, outer_r,
                                          border_col);
                 else
-                    graphics_draw_rounded_solid_quad(dx - 1, dy - 1, dw + 2, dh + 2, 6.0f, border_col);
+                    graphics_draw_rounded_solid_quad(dx - 1, dy - 1, dw + 2, dh + 2, outer_r, border_col);
                 if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx + 1, dy + 1, dw - 2, dh - 2, 4, col);
+                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx + 1, dy + 1, dw - 2, dh - 2, inner_r,
+                                         col);
                 else
-                    graphics_draw_rounded_solid_quad(dx + 1, dy + 1, dw - 2, dh - 2, 5.0f, col);
+                    graphics_draw_rounded_solid_quad(dx + 1, dy + 1, dw - 2, dh - 2, inner_r, col);
             } else {
                 if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx, dy, dw, dh, 4, col);
+                    graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx, dy, dw, dh, cr, col);
                 else
-                    graphics_draw_rounded_solid_quad(dx, dy, dw, dh, 5.0f, col);
+                    graphics_draw_rounded_solid_quad(dx, dy, dw, dh, cr, col);
             }
         }
 
@@ -884,13 +889,13 @@ static void ui_draw_leaf(struct UINode *node) {
             range > 0 ? CLAMP((node->variant.slider.value - node->variant.slider.min) / range, 0.0f, 1.0f) : 0.5f;
         float cy2 = dy + dh / 2.0f;
         float track_x = dx + thumb_w / 2.0f, track_w = dw - thumb_w;
-        graphics_draw_rounded_solid_quad(track_x, cy2 - track_h / 2.0f, track_w, track_h, 3.0f, 0xFF444444);
+        graphics_draw_rounded_solid_quad(track_x, cy2 - track_h / 2.0f, track_w, track_h, UI_RADIUS_CHIP, 0xFF444444);
         float fill_w = track_w * frac;
         if (fill_w > 2.0f)
-            graphics_draw_rounded_solid_quad(track_x, cy2 - track_h / 2.0f, fill_w, track_h, 3.0f,
+            graphics_draw_rounded_solid_quad(track_x, cy2 - track_h / 2.0f, fill_w, track_h, UI_RADIUS_CHIP,
                                              node->color ? node->color : COLOR_TEXT_YELLOW);
         float thumb_x = track_x + track_w * frac - thumb_w / 2.0f;
-        graphics_draw_rounded_solid_quad(thumb_x, dy, thumb_w, dh, 2.0f,
+        graphics_draw_rounded_solid_quad(thumb_x, dy, thumb_w, dh, UI_RADIUS_TINY,
                                          node->focused ? COLOR_WHITE : COLOR_LIGHT_GREY_2);
     } else if (node->type == UI_OBJECT) {
         if (node->variant.draw_func)
@@ -919,7 +924,7 @@ static void ui_draw_leaf(struct UINode *node) {
             }
             graphics_set_texture(-1, GRAPHICS_TEXTURE_FILTER_LINEAR);
         } else if (!node->no_fill) {
-            graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, 4.0f, col);
+            graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, ui_radius_for(node->corner_r), col);
         }
         // Focus border drawn in ui_draw_focus_pass() post-scissor (CHG-014 P0.5).
     }
@@ -999,7 +1004,7 @@ void ui_draw_focus_pass(struct UINode *node) {
         // A filled UI_BUTTON already drew its own ring in ui_draw(), under its
         // content, so ringing it again here would double the line.
         if (node->type != UI_BUTTON || node->no_fill) {
-            float r = node->corner_r > 0.0f ? node->corner_r : 4.0f;
+            float r = ui_radius_for(node->corner_r);
             draw_focus_ring(dx - 1.0f, dy - 1.0f, dw + 2.0f, dh + 2.0f, r + 1.0f, COLOR_WHITE);
         }
     }
@@ -1022,22 +1027,22 @@ void ui_draw(struct UINode *node) {
         // Drop shadow behind container
         if (node->shadow_offset > 0 && node->type != UI_ROOT) {
             uint32_t sc = node->shadow_color ? node->shadow_color : 0x60000000;
-            float cr = node->corner_r > 0 ? node->corner_r : 4.0f;
+            float cr = ui_radius_for(node->corner_r);
             // Shadow: use 9-slice pre-baked texture when available, fallback to CPU rounded quad
             if (g_tex_handles[TEX_ROUNDED_RECT] >= 0)
                 graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT], dx + node->shadow_offset,
-                                     dy + node->shadow_offset, dw, dh, 4, sc);
+                                     dy + node->shadow_offset, dw, dh, cr, sc);
             else
                 graphics_draw_rounded_solid_quad(dx + node->shadow_offset, dy + node->shadow_offset, dw, dh, cr, sc);
         }
 
         // Background fill (skip if no_fill or transparent)
         if (!node->no_fill && node->color != 0 && node->type != UI_ROOT) {
-            float cr = node->corner_r > 0 ? node->corner_r : 4.0f;
+            float cr = ui_radius_for(node->corner_r);
             // Fill: use 9-slice pre-baked texture when available, fallback to CPU rounded quad
             // Use white variant for full-opacity fills (TEX_ROUNDED_RECT has 40% alpha → grey tint)
             if (g_tex_handles[TEX_ROUNDED_RECT_WHITE] >= 0)
-                graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx, dy, dw, dh, 4, node->color);
+                graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT_WHITE], dx, dy, dw, dh, cr, node->color);
             else
                 graphics_draw_rounded_solid_quad(dx, dy, dw, dh, cr, node->color);
         }

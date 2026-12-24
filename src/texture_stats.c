@@ -68,4 +68,6 @@ void texture_slot_release(struct Texture *texture) {
     texture->width = 0;
     texture->height = 0;
     texture->format = 0;
+    texture->corner_r = 0;
+    texture->slice_px = 0;
 }

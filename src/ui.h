@@ -4,8 +4,9 @@
 //  UI API — container system, widgets, and UI tree management
 // ============================================================================
 
-#include "text_effect.h" // §5.8: the node→effect conversion below
-#include "ui/ui_text.h"  // #2422: the node text seam (assignment, bound, truncation)
+#include "text_effect.h"  // §5.8: the node→effect conversion below
+#include "ui/ui_radius.h" // #2519/#2521: the one UI corner-radius table
+#include "ui/ui_text.h"   // #2422: the node text seam (assignment, bound, truncation)
 
 // ─── UI Container Type Constants ─────────────────────────────────────────
 
@@ -518,10 +519,10 @@ void ui_settings_tab_cycle(int direction);
 void ui_settings_speed_cycle(struct UINode *self, int direction);
 void ui_build_high_scores(void);
 void ui_build_stats(void);
-void ui_build_stats_screen(void);   // #1334: standalone root (router-owned)
+void ui_build_stats_screen(void);       // #1334: standalone root (router-owned)
 void ui_stats_tab_cycle(int direction); // #2850: L/R over the four stats tabs
-void ui_build_credits_screen(void); // #1334: standalone root (router-owned)
-void ui_build_challenges(void);     // #1334: standalone root (router-owned)
+void ui_build_credits_screen(void);     // #1334: standalone root (router-owned)
+void ui_build_challenges(void);         // #1334: standalone root (router-owned)
 // ui_build_credits removed — dead overlay-root variant (audit #645); the
 // standalone g_credits_root builder in screen/credits.c is the single path.
 

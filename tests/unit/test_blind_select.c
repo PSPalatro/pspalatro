@@ -34,26 +34,91 @@ int g_font_slots[FONT_ROLE_COUNT] = {0};
 
 int g_tex_handles[TEX_COUNT] = {0};
 
-void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t color)
-{ (void)x; (void)y; (void)w; (void)h; (void)color; }
-void graphics_draw_rounded_solid_quad(float x, float y, float w, float h, float r, uint32_t color)
-{ (void)x; (void)y; (void)w; (void)h; (void)r; (void)color; }
-void graphics_draw_text_center(int font, const char *text, float x, float y, float size, uint32_t color)
-{ (void)font; (void)text; (void)x; (void)y; (void)size; (void)color; }
-void graphics_draw_text(int font, const char *text, float x, float y, float size, uint32_t color)
-{ (void)font; (void)text; (void)x; (void)y; (void)size; (void)color; }
-void graphics_draw_text_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color, uint32_t shadow_color)
-{ (void)font; (void)text; (void)x; (void)y; (void)size; (void)color; (void)shadow_color; }
-void graphics_draw_text_center_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color, uint32_t shadow_color)
-{ (void)font; (void)text; (void)x; (void)y; (void)size; (void)color; (void)shadow_color; }
-void graphics_draw_rect_outline(float x, float y, float w, float h, float thickness, uint32_t color)
-{ (void)x; (void)y; (void)w; (void)h; (void)thickness; (void)color; }
-void graphics_draw_quad(float x, float y, float w, float h, float u, float v, float uw, float vh, uint32_t color)
-{ (void)x; (void)y; (void)w; (void)h; (void)u; (void)v; (void)uw; (void)vh; (void)color; }
-void graphics_set_no_texture(void) {}
-void graphics_set_texture(int texture, int filter) { (void)texture; (void)filter; }
-void graphics_flush_quads(void) {}
-uint32_t graphics_make_color(int r, int g, int b, int a) { (void)r; (void)g; (void)b; (void)a; return 0; }
+void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)color;
+}
+void graphics_draw_rounded_solid_quad(float x, float y, float w, float h, float r, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)r;
+    (void)color;
+}
+void graphics_draw_text_center(int font, const char *text, float x, float y, float size, uint32_t color) {
+    (void)font;
+    (void)text;
+    (void)x;
+    (void)y;
+    (void)size;
+    (void)color;
+}
+void graphics_draw_text(int font, const char *text, float x, float y, float size, uint32_t color) {
+    (void)font;
+    (void)text;
+    (void)x;
+    (void)y;
+    (void)size;
+    (void)color;
+}
+void graphics_draw_text_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color,
+                                    uint32_t shadow_color) {
+    (void)font;
+    (void)text;
+    (void)x;
+    (void)y;
+    (void)size;
+    (void)color;
+    (void)shadow_color;
+}
+void graphics_draw_text_center_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color,
+                                           uint32_t shadow_color) {
+    (void)font;
+    (void)text;
+    (void)x;
+    (void)y;
+    (void)size;
+    (void)color;
+    (void)shadow_color;
+}
+void graphics_draw_rect_outline(float x, float y, float w, float h, float thickness, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)thickness;
+    (void)color;
+}
+void graphics_draw_quad(float x, float y, float w, float h, float u, float v, float uw, float vh, uint32_t color) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)u;
+    (void)v;
+    (void)uw;
+    (void)vh;
+    (void)color;
+}
+void graphics_set_no_texture(void) {
+}
+void graphics_set_texture(int texture, int filter) {
+    (void)texture;
+    (void)filter;
+}
+void graphics_flush_quads(void) {
+}
+uint32_t graphics_make_color(int r, int g, int b, int a) {
+    (void)r;
+    (void)g;
+    (void)b;
+    (void)a;
+    return 0;
+}
 bool graphics_push_scissor(float x, float y, float w, float h) {
     (void)x;
     (void)y;
@@ -61,13 +126,28 @@ bool graphics_push_scissor(float x, float y, float w, float h) {
     (void)h;
     return true;
 }
-void graphics_pop_scissor(void) {}
-void graphics_draw_9slice(int tex, float x, float y, float w, float h, int border, uint32_t color)
-{ (void)tex; (void)x; (void)y; (void)w; (void)h; (void)border; (void)color; }
-float graphics_get_text_advance(int font, const char *text, float size)
-{ (void)font; (void)text; (void)size; return 0.0f; }
-float graphics_get_text_height(int font, float size)
-{ (void)font; (void)size; return 0.0f; }
+void graphics_pop_scissor(void) {
+}
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t color) {
+    (void)tex;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)radius;
+    (void)color;
+}
+float graphics_get_text_advance(int font, const char *text, float size) {
+    (void)font;
+    (void)text;
+    (void)size;
+    return 0.0f;
+}
+float graphics_get_text_height(int font, float size) {
+    (void)font;
+    (void)size;
+    return 0.0f;
+}
 
 // ─── Stubs: menu tick (called by ui_draw_leaf for buttons) ─────────
 float g_menu_entry_tick = 0.0f;
@@ -86,87 +166,83 @@ void ui_draw_focus_border(void);
 // Boss data tables (g_boss_names/g_boss_desc/g_boss_mult are weak in game.c,
 // but our test provides strong definitions here)
 const char *g_boss_names[33] = {
-    "The Wall", "The Flint", "The Needle", "The Water",
-    "The Manacle", "The Psychic", "Violet Vessel", "The Club",
-    "The Goad", "The Head", "The Window", "The Plant",
-    "The Pillar", "The Hook", "The Tooth", "The Arm",
-    "The Ox", "The Serpent", "The Eye", "The Mouth",
-    "Cerulean Bell", "Crimson Heart", "Amber Acorn", "Verdant Leaf",
-    "The House", "The Mark", "The Wheel", "The Fish",
-    "The Ultra Wall", "The Black Hole", "The Eclipse", "The Abyss", "The Gauntlet"
-};
+    "The Wall",       "The Flint",      "The Needle",   "The Water",   "The Manacle", "The Psychic", "Violet Vessel",
+    "The Club",       "The Goad",       "The Head",     "The Window",  "The Plant",   "The Pillar",  "The Hook",
+    "The Tooth",      "The Arm",        "The Ox",       "The Serpent", "The Eye",     "The Mouth",   "Cerulean Bell",
+    "Crimson Heart",  "Amber Acorn",    "Verdant Leaf", "The House",   "The Mark",    "The Wheel",   "The Fish",
+    "The Ultra Wall", "The Black Hole", "The Eclipse",  "The Abyss",   "The Gauntlet"};
 
 const char *g_boss_desc[33][3] = {
-    { "Extra large blind", NULL },
-    { "Base Chips and", "Mult are halved", NULL },
-    { "Play only 1 hand", NULL },
-    { "Start with", "0 discards", NULL },
-    { "-1 Hand Size", NULL },
-    { "Must play 5 cards", NULL },
-    { "Very large blind", NULL },
-    { "All Club cards", "are debuffed", NULL },
-    { "All Spade cards", "are debuffed", NULL },
-    { "All Heart cards", "are debuffed", NULL },
-    { "All Diamond cards", "are debuffed", NULL },
-    { "All face cards", "are debuffed", NULL },
-    { "Cards played previously", "this Ante are debuffed", NULL },
-    { "Discards 2 random", "cards per hand played", NULL },
-    { "Lose $1 per", "card played", NULL },
-    { "Decrease level of", "played poker hand", NULL },
-    { "Playing most played", "hand sets money to $0", NULL },
-    { "After Play or Discard", "always draw 3 cards", NULL },
-    { "No repeat hand", "types this round", NULL },
-    { "Play only 1 hand", "type this round", NULL },
-    { "Forces 1 card to", "always be selected", NULL },
-    { "One random Joker", "disabled every hand", NULL },
-    { "Flips and shuffles", "all Joker cards", NULL },
-    { "All cards debuffed", "until 1 Joker sold", NULL },
-    { "First hand is", "drawn face down", NULL },
-    { "All face cards are", "drawn face down", NULL },
-    { "1 in 7 cards get", "drawn face down", NULL },
-    { "Cards drawn face down", "after each hand played", NULL },
-    { "Extra large blind", "8x base chips needed", NULL },
-    { "All cards", "are debuffed", NULL },
-    { "2 random Jokers", "disabled per hand", NULL },
-    { "Lose all money", "when hand is played", NULL },
-    { "Play 1 hand only", "max 4 cards per hand", NULL },
+    {"Extra large blind", NULL},
+    {"Base Chips and", "Mult are halved", NULL},
+    {"Play only 1 hand", NULL},
+    {"Start with", "0 discards", NULL},
+    {"-1 Hand Size", NULL},
+    {"Must play 5 cards", NULL},
+    {"Very large blind", NULL},
+    {"All Club cards", "are debuffed", NULL},
+    {"All Spade cards", "are debuffed", NULL},
+    {"All Heart cards", "are debuffed", NULL},
+    {"All Diamond cards", "are debuffed", NULL},
+    {"All face cards", "are debuffed", NULL},
+    {"Cards played previously", "this Ante are debuffed", NULL},
+    {"Discards 2 random", "cards per hand played", NULL},
+    {"Lose $1 per", "card played", NULL},
+    {"Decrease level of", "played poker hand", NULL},
+    {"Playing most played", "hand sets money to $0", NULL},
+    {"After Play or Discard", "always draw 3 cards", NULL},
+    {"No repeat hand", "types this round", NULL},
+    {"Play only 1 hand", "type this round", NULL},
+    {"Forces 1 card to", "always be selected", NULL},
+    {"One random Joker", "disabled every hand", NULL},
+    {"Flips and shuffles", "all Joker cards", NULL},
+    {"All cards debuffed", "until 1 Joker sold", NULL},
+    {"First hand is", "drawn face down", NULL},
+    {"All face cards are", "drawn face down", NULL},
+    {"1 in 7 cards get", "drawn face down", NULL},
+    {"Cards drawn face down", "after each hand played", NULL},
+    {"Extra large blind", "8x base chips needed", NULL},
+    {"All cards", "are debuffed", NULL},
+    {"2 random Jokers", "disabled per hand", NULL},
+    {"Lose all money", "when hand is played", NULL},
+    {"Play 1 hand only", "max 4 cards per hand", NULL},
 };
 
-int g_boss_mult[33] = {
-    40, 20, 10, 20, 20, 20, 60, 20, 20, 20,
-    20, 20, 20, 20, 20, 20, 20, 20, 20, 20,
-    20, 20, 20, 20, 20, 20, 20, 20,
-    // Showdown (ante 8)
-    80, 20, 20, 20, 20
-};
+int g_boss_mult[33] = {40, 20, 10, 20, 20, 20, 60, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20,
+                       20, 20, 20, 20,
+                       // Showdown (ante 8)
+                       80, 20, 20, 20, 20};
 
-double game_get_ante_base_score(void)
-{
+double game_get_ante_base_score(void) {
     // Simplified: ante 1→300, ante 2→800, etc.
     static const double scores[9] = {0, 300, 800, 2000, 5000, 11000, 20000, 35000, 50000};
-    if (g_game_state.run.ante < 0 || g_game_state.run.ante > 8) return 0;
+    if (g_game_state.run.ante < 0 || g_game_state.run.ante > 8)
+        return 0;
     return scores[g_game_state.run.ante];
 }
 
-double game_util_get_boss_mult(int boss_type)
-{
-    if (boss_type < 0 || boss_type >= 33) return 2.0;
+double game_util_get_boss_mult(int boss_type) {
+    if (boss_type < 0 || boss_type >= 33)
+        return 2.0;
     return g_boss_mult[boss_type] / 10.0;
 }
 
-const char *game_util_get_boss_name(int boss_type)
-{
-    if (boss_type < 0 || boss_type >= 28) return "Boss Blind";
+const char *game_util_get_boss_name(int boss_type) {
+    if (boss_type < 0 || boss_type >= 28)
+        return "Boss Blind";
     return g_boss_names[boss_type];
 }
 
-char *game_util_get_blind_name(int blind)
-{
+char *game_util_get_blind_name(int blind) {
     switch (blind) {
-        case 0: return "Small Blind";
-        case 1: return "Big Blind";
-        case 2: return "Boss Blind";
-        default: return "";
+    case 0:
+        return "Small Blind";
+    case 1:
+        return "Big Blind";
+    case 2:
+        return "Boss Blind";
+    default:
+        return "";
     }
 }
 
@@ -174,8 +250,7 @@ char *game_util_get_blind_name(int blind)
 
 void ui_blind_select_draw(void);
 
-static void reset_state(void)
-{
+static void reset_state(void) {
     memset(&g_game_state, 0, sizeof(g_game_state));
     g_game_state.run.ante = 1;
     g_game_state.run.blind = GAME_BLIND_SMALL;
@@ -184,8 +259,7 @@ static void reset_state(void)
     g_game_state.ui_anim.highlighted_item = 0;
 }
 
-static void test_small_focus(void)
-{
+static void test_small_focus(void) {
     printf("test_small_focus ... ");
     reset_state();
     // Ante 1, blind 0 (small): shows all 3 cards
@@ -193,8 +267,7 @@ static void test_small_focus(void)
     printf("OK\n");
 }
 
-static void test_big_focus(void)
-{
+static void test_big_focus(void) {
     printf("test_big_focus ... ");
     reset_state();
     g_game_state.run.blind = GAME_BLIND_LARGE;
@@ -204,8 +277,7 @@ static void test_big_focus(void)
     printf("OK\n");
 }
 
-static void test_boss_focus(void)
-{
+static void test_boss_focus(void) {
     printf("test_boss_focus ... ");
     reset_state();
     g_game_state.run.blind = GAME_BLIND_BOSS;
@@ -216,8 +288,7 @@ static void test_boss_focus(void)
     printf("OK\n");
 }
 
-static void test_skip_focus(void)
-{
+static void test_skip_focus(void) {
     printf("test_skip_focus ... ");
     reset_state();
     g_game_state.run.blind = GAME_BLIND_SMALL;
@@ -227,8 +298,7 @@ static void test_skip_focus(void)
     printf("OK\n");
 }
 
-static void test_boss_with_names(void)
-{
+static void test_boss_with_names(void) {
     printf("test_boss_with_names ... ");
     reset_state();
     g_game_state.run.blind = GAME_BLIND_BOSS;
@@ -239,8 +309,7 @@ static void test_boss_with_names(void)
     printf("OK\n");
 }
 
-int main(void)
-{
+int main(void) {
     printf("=== test_blind_select ===\n");
 
     test_small_focus();

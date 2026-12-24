@@ -59,6 +59,7 @@ CONTROLS = [
     "dispatch_nested_cwd_control.py",
     "dispatch_settle_control.py",
     "dispatch_execute_honest_control.py",
+    "dispatch_live_session_control.py",
 ]
 
 # A real tool invocation: subprocess.run/Popen/call/check_output/check_call, or an

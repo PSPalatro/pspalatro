@@ -11,8 +11,7 @@
 // #918: multiply a quad color's alpha byte by `alpha` (0..1) — consumed by the
 // item draw paths so EVENT_DISSOLVE fades work (alpha byte is the top byte in
 // the ABGR convention used across this codebase).
-static inline uint32_t graphics_color_with_alpha(uint32_t color, float alpha)
-{
+static inline uint32_t graphics_color_with_alpha(uint32_t color, float alpha) {
     if (alpha <= 0.0f)
         return color & 0x00FFFFFFu;
     if (alpha >= 1.0f)
@@ -81,7 +80,7 @@ void graphics_reload_all_runtime_pngs(void);
 void graphics_begin_draw();
 void graphics_end_draw();
 #ifdef FRAMEBUFFER_DUMP
-void *graphics_get_draw_buffer(void);  // last completed frame (for dump captures)
+void *graphics_get_draw_buffer(void); // last completed frame (for dump captures)
 #endif
 void graphics_clear(uint32_t color);
 void graphics_set_no_texture();
@@ -92,22 +91,25 @@ int graphics_create_rounded_rect_texture(int corner_r);
 int graphics_create_rounded_rect_white_texture(int corner_r);
 int graphics_create_button_bevel_texture(void);
 void graphics_set_texture(int texture, int filter);
-void graphics_set_raw_4444(const void* data, int w, int h, int filter);
+void graphics_set_raw_4444(const void *data, int w, int h, int filter);
 uint32_t graphics_make_color(int r, int g, int b, int a);
 void graphics_draw_rounded_solid_quad(float x, float y, float w, float h, float r, uint32_t color);
 // #2746: the one above draws square corners (the radius only moves its seams).
 // This one fills each corner with a quarter circle, so `r` is what the eye sees.
 void graphics_draw_rounded_solid_quad_true(float x, float y, float w, float h, float r, uint32_t color);
 void graphics_draw_rotated_solid_quad(float x, float y, float w, float h, float angle, uint32_t color);
-void graphics_draw_rotated_quad(float x, float y, float w, float h, int16_t u, int16_t v, int16_t uw, int16_t vh, uint32_t color, float angle);
+void graphics_draw_rotated_quad(float x, float y, float w, float h, int16_t u, int16_t v, int16_t uw, int16_t vh,
+                                uint32_t color, float angle);
 void graphics_draw_quad(float x, float y, float w, float h, float u, float v, float uw, float vh, uint32_t color);
 void graphics_draw_solid_quad(float x, float y, float w, float h, uint32_t color);
-void graphics_draw_9slice(int tex, float x, float y, float w, float h,
-                          int border, uint32_t color);
-void graphics_draw_textured_quad(int tex, float x, float y, float w, float h,
-    int16_t u, int16_t v, int16_t uw, int16_t vh, uint32_t color, float rotation, int filter);
-void graphics_draw_textured_quad_f(int tex, float x, float y, float w, float h,
-    float u, float v, float uw, float vh, uint32_t color, int filter);
+// #2520: radius is the destination corner radius in pixels; the texture's
+// baked corner art (rounded_rect textures, corner_r > 0) is scaled to it.
+// UI_RADIUS_SQUARE (0) selects a fixed square slice (panel-border texture).
+void graphics_draw_9slice(int tex, float x, float y, float w, float h, float radius, uint32_t color);
+void graphics_draw_textured_quad(int tex, float x, float y, float w, float h, int16_t u, int16_t v, int16_t uw,
+                                 int16_t vh, uint32_t color, float rotation, int filter);
+void graphics_draw_textured_quad_f(int tex, float x, float y, float w, float h, float u, float v, float uw, float vh,
+                                   uint32_t color, int filter);
 void graphics_draw_textured_grid(int texture, int filter, int cols, int rows, const void *verts);
 void graphics_draw_textured_strip(int texture, int filter, int count, const void *verts);
 void graphics_draw_rect_outline(float x, float y, float w, float h, float thickness, uint32_t color);
@@ -124,14 +126,20 @@ void graphics_draw_text_center_effects(int font, const char *text, float x, floa
                                        const struct TextEffects *effects);
 void graphics_draw_text_with_shadow_effects(int font, const char *text, float x, float y, float size, uint32_t color,
                                             uint32_t shadow_color, const struct TextEffects *effects);
-void graphics_draw_text_formatted_center(int font, const char *text, void *item, float x, float y, float size, uint32_t color);
+void graphics_draw_text_formatted_center(int font, const char *text, void *item, float x, float y, float size,
+                                         uint32_t color);
 void graphics_draw_text_formatted(int font, const char *text, void *item, float x, float y, float size, uint32_t color);
-void graphics_draw_text_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color, uint32_t shadow_color);
-void graphics_draw_text_center_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color, uint32_t shadow_color);
-void graphics_draw_text_formatted_with_shadow(int font, const char *text, void *item, float x, float y, float size, uint32_t color, uint32_t shadow_color);
-void graphics_draw_text_formatted_center_with_shadow(int font, const char *text, void *item, float x, float y, float size, uint32_t color, uint32_t shadow_color);
+void graphics_draw_text_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color,
+                                    uint32_t shadow_color);
+void graphics_draw_text_center_with_shadow(int font, const char *text, float x, float y, float size, uint32_t color,
+                                           uint32_t shadow_color);
+void graphics_draw_text_formatted_with_shadow(int font, const char *text, void *item, float x, float y, float size,
+                                              uint32_t color, uint32_t shadow_color);
+void graphics_draw_text_formatted_center_with_shadow(int font, const char *text, void *item, float x, float y,
+                                                     float size, uint32_t color, uint32_t shadow_color);
 void graphics_clear_loading_text(uint32_t clear_color);
-void graphics_show_loading_text(int font_tex, const char *text, float x, float y, float size, uint32_t text_color, bool clear, uint32_t clear_color);
+void graphics_show_loading_text(int font_tex, const char *text, float x, float y, float size, uint32_t text_color,
+                                bool clear, uint32_t clear_color);
 // #1350: marks game_draw()'s frame so the loading-text helpers above cannot paint a
 // nested frame from inside it (a nested begin_draw + sceGuSwapBuffers deadlocks the
 // vblank wait). Loaders may still *log* a miss; they just must not render.
@@ -174,8 +182,8 @@ void particles_spawn_chip_palette_burst(float x, float y, int count, const uint3
 // decay (life lost per frame). Defaults when the plain spawn is used:
 // speed 1.5-4.0 px/frame, size 1.0, decay 0.025-0.05. All randomness from the
 // cosmetic RNG stream (deterministic, never advances gameplay RNG).
-void particles_spawn_chip_ex(float x, float y, uint32_t color,
-                             float speed_min, float speed_max, float size_scale, float decay);
+void particles_spawn_chip_ex(float x, float y, uint32_t color, float speed_min, float speed_max, float size_scale,
+                             float decay);
 void particles_spawn_chip_palette_burst_ex(float x, float y, int count, const uint32_t *colors, int color_count,
                                            float speed_min, float speed_max, float size_scale, float decay);
 // #921: active particle count (host tests: pool-bound assertions).
@@ -246,7 +254,7 @@ enum TextureID {
 extern int g_tex_handles[TEX_COUNT];
 
 // ── Overlay standard constants ──
-#define OVERLAY_LAYER_BACKDROP  10
-#define OVERLAY_LAYER_MODAL     11
-#define OVERLAY_LAYER_CONTENT   12
+#define OVERLAY_LAYER_BACKDROP 10
+#define OVERLAY_LAYER_MODAL 11
+#define OVERLAY_LAYER_CONTENT 12
 #define OVERLAY_BACKDROP_COLOR 0x88000000 // dark, ~53% opacity

@@ -605,18 +605,19 @@ extern double g_booster_packs_weights[BOOSTER_PACK_TYPE_COUNT][BOOSTER_PACK_SIZE
 // get_current_pool (common_events.lua:1983):
 //   (not requires) or (P_CENTERS[requires].discovered)
 #define TAG_REQUIRES_NONE 0
-#define TAG_REQUIRES_JOKER_BLUEPRINT 1   // Rare Tag: j_blueprint discovered
-#define TAG_REQUIRES_EDITION_FOIL 2      // Foil Tag: e_foil discovered
-#define TAG_REQUIRES_EDITION_HOLO 3      // Holographic Tag: e_holo discovered
-#define TAG_REQUIRES_EDITION_POLY 4      // Polychrome Tag: e_polychrome discovered
-#define TAG_REQUIRES_EDITION_NEG 5       // Negative Tag: e_negative discovered
+#define TAG_REQUIRES_JOKER_BLUEPRINT 1 // Rare Tag: j_blueprint discovered
+#define TAG_REQUIRES_EDITION_FOIL 2    // Foil Tag: e_foil discovered
+#define TAG_REQUIRES_EDITION_HOLO 3    // Holographic Tag: e_holo discovered
+#define TAG_REQUIRES_EDITION_POLY 4    // Polychrome Tag: e_polychrome discovered
+#define TAG_REQUIRES_EDITION_NEG 5     // Negative Tag: e_negative discovered
 
 struct TagConfig {
     const char *name;
     int trigger;  // TAG_TRIGGER_*
     int min_ante; // 0 = available from ante 1
     int value;    // param for effect (booster pack type, edition, etc.)
-    int requires; // #897: TAG_REQUIRES_* discovery gate (0 = none)
+    int
+        requires; // #897: TAG_REQUIRES_* discovery gate (0 = none)
 };
 
 struct Tag {
@@ -879,9 +880,9 @@ struct RunState {
     int ante_score_scaling;
     int hands_played_in_round;
     int discards_used_in_round;
-    int skips;              // total blinds skipped this run (Skip Tag)
-    char seed[21];          // run seed string ("" = random)
-    uint64_t seen_bosses;   // bitmask: bosses seen this run (boss avoidance)
+    int skips;            // total blinds skipped this run (Skip Tag)
+    char seed[21];        // run seed string ("" = random)
+    uint64_t seen_bosses; // bitmask: bosses seen this run (boss avoidance)
 };
 
 // ─── Boss Blind state ──────────────────────────────────────────────────────
@@ -1038,8 +1039,9 @@ struct Modifiers {
     bool enable_eternals;
     bool enable_perishables;
     bool enable_rentals;
-    bool ghost_deck_spectral_x2;     // Ghost Deck: spectral_rate=2 → spectral cards can appear in the shop (back.lua apply_to_run)
-    bool plasma_active;              // Plasma Deck: ante_scaling=2 (blind ×2) + balance chips/mult at final scoring step (back.lua)
+    bool ghost_deck_spectral_x2; // Ghost Deck: spectral_rate=2 → spectral cards can appear in the shop (back.lua
+                                 // apply_to_run)
+    bool plasma_active; // Plasma Deck: ante_scaling=2 (blind ×2) + balance chips/mult at final scoring step (back.lua)
     uint32_t voucher_flags;          // ponytail: bitmask, bit = VOUCHER_TYPE_* value
     uint32_t upgraded_voucher_flags; // bits 0-15 = Plus version owned
     // Challenge mode
@@ -1064,9 +1066,9 @@ struct Modifiers {
     int tag_booster_size;              // BOOSTER_PACK_SIZE_*
     bool tag_booster_return_to_blinds; // after booster, go to blinds not shop
     // Cached deck counts (updated incrementally — avoids O(n) scans every frame)
-    int full_deck_nine_count;   // # of rank 9 cards in full_deck (Cloud 9 hint)
-    int full_deck_stone_count;  // # of stone cards in full_deck (Stone Joker hint)
-    int full_deck_steel_count;  // # of steel cards in full_deck (Steel Joker hint)
+    int full_deck_nine_count;  // # of rank 9 cards in full_deck (Cloud 9 hint)
+    int full_deck_stone_count; // # of stone cards in full_deck (Stone Joker hint)
+    int full_deck_steel_count; // # of steel cards in full_deck (Steel Joker hint)
     // #2927: run-start full deck size for Erosion (reference
     // G.GAME.starting_deck_size; e.g. 40 for Abandoned, challenge sizes).
     int starting_deck_size;
@@ -1137,7 +1139,7 @@ struct UiAnimState {
     int splash_ticks;
     int splash_fade;
     int menu_ticks;
-    float menu_last_input_time;   // g_real_time_sec of last menu input (PSP-117a)
+    float menu_last_input_time; // g_real_time_sec of last menu input (PSP-117a)
     enum HandSortCriteria sort_criteria;
     // ponytail: P0.4 — stage transition. #1676: the transition is a SLIDE, not
     // a fade — the outgoing screen translates off-screen and the incoming one
@@ -1162,8 +1164,8 @@ struct UiAnimState {
     // game_switch_stage (stage init/music/tree) — it's a pure cosmetic fade
     // over the already-switched screen. sub_transition_track_id chains the
     // fade-out→fade-in via the track's on_complete callback.
-    float sub_transition_alpha;      // 0=transparent, 1=fully black
-    int sub_transition_track_id;     // anim track for the fade (-1 if none)
+    float sub_transition_alpha;  // 0=transparent, 1=fully black
+    int sub_transition_track_id; // anim track for the fade (-1 if none)
 };
 
 // ─── Shop state ──────────────────────────────────────────────────────────────
@@ -1205,8 +1207,8 @@ struct ShopState {
     int voucher_type2;
     bool voucher_available2;
 #ifdef HOST_TEST
-    int test_force_booster_type;   // -1 = normal, BOOSTER_PACK_TYPE_* = force all boosters to this type
-    int test_force_booster_size;   // BOOSTER_PACK_SIZE_* when forcing
+    int test_force_booster_type; // -1 = normal, BOOSTER_PACK_TYPE_* = force all boosters to this type
+    int test_force_booster_size; // BOOSTER_PACK_SIZE_* when forcing
 #endif
 };
 
@@ -1272,7 +1274,8 @@ struct RunSetupState {
 // ─── Miscellaneous flags ────────────────────────────────────────────────────
 // ponytail: extracted from GameState in R3.14. Loose singleton fields
 // that didn't fit elsewhere. show_highlighted_card is a display toggle.
-// cash_out_panel_y is an animation Y offset. moving_card and cross_pressed
+// cash_out_panel_y is a legacy animation Y offset (#2552 moved the cash-out
+// entry to the shared 20-frame panel_overlay_entry_offset curve). moving_card and cross_pressed
 // are animation/input flags (cross_pressed moved to InputState in R4).
 // last_used_consumable_item_type is memory of the most recent consumable
 // use (for UI display). endgame_panel_y is the lost/won panel slide-in
@@ -1378,8 +1381,8 @@ struct Profile {
     //   card_times_played[rank][suit], card_times_won[rank][suit],
     //   card_times_lost[rank][suit]; all index 0..CARD_RANK_COUNT-1 × 0..3.
     uint16_t card_times_played[CARD_RANK_COUNT][4];
-    uint16_t card_times_won    [CARD_RANK_COUNT][4];
-    uint16_t card_times_lost   [CARD_RANK_COUNT][4];
+    uint16_t card_times_won[CARD_RANK_COUNT][4];
+    uint16_t card_times_lost[CARD_RANK_COUNT][4];
     // ── v7 fields (#1058: per-deck per-stake win matrix) ──
     // deck_stake_wins[deck][stake] — wins at each stake for each deck
     // (0 = never won that stake, >0 = win count). Reference:
@@ -1679,11 +1682,11 @@ struct DeckConfig {
     int ante_scaling_mod;
     bool remove_faces;
     bool no_interest;
-    int extra_hand_bonus;     // Green Deck: $ per hand remaining at end of round (back.lua extra_hand_bonus)
-    int extra_discard_bonus;  // Green Deck: $ per discard remaining at end of round (back.lua extra_discard_bonus)
-    int unlock_type;   // DECK_UNLOCK_* — how this deck is unlocked
-    int unlock_param;  // DISCOVER_AMOUNT: item count; WIN_DECK: source deck
-                       // index; WIN_STAKE: stake (STAKE_*)
+    int extra_hand_bonus;    // Green Deck: $ per hand remaining at end of round (back.lua extra_hand_bonus)
+    int extra_discard_bonus; // Green Deck: $ per discard remaining at end of round (back.lua extra_discard_bonus)
+    int unlock_type;         // DECK_UNLOCK_* — how this deck is unlocked
+    int unlock_param;        // DISCOVER_AMOUNT: item count; WIN_DECK: source deck
+                             // index; WIN_STAKE: stake (STAKE_*)
 };
 
 // #824: joker unlock conditions (reference: unlock_condition in game.lua).
@@ -1701,8 +1704,8 @@ struct DeckConfig {
 #define JOKER_UNLOCK_CHIP_SCORE 8
 
 struct JokerUnlockCondition {
-    int type;   // JOKER_UNLOCK_*
-    int param;  // threshold (count / ante / stake / money / chips)
+    int type;  // JOKER_UNLOCK_*
+    int param; // threshold (count / ante / stake / money / chips)
 };
 extern const struct JokerUnlockCondition g_joker_unlocks[JOKER_TYPE_COUNT];
 

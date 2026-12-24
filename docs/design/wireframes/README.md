@@ -81,8 +81,9 @@ in the first pass and are now taken from the reference's own tables: `G.C.SET.Jo
 `G.C.BOOSTER` (`#646EB7`), `G.C.BACKGROUND.C` (`#374244`) and `G.C.UI.TRANSPARENT_DARK` (`#22222222`).
 Nothing in the drawings is a guess any more.
 
-## Making these reproducible
+## Authority and reproducibility
 
-[#2530](https://github.com/scotthawes/PSP-latro/issues/2530) — generate the wireframes from one model and
-check them. The files above were hand-patched and broke five different ways in one evening; that spec is
-about the artefacts, not the design.
+The approved drawings above are hand-authored and authoritative. The draft generator for
+#2532 (PR #2544) was closed without merging: it did not reproduce these approved drawings
+and is not part of the current prototyping process. Throwaway variants live in `tools/prototype/`;
+if wireframe generation is revisited, it should start from the current approved set.
