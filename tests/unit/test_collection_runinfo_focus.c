@@ -73,13 +73,51 @@ struct TexCoords g_tags_tex_coords[TAGS_TEX_COUNT];
 __attribute__((weak)) void game_draw_undiscovered_q(struct UINode *self) {
     (void)self;
 }
+static int stub_tile_type = -1;
+static int stub_tile_cell_u = -1, stub_tile_cell_v = -1;
 __attribute__((weak)) void game_item_tile(int type, const void *t, int *tex, float *u, float *v, int *tw) {
-    (void)type;
-    (void)t;
-    *tex = -1;
-    *u = 0;
-    *v = 0;
+    int cu = 0, cv = 0;
+    if (type == ITEM_TYPE_JOKER) {
+        const struct JokerType *jt = (const struct JokerType *)t;
+        cu = jt->u;
+        cv = jt->v;
+    } else if (type == ITEM_TYPE_TAROT) {
+        const struct TarotType *tt = (const struct TarotType *)t;
+        cu = tt->u;
+        cv = tt->v;
+    } else if (type == ITEM_TYPE_PLANET) {
+        const struct PlanetType *pt = (const struct PlanetType *)t;
+        cu = pt->u;
+        cv = pt->v;
+    } else if (type == ITEM_TYPE_SPECTRAL) {
+        const struct SpectralType *st = (const struct SpectralType *)t;
+        cu = st->u;
+        cv = st->v;
+    } else if (type == ITEM_TYPE_VOUCHER) {
+        const struct VoucherType *vt = (const struct VoucherType *)t;
+        cu = vt->u;
+        cv = vt->v;
+    } else if (type == ITEM_TYPE_BOOSTER) {
+        const struct BoosterPackType *bt = (const struct BoosterPackType *)t;
+        cu = bt->u;
+        cv = bt->v;
+    }
+    stub_tile_type = type;
+    stub_tile_cell_u = cu;
+    stub_tile_cell_v = cv;
+    *tex = 3000 + type;
+    *u = 1.0f + cu * 71.0f;
+    *v = 1.0f + cv * 95.0f;
     *tw = 2;
+}
+/* Per-set unknown cells resolve through draw_gameplay's tile loader in
+ * production; this suite links the builder without the draw layer, so give the
+ * lookup deterministic sentinels the art assertions can distinguish. */
+bool game_undiscovered_tile(int item_type, int *out_tex, float *out_u, float *out_v) {
+    *out_tex = 2000 + item_type;
+    *out_u = 500.0f + item_type;
+    *out_v = 600.0f + item_type;
+    return true;
 }
 /* Signatures taken from the headers that declare them (game_util_api.h:27,
  * game_types.h:1699) rather than guessed — a wrong return type is a hard error
@@ -808,37 +846,28 @@ static void test_collection_tooltip_lines_do_not_overlap(void) {
 static void test_undiscovered_cells_are_the_unknown_card(void) {
     printf("── test_undiscovered_cells_are_the_unknown_card ──\n");
 
-    /* Nothing discovered: the run arrays for the four card sets. The profile
-     * blocks are already blank in this test binary. */
     memset(g_game_state.discoveries.discovered_jokers, 0, sizeof(g_game_state.discoveries.discovered_jokers));
     memset(g_game_state.discoveries.discovered_tarots, 0, sizeof(g_game_state.discoveries.discovered_tarots));
     memset(g_game_state.discoveries.discovered_planets, 0, sizeof(g_game_state.discoveries.discovered_planets));
     memset(g_game_state.discoveries.discovered_spectrals, 0, sizeof(g_game_state.discoveries.discovered_spectrals));
+    g_game_state.discovered_editions = 0;
+    g_settings.profile = 0;
+    for (int d = 0; d < BACK_DECK_COUNT; d++)
+        g_profiles[0].max_stake[d] = -1;
+    memset(g_profiles[0].discovered_vouchers, 0, sizeof(g_profiles[0].discovered_vouchers));
+    memset(g_profiles[0].discovered_boosters, 0, sizeof(g_profiles[0].discovered_boosters));
+    memset(g_profiles[0].discovered_tags, 0, sizeof(g_profiles[0].discovered_tags));
+    memset(g_profiles[0].discovered_blinds, 0, sizeof(g_profiles[0].discovered_blinds));
+    memset(g_profiles[0].discovered_enhancements, 0, sizeof(g_profiles[0].discovered_enhancements));
+    memset(g_profiles[0].discovered_seals, 0, sizeof(g_profiles[0].discovered_seals));
+    g_profiles[0].voucher_unlocks = 0;
 
-    /* The item type the cell must carry, or -1 where the set has no '?' sprite. */
-    static const int sprite_type[12] = {ITEM_TYPE_JOKER,
-                                        ITEM_TYPE_TAROT,
-                                        ITEM_TYPE_PLANET,
-                                        ITEM_TYPE_SPECTRAL,
-                                        -1, /* decks */
-                                        ITEM_TYPE_VOUCHER,
-                                        -1,              /* enhancements */
-                                        -1,              /* seals */
-                                        ITEM_TYPE_JOKER, /* editions share the joker's (card.lua:4433) */
-                                        ITEM_TYPE_BOOSTER,
-                                        -1,
-                                        -1};
-
-    int unknown_cells = 0, sprite_cells = 0, glyph_cells = 0;
+    int unknown_cells = 0, q_overlay_cells = 0, locked_or_plain_cells = 0, known_cells = 0;
     for (int cat = 0; cat < 12; cat++) {
         int per = coll_items_per_page(cat);
         int total = coll_total_count(cat);
         int cells = total < per ? total : per; /* page 0 only holds what exists */
         for (int i = 0; i < cells; i++) {
-            /* ui_update_collection only rebuilds on a state change, and a suite
-             * that ran earlier can leave the same (sub_stage, cat, page, hl)
-             * with different discovery data in the tree. Move focus twice so the
-             * page under test is definitely rebuilt. */
             g_game_state.ui_anim.highlighted_item = (i + 1) % cells;
             collection_setup(cat, 0);
             ui_update_collection();
@@ -849,48 +878,55 @@ static void test_undiscovered_cells_are_the_unknown_card(void) {
             assert(f != NULL);
             struct UINode *pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
             assert(pop != NULL);
-
             const bool unknown = strcmp(pop->text, "???") == 0;
-            if (!unknown)
-                continue; /* this item is discovered (a deck, or an edition) */
-
+            if (!unknown) {
+                known_cells++;
+                continue;
+            }
             unknown_cells++;
-            assert(f->type == UI_OBJECT);         /* the '?' node, not plain art */
-            assert(f->variant.draw_func != NULL); /* and it paints the '?' */
-            if (sprite_type[cat] >= 0) {
-                assert(f->tag == sprite_type[cat]); /* picks joker/tarot '?' */
-                sprite_cells++;
+            const bool locked = game_collection_item_is_locked(cat, i);
+            /* Categories with a shared '?' over their unknown cell: unlocked
+             * jokers, tarots, planets, spectrals, unlocked vouchers, editions. */
+            bool wants_q = !locked && (cat == 0 || cat == 1 || cat == 2 || cat == 3 || cat == 5 || cat == 8);
+            if (wants_q) {
+                assert(f->type == UI_OBJECT);
+                assert(f->variant.draw_func != NULL);
+                int want_tag = cat == 0 || cat == 8 ? ITEM_TYPE_JOKER
+                               : cat == 1           ? ITEM_TYPE_TAROT
+                               : cat == 2           ? ITEM_TYPE_PLANET
+                               : cat == 3           ? ITEM_TYPE_SPECTRAL
+                                                    : ITEM_TYPE_VOUCHER;
+                assert(f->tag == want_tag);
+                q_overlay_cells++;
             } else {
-                assert(f->tag == -1); /* no shared sprite: the cell draws a glyph */
-                glyph_cells++;
+                /* Locked cards, boosters, tags and blinds draw their own
+                 * reference locked/unknown cell with no shared '?' overlay. */
+                assert(f->type == UI_IMAGE);
+                locked_or_plain_cells++;
             }
         }
     }
 
     assert(unknown_cells > 0);
-    assert(sprite_cells > 0); /* jokers/consumables/vouchers/boosters */
-    assert(glyph_cells > 0);  /* decks/tags/blinds/editions/... */
-    printf("PASS: %d unnamed cells are the '?' card (%d sprite sets, %d glyph sets)\n", unknown_cells, sprite_cells,
-           glyph_cells);
+    assert(q_overlay_cells > 0);
+    assert(locked_or_plain_cells > 0); /* locked jokers/vouchers/decks + boosters/tags/blinds */
+    assert(known_cells > 0);           /* red deck, enhancements, seals, base edition */
+    printf("PASS: %d unnamed cells split into %d shared-'?' cells and %d plain locked/unknown cells (%d known)\n",
+           unknown_cells, q_overlay_cells, locked_or_plain_cells, known_cells);
 
-    /* Known items are not unnamed: discovering joker 0 names it and drops the
-     * '?' node for that cell. */
+    /* Discovering joker 0 replaces its '?' node with its own art and name. */
     g_game_state.ui_anim.highlighted_item = 0;
     collection_setup(0, 0);
     ui_update_collection();
     g_game_state.discoveries.discovered_jokers[0] = true;
-    /* Discovery is not one of the rebuild triggers, so move focus to make the
-     * page re-read it — exactly what the input layer does on a focus move. */
     g_game_state.ui_anim.highlighted_item = 1;
     ui_update_collection();
     g_game_state.ui_anim.highlighted_item = 0;
     ui_update_collection();
     struct UINode *pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
     assert(pop != NULL && strcmp(pop->text, "???") != 0);
-    /* The cell is its own art again, not the '?' node (joker 0 carries no win
-     * sticker in this profile, so it is a plain image, not a draw hook). */
     assert(g_focused_node != NULL && g_focused_node->type == UI_IMAGE);
-    printf("PASS: discovering an item replaces '?' with its art and name (%s)\n", pop->text);
+    printf("PASS: discovering an item replaces the '?' cell with its art and name (%s)\n", pop->text);
 }
 
 static void test_collection_filter_changes_contents(void) {
@@ -1097,6 +1133,250 @@ static void test_collection_category_view_is_complete(void) {
     g_focused_node = NULL;
 }
 
+/* #2964: a discovered tag cell uses its reference atlas cell and the popup
+ * explains the tag instead of leaving the description blank. Skip Tag must
+ * sample cell (0,3)=18, not Ethereal's (3,3)=21. */
+// #2854: a discovered seal draws through the composite cell (card face + 26px
+// centred seal), not as a stretched 27x27 UV filling the 64x84 cell.
+static void test_seal_collection_art_is_composited(void) {
+    printf("── test_seal_collection_art_is_composited ──\n");
+    g_profiles[0].discovered_seals[CARD_SEAL_GOLD] = 1;
+    g_tex_handles[TEX_ENHANCERS] = 9;
+    g_seal_tex_coords[CARD_SEAL_GOLD].x = 156;
+    g_seal_tex_coords[CARD_SEAL_GOLD].y = 15;
+
+    /* Force a rebuild regardless of the previous suite's cached sub_stage. */
+    g_game_state.ui_anim.highlighted_item = 1;
+    collection_setup(7, 0);
+    ui_update_collection();
+    g_game_state.ui_anim.highlighted_item = 0;
+    ui_update_collection();
+
+    struct UINode *seal = find_userdata(g_overlay_root, COLL_UD_ITEM_BASE + 0);
+    assert(seal != NULL);
+    assert(seal->type == UI_OBJECT);
+    assert(seal->variant.draw_func != NULL); /* composite draw, not plain ui_image */
+    assert(seal->texture == 9);              /* Enhancers atlas */
+    assert(seal->uv[0] == 156.0f && seal->uv[1] == 15.0f);
+    assert(seal->uv[2] == 27.0f && seal->uv[3] == 27.0f); /* seal's own UV, not the cell's */
+    printf("PASS: discovered seal uses the centred composite cell at its 27x27 UV\n");
+}
+
+static void test_tag_collection_art_and_description(void) {
+    printf("── test_tag_collection_art_and_description ──\n");
+    for (int i = 0; i < TAGS_TEX_COUNT; i++) {
+        g_tags_tex_coords[i].x = (float)((i % 6) * 34);
+        g_tags_tex_coords[i].y = (float)((i / 6) * 34);
+    }
+    g_settings.profile = 0;
+    g_profiles[0].discovered_tags[TAG_TYPE_SKIP] = 1;
+    g_profiles[0].discovered_tags[TAG_TYPE_ETHEREAL] = 1;
+
+    collection_setup(10, 0);
+    g_game_state.ui_anim.highlighted_item = 0;
+    ui_update_collection();
+    g_game_state.ui_anim.highlighted_item = TAG_TYPE_SKIP;
+    ui_update_collection();
+
+    struct UINode *name = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    struct UINode *desc = ui_find_by_name(g_overlay_root, "coll_popup_desc");
+    assert(name && strcmp(name->text, "Skip Tag") == 0);
+    assert(desc && strstr(desc->text, "$5") != NULL);
+    assert(g_focused_node != NULL && g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[0] == g_tags_tex_coords[18].x && g_focused_node->uv[1] == g_tags_tex_coords[18].y);
+
+    g_game_state.ui_anim.highlighted_item = TAG_TYPE_ETHEREAL;
+    ui_update_collection();
+    name = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    desc = ui_find_by_name(g_overlay_root, "coll_popup_desc");
+    assert(name && strcmp(name->text, "Ethereal Tag") == 0);
+    assert(desc && strstr(desc->text, "Spectral Pack") != NULL);
+    assert(g_focused_node && g_focused_node->uv[0] == g_tags_tex_coords[21].x &&
+           g_focused_node->uv[1] == g_tags_tex_coords[21].y);
+    printf("PASS: tag collection cells use reference atlas cells and show descriptions\n");
+}
+
+static void focus_collection_item(int cat, int item_idx) {
+    int per = coll_items_per_page(cat);
+    int page = item_idx / per;
+    int cell = item_idx % per;
+    collection_setup(cat, page);
+    g_game_state.ui_anim.highlighted_item = (cell == 0) ? 1 : 0;
+    ui_update_collection();
+    g_game_state.ui_anim.highlighted_item = cell;
+    ui_update_collection();
+    assert(g_focused_node != NULL);
+}
+
+/* #2976: per-set locked/undiscovered art and reference order reach the drawn
+ * node. Locked jokers/vouchers use their own locked cells with no shared '?';
+ * unlocked-but-undiscovered cards use per-set unknown cells (shared '?' only
+ * where card.lua:4432 allows it); tags/blinds/boosters show no generic '?'
+ * glyph; planets/vouchers/boosters/blinds map cell index to the right art. */
+static void test_collection_locked_and_undiscovered_art(void) {
+    printf("── test_collection_locked_and_undiscovered_art ──\n");
+    for (int i = 0; i < TAGS_TEX_COUNT; i++) {
+        g_tags_tex_coords[i].x = (float)((i % 6) * 34);
+        g_tags_tex_coords[i].y = (float)((i / 6) * 34);
+    }
+    memset(g_game_state.discoveries.discovered_jokers, 0, sizeof(g_game_state.discoveries.discovered_jokers));
+    memset(g_game_state.discoveries.discovered_tarots, 0, sizeof(g_game_state.discoveries.discovered_tarots));
+    memset(g_game_state.discoveries.discovered_planets, 0, sizeof(g_game_state.discoveries.discovered_planets));
+    memset(g_game_state.discoveries.discovered_spectrals, 0, sizeof(g_game_state.discoveries.discovered_spectrals));
+    g_game_state.discovered_editions = 0;
+    g_settings.profile = 0;
+    for (int d = 0; d < BACK_DECK_COUNT; d++)
+        g_profiles[0].max_stake[d] = -1;
+    memset(g_profiles[0].discovered_vouchers, 0, sizeof(g_profiles[0].discovered_vouchers));
+    memset(g_profiles[0].discovered_boosters, 0, sizeof(g_profiles[0].discovered_boosters));
+    memset(g_profiles[0].discovered_tags, 0, sizeof(g_profiles[0].discovered_tags));
+    memset(g_profiles[0].discovered_blinds, 0, sizeof(g_profiles[0].discovered_blinds));
+    memset(g_profiles[0].discovered_enhancements, 0, sizeof(g_profiles[0].discovered_enhancements));
+    memset(g_profiles[0].discovered_seals, 0, sizeof(g_profiles[0].discovered_seals));
+    g_profiles[0].voucher_unlocks = 0;
+
+    struct UINode *pop;
+
+    /* Locked joker -> j_locked (8,9), plain image, no shared '?'. */
+    focus_collection_item(0, JOKER_TYPE_MR_BONES);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_JOKER);
+    assert(g_focused_node->uv[0] == 1.0f + 8 * 71.0f && g_focused_node->uv[1] == 1.0f + 9 * 95.0f);
+    assert(stub_tile_type == ITEM_TYPE_JOKER && stub_tile_cell_u == 8 && stub_tile_cell_v == 9);
+
+    /* Unlocked undiscovered joker -> j_undiscovered + shared joker '?'. */
+    focus_collection_item(0, JOKER_TYPE_JOKER);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->variant.draw_func != NULL);
+    assert(g_focused_node->tag == ITEM_TYPE_JOKER);
+    assert(g_focused_node->texture == 2000 + ITEM_TYPE_JOKER);
+    assert(g_focused_node->uv[0] == 500.0f + ITEM_TYPE_JOKER && g_focused_node->uv[1] == 600.0f + ITEM_TYPE_JOKER);
+
+    /* Voucher cells are base/Plus interleaved: cell 1 is locked Overstock Plus
+     * -> v_locked (8,3), no shared '?'; cell 0 is v_undiscovered + tarot '?'. */
+    focus_collection_item(5, 1);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_VOUCHER);
+    assert(g_focused_node->uv[0] == 1.0f + 8 * 71.0f && g_focused_node->uv[1] == 1.0f + 3 * 95.0f);
+    assert(stub_tile_type == ITEM_TYPE_VOUCHER && stub_tile_cell_u == 8 && stub_tile_cell_v == 3);
+    focus_collection_item(5, 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->tag == ITEM_TYPE_VOUCHER);
+    assert(g_focused_node->texture == 2000 + ITEM_TYPE_VOUCHER);
+
+    /* Locked and unlocked vouchers can be discovered only once unlocked. */
+    g_profiles[0].voucher_unlocks = 1; /* Overstock Plus unlocked */
+    g_profiles[0].discovered_vouchers[VOUCHER_TYPE_OVERSTOCK_PLUS] = 1;
+    focus_collection_item(5, 1);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Overstock Plus") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_VOUCHER);
+    assert(g_focused_node->uv[0] == 1.0f + 0 * 71.0f && g_focused_node->uv[1] == 1.0f + 1 * 95.0f);
+
+    /* Tarot/Planet/Spectral unknown cells carry their own sprite selector. */
+    focus_collection_item(1, 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->tag == ITEM_TYPE_TAROT);
+    focus_collection_item(2, 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->tag == ITEM_TYPE_PLANET);
+    focus_collection_item(3, 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->tag == ITEM_TYPE_SPECTRAL);
+
+    /* Planet cell 8 is Pluto (reference order), not the enum's cell 0. */
+    g_game_state.discoveries.discovered_planets[PLANET_TYPE_PLUTO] = 1;
+    focus_collection_item(2, 8);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Pluto") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_PLANET);
+    assert(g_focused_node->uv[0] == 1.0f + 8 * 71.0f && g_focused_node->uv[1] == 1.0f + 3 * 95.0f);
+    focus_collection_item(2, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0); /* Mercury, not Pluto */
+
+    /* Decks: unlocked Red shows its back; locked Blue uses the locked back. */
+    focus_collection_item(4, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Red Deck") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[0] == (float)g_deck_tex_coords[BACK_DECK_RED].x &&
+           g_focused_node->uv[1] == (float)g_deck_tex_coords[BACK_DECK_RED].y);
+    focus_collection_item(4, 1);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[0] == (float)g_card_back_locked.x &&
+           g_focused_node->uv[1] == (float)g_card_back_locked.y);
+
+    /* Boosters: unknown uses booster_undiscovered with no '?'; discovered cell
+     * 2 maps to the reference's Arcana normal image 2 (atlas 2,0). */
+    focus_collection_item(9, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 2000 + ITEM_TYPE_BOOSTER);
+    assert(g_focused_node->uv[0] == 500.0f + ITEM_TYPE_BOOSTER);
+    g_profiles[0].discovered_boosters[BOOSTER_PACK_TYPE_ARCANA * BOOSTER_PACK_SIZE_COUNT + BOOSTER_PACK_SIZE_NORMAL] =
+        (uint8_t)(1u << 2);
+    focus_collection_item(9, 2);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Arcana Pack") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_BOOSTER);
+    assert(g_focused_node->uv[0] == 1.0f + 2 * 71.0f && g_focused_node->uv[1] == 1.0f + 0 * 95.0f);
+
+    /* Tags: unknown uses tag_undiscovered cell (3,4)=27, plain image. */
+    focus_collection_item(10, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[0] == g_tags_tex_coords[27].x && g_focused_node->uv[1] == g_tags_tex_coords[27].y);
+
+    /* Blinds: unknown uses b_undiscovered row 30; cell 2 is The Hook (row 7). */
+    focus_collection_item(11, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[0] == 0.0f && g_focused_node->uv[1] == 494.0f); /* row 30 */
+    g_profiles[0].discovered_blinds[3 + BOSS_TYPE_THE_HOOK] = 1;
+    focus_collection_item(11, 2);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(game_collection_blind_id(2) == 2 + BOSS_TYPE_THE_HOOK);
+    assert(pop && strcmp(pop->text, game_util_get_boss_name(BOSS_TYPE_THE_HOOK)) == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->uv[1] == 115.0f); /* BlindChips row 7 */
+
+    /* Enhancements and seals are always shown (reference collection doesn't
+     * hide them); editions have a Base cell and mask only the other four. */
+    focus_collection_item(6, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Bonus Card") == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    focus_collection_item(7, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Gold Seal") == 0);
+    /* #2854: a discovered seal uses the composite card-face + 26px seal cell. */
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->variant.draw_func != NULL);
+    focus_collection_item(8, 0);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, g_edition_names[CARD_EDITION_BASE]) == 0);
+    assert(g_focused_node->type == UI_IMAGE);
+    assert(g_focused_node->texture == 3000 + ITEM_TYPE_JOKER);
+    focus_collection_item(8, 1);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "???") == 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->tag == ITEM_TYPE_JOKER);
+    g_game_state.discovered_editions |= (uint8_t)(1u << CARD_EDITION_FOIL);
+    focus_collection_item(8, 1);
+    pop = ui_find_by_name(g_overlay_root, "coll_popup_name");
+    assert(pop && strcmp(pop->text, "Foil") == 0);
+    assert(g_focused_node->type == UI_OBJECT && g_focused_node->variant.draw_func != NULL);
+
+    printf("PASS: locked/undiscovered art and reference order reach collection nodes\n");
+}
+
 int main(void) {
     printf("=== test_collection_runinfo_focus ===\n\n");
 
@@ -1122,7 +1402,13 @@ int main(void) {
     printf("\n");
     test_undiscovered_cells_are_the_unknown_card();
     printf("\n");
+    test_collection_locked_and_undiscovered_art();
+    printf("\n");
     test_collection_tooltip_lines_do_not_overlap();
+    printf("\n");
+    test_seal_collection_art_is_composited();
+    printf("\n");
+    test_tag_collection_art_and_description();
     printf("\n");
     test_category_buttons_carry_their_category();
     test_collection_page_past_the_end_is_clamped();

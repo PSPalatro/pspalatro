@@ -15,7 +15,7 @@ is the backup, and nothing else is backed up by anything in this tree.
 
 | What | Where it lives | How it survives a lost machine |
 |---|---|---|
-| The source, docs and tests | The GitHub remote (`PSPalatro/pspalatro`) | `git clone` — every merged commit is on `github/main` |
+| The source, docs and tests | The GitHub remote (`scotthawes/PSP-latro`) | `git clone` — every merged commit is on `github/main` |
 | Unpushed work | A local worktree only | **Nothing** — it is lost with the disk. Push or it does not exist |
 | The vault's local settings | The checkout on this machine | **Nothing** — not committed |
 
@@ -33,7 +33,7 @@ vault into a home directory is not a backup anyone has restored from.
 ## Restoring
 
 ```sh
-git clone https://github.com/PSPalatro/pspalatro.git
+git clone https://github.com/scotthawes/PSP-latro.git
 ```
 
 A working checkout is also reproducible without cloning by hand: `scripts/bootstrap-worktree.sh`

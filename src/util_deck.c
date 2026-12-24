@@ -84,19 +84,23 @@ bool game_util_chance_occurs(int num, int den)
     return game_util_rand(0, den - 1) < num;
 }
 
+// #2928: reference Raised Fist loop excludes Stone cards
+// (card.lua:3306 `ability.effect ~= 'Stone Card'`).
 int game_util_get_lowest_rank_held_in_hand(void) {
     int rank = 100;
     if (g_game_state.hand.card_count > 0)
     {
         for (int i = 0; i < g_game_state.hand.card_count; i++)
         {
-            if (g_game_state.hand.cards[i]->rank < rank)
-            {
-                rank = g_game_state.hand.cards[i]->rank;
+            struct Card *c = g_game_state.hand.cards[i];
+            if (card_is_stone(c))
+                continue;
+            if (c->rank < rank) {
+                rank = c->rank;
             }
         }
 
-        return rank;
+        return rank < 100 ? rank : -1;
     }
 
     return -1;

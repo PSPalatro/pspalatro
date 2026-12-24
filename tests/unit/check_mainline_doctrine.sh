@@ -80,7 +80,7 @@ TREE="$(git -C "$REPO" rev-parse 'refs/heads/main^{tree}')"
 TIP_O="$(git -C "$REPO" commit-tree "$TREE" -p "$ROOT_COMMIT" -m "origin's line")"
 DIV_B="$(git -C "$REPO" commit-tree "$TREE" -p "$ROOT_COMMIT" -m "backup's line")"
 
-git -C "$REPO" remote add origin https://github.com/PSPalatro/pspalatro.git
+git -C "$REPO" remote add origin https://github.com/scotthawes/PSP-latro.git
 git -C "$REPO" remote add backup "file://$WORK/backup.git"
 git -C "$REPO" update-ref refs/remotes/origin/main "$TIP_O"
 git -C "$REPO" update-ref refs/remotes/backup/main "$DIV_B"
@@ -105,7 +105,7 @@ if pred refs/heads/main; then
 fi
 
 # ── 2. both paths agree: canonical URL → same line, not warned ───────────────
-git -C "$REPO" remote set-url origin https://github.com/PSPalatro/pspalatro.git
+git -C "$REPO" remote set-url origin https://github.com/scotthawes/PSP-latro.git
 
 BOOT_OUT="$(cd "$REPO" && PATH="$WORK/bin:$PATH" bash scripts/bootstrap-worktree.sh 2>&1)"; BOOT_RC=$?
 [ "$BOOT_RC" -eq 0 ] || { problem "bootstrap exited rc=$BOOT_RC in the fixture"; show "$BOOT_OUT"; }

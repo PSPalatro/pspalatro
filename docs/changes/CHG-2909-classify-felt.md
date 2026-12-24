@@ -7,7 +7,7 @@ tags: [release,provenance,export]
 
 # CHG-2909-classify-felt
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2909
+Issue: https://github.com/scotthawes/PSP-latro/issues/2909
 
 | Field | Value |
 |-------|-------|

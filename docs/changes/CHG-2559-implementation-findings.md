@@ -87,3 +87,18 @@ directly: `verdict_state check-capture-harness 0` → `ok`; `2` → `could-not-a
 
 Found by the #2549 implementer, whose gate was the first to use the check — not by review
 of the change that introduced it.
+
+## Follow-on — golden-update screen argument validation (24 Dec)
+
+The retro finding in #2559 still applied to `scripts/golden-update.sh`:
+repeated `--screens` flags silently overrode earlier ones, `--all` plus
+`--screens` silently chose `--all`, and a mistyped `name:id` pair was captured
+under the wrong screen name and "verified" against its own capture.
+
+- `golden-update.sh` now rejects a second `--screens` flag and `--all` combined
+  with `--screens`.
+- Every pair is checked against `GOLDEN_ALL_SCREENS`: unknown screen, missing or
+  non-numeric slot, and wrong slot id are refused with the expected id named.
+- Added `tests/unit/check_golden_update_args.sh` + checks fragment covering all
+  four refusal cases and the valid `menu:0 title:4` print-only selection.
+- Plan: `docs/plans/2559-golden-update-args.md`.

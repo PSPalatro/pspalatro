@@ -353,20 +353,17 @@ static void test_two_pair(void) {
     H(7, 3);
     check(!game_util_played_hand_contains_two_pair(), "four of a kind is not two pair");
 
-    /* FIXED BY #2066 (merged, ab63afd4). This suite originally pinned the
-     * pre-fix behaviour, where a full house satisfied contains_two_pair because
-     * pair_count was incremented only in the `else` branch — so the pair of 3s
-     * closed, and the three 7s then held same_rank_count >= 2 while
-     * pair_count == 1. The predicate now requires two DISJOINT runs, so a run
-     * of three cannot satisfy it. Asserting the corrected behaviour: the
-     * inverted form is the one #2066 made true. */
+    /* #2927 reference evaluate_poker_hand misc_functions.lua:504-519 populates
+     * results["Two Pair"] for a full house too (#parts._3 == 1 and
+     * #parts._2 == 1), so contains_two_pair mirrors that shape. */
     hand_reset();
     H(7, 0);
     H(7, 1);
     H(7, 2);
     H(3, 3);
     H(3, 0);
-    check(!game_util_played_hand_contains_two_pair(), "a full house is not two pair (fixed by #2066)");
+    check(game_util_played_hand_contains_two_pair(),
+          "a full house counts as two pair (reference evaluate_poker_hand, #2927)");
 
     hand_reset();
     H(7, 0);

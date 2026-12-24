@@ -213,8 +213,10 @@ struct Modifiers {
 - **Spawn rates:** one 30% roll decides eternal vs perishable — they are mutually exclusive (Eternal + Perishable impossible, reference common_events.lua:2133-2147); a separate independent 30% roll gives Rental, which stacks with either
 - **Compatibility gates** (game.lua:412-478): 8 jokers can never be Eternal (Gros Michel, Ice Cream, Cavendish, Luchador, Turtle Bean, Diet Cola, Popcorn, Ramen) and 15 can never be Perishable (Ceremonial Dagger, Ride the Bus, Runner, Constellation, Green Joker, Red Card, Madness, Square, Vampire, Hologram, Obelisk, Lucky Cat, Flash Card, Spare Trousers, Rocket); the poll skips an incompatible sticker
 - **Non-shop sources do not roll stickers:** Soul, Wraith, Judgement, Riff-Raff, Top-up — only shop singles, booster-pack cards, and rerolls poll once at generation; buying/copying (Ankh, Hex, Invisible) preserves the source stickers
-- Perishable countdown: decremented at end of round; at 0, the Joker is debuffed (grayed out, no effect)
-- Rental cost: $1 shop price; $3 fee deducted from wealth at end of round; if wealth < $3, player goes into debt
+- Perishable countdown: decremented at end of round, including a LOST round before the run ends (`state_events.lua:99-122`); at 0, the Joker is debuffed (grayed out, no effect)
+- Rental cost: $1 shop price; $3 fee deducted from wealth at end of round, including a LOST round (`state_events.lua:99-122`); if wealth < $3, player goes into debt
+- **Sticker ownership:** sticker modifier flags are cleared at `game_start_run()` and only enabled by the selected stake (Black/Orange/Gold). Challenge runs always start at White stake (`start_challenge_run`, `button_callbacks.lua:1792`); challenge-defined eternal jokers and the Non-Perishable `all_eternal` rule still carry eternal stickers as in the reference.
+- **Sticker display:** ability stickers (eternal/perishable/rental) draw unconditionally whenever a joker carries them (`card.lua:4480-4498`). Earned win-stake stickers (`sticker_run`) are shown in the collection always and in-run only when `run_stake_stickers` is enabled (default **false**, `globals.lua:105`; `card.lua:4152-4154, 4499-4502`).
 
 ### Sticker application flow
 
@@ -378,7 +380,7 @@ The intended spec unlock table (section 7) should be used as the reference for t
 
 #### Stake sticker display
 
-Joker sticker icons (Eternal/Perishable/Rental) are tracked in the save data but the in-game visual indicators (lock icon, hourglass, dollar sign) are pending implementation in the joker card rendering.
+Ability stickers (Eternal/Perishable/Rental) are drawn as `stickers.png` cell overlays on joker cards whenever the joker carries the flag (`joker_draw_stickers`, `card_render.c`), independent of the `run_stake_stickers` setting. Earned win-stake stickers (`joker_sticker[]`) are drawn in the collection always and in-run by `joker_draw_win_sticker` only when `run_stake_stickers` is enabled (default off, matching reference `globals.lua:105`).
 
 ---
 

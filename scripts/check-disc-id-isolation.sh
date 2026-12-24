@@ -146,6 +146,42 @@ else
   bad "CFLAGS does not carry the derived DISC_ID (save path would not segregate)"
 fi
 
+# 5a. #2658: an explicit DISC_ID= override is the only supported channel; it must reach the
+#     compile flags, the SFO patch input, and the object-rebuild stamp (so changing it recompiles).
+wiring_override="$(make -s --no-print-directory disc-id-wiring DISC_ID=PSPA42424 2>/dev/null | tr '\n' ' ')"
+if printf '%s' "$wiring_override" | grep -q -- '-DDISC_ID=.*PSPA42424'; then
+  ok "DISC_ID= override reaches -DDISC_ID"
+else
+  bad "DISC_ID= override does not reach -DDISC_ID (save path would miss it)"
+fi
+if printf '%s' "$wiring_override" | grep -q 'SFO_WANTED=.*PSPA42424'; then
+  ok "DISC_ID= override reaches SFO_WANTED (PARAM.SFO rebuild input)"
+else
+  bad "DISC_ID= override does not reach SFO_WANTED (PARAM.SFO could stay stale)"
+fi
+if printf '%s' "$wiring_override" | grep -q 'STAMP_CFLAGS=.*-DDISC_ID=.*PSPA42424'; then
+  ok "DISC_ID= override reaches STAMP_CFLAGS (changed id recompiles main.o)"
+else
+  bad "DISC_ID= override does not reach STAMP_CFLAGS (ELF could keep the old save path)"
+fi
+if printf '%s' "$wiring_override" | grep -q -- '-s DISC_ID='; then
+  bad "DISC_ID= override still leaks -s DISC_ID= into SFOFLAGS (#2670)"
+else
+  ok "DISC_ID= override keeps SFOFLAGS free of -s DISC_ID="
+fi
+
+# 5b. #2658: a command-line SFOFLAGS= cannot carry the fields the in-place patch owns.
+for field in DISC_ID DISC_VERSION; do
+  reject_out="$(make -s --no-print-directory disc-id-wiring \
+      SFOFLAGS="-d MEMSIZE=2 -s $field=PSPA99999" 2>&1)"
+  reject_rc=$?
+  if [ "$reject_rc" -ne 0 ] && printf '%s' "$reject_out" | grep -q "$field="; then
+    ok "SFOFLAGS -s $field= is refused and names the $field= channel"
+  else
+    bad "SFOFLAGS -s $field= was accepted or refused without naming $field= (rc=$reject_rc)"
+  fi
+done
+
 # 6. The save path derives from DISC_ID rather than a hardcoded duplicate — the exact
 #    defect that made per-worktree isolation dead before #1315.
 if grep -q '#include "save.h"' src/save.c; then
@@ -158,7 +194,8 @@ if grep -qE 'SAVEDATA/PSPALATRO' src/save.c; then
 else
   ok "src/save.c hardcodes no SAVEDATA path"
 fi
-if grep -q 'SAVE_PATH "ms0:/PSP/SAVEDATA/" DISC_ID "/"' src/save.h; then
+if grep -q 'SAVE_DIR "ms0:/PSP/SAVEDATA/" DISC_ID' src/save.h \
+   && grep -q 'SAVE_PATH SAVE_DIR "/"' src/save.h; then
   ok "src/save.h derives SAVE_PATH from DISC_ID"
 else
   bad "src/save.h no longer derives SAVE_PATH from DISC_ID"

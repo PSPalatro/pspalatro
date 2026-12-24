@@ -8,7 +8,7 @@
 
 ## Context
 
-Earned Coupon Tags never paid off: `TAG_TYPE_COUPON` was registered for `TAG_TRIGGER_SHOP_FINAL` (tag_data.c:30) and the arm sets `coupon_active` game_types.h:1000-194), but nothing in `src/` ever fired the trigger. The shop-entry init path fired every other shop trigger and omitted this one.
+Earned Coupon Tags never paid off: `TAG_TYPE_COUPON` was registered for `TAG_TRIGGER_SHOP_FINAL` (tag_data.c:33) and the arm sets `coupon_active` game_types.h:1000-194), but nothing in `src/` ever fired the trigger. The shop-entry init path fired every other shop trigger and omitted this one.
 
 ## Change
 

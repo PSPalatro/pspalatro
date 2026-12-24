@@ -7,7 +7,7 @@ tags: [shop,odds,parity]
 
 # CHG-2887-odds-audit
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2887
+Issue: https://github.com/scotthawes/PSP-latro/issues/2887
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md`
 
 | Field | Value |

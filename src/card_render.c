@@ -5,6 +5,7 @@
 #include "global.h"
 #include "card_render.h"
 #include "idle_motion.h"
+#include "edition_sheen.h"
 
 // ── Shared transform ────────────────────────────────────────────────────────
 
@@ -51,6 +52,54 @@ uint32_t seal_dot_color(int seal)
 }
 
 // ── Shared overlays ─────────────────────────────────────────────────────────
+
+// #2875: Negative has no overlay texture — the reference uses a shader. On
+// the PSP GE the base sprite is inverted with copy-inverted colour logic, with
+// alpha test so transparent texels stay transparent. `end` must flush while
+// logic op is still armed: graphics_draw_rotated_quad may batch an axis-aligned
+// quad for a later flush, and a flush after disabling would paint it normally.
+void card_draw_edition_begin(int edition) {
+#ifndef HOST_TEST
+    if (edition != CARD_EDITION_NEGATIVE)
+        return;
+    graphics_flush_quads();
+    sceGuEnable(GU_COLOR_LOGIC_OP);
+    sceGuLogicalOp(GU_COPY_INVERTED);
+    sceGuEnable(GU_ALPHA_TEST);
+    sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
+#else
+    (void)edition;
+#endif
+}
+
+void card_draw_edition_end(int edition) {
+#ifndef HOST_TEST
+    if (edition != CARD_EDITION_NEGATIVE)
+        return;
+    graphics_flush_quads();
+    sceGuDisable(GU_ALPHA_TEST);
+    sceGuDisable(GU_COLOR_LOGIC_OP);
+#else
+    (void)edition;
+#endif
+}
+
+// Foil/Holographic/Polychrome overlay on TEX_ENHANCERS with the shared sheen
+// pulse. Base and Negative have no overlay texture; Negative's look comes from
+// the begin/end inversion around the base sprite.
+void card_draw_edition_overlay(const struct DrawObject *draw, int edition, float x, float y, float w, float h,
+                               float angle) {
+    if (draw == NULL || edition <= CARD_EDITION_BASE || edition >= CARD_EDITION_NEGATIVE)
+        return;
+    int tex = g_tex_handles[TEX_ENHANCERS];
+    if (tex < 0)
+        return;
+    graphics_set_texture(tex, GRAPHICS_TEXTURE_FILTER_LINEAR);
+    float sheen_alpha = edition_sheen_alpha(edition, g_real_time_sec, draw->r, draw->juice_scale) * draw->alpha;
+    graphics_draw_rotated_quad(x, y, w, h, g_editions_tex_coords[edition].x, g_editions_tex_coords[edition].y,
+                               TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
+                               graphics_color_with_alpha(COLOR_TEXT_OVERLAY_HIGH, sheen_alpha), angle);
+}
 
 void card_draw_enhancement_badge(float x, float y, float w, float h, int enhancement)
 {
@@ -203,6 +252,41 @@ void joker_draw_stickers(const struct Joker *joker, float x, float y, float w, f
                                    g_stickers_tex_coords[sticker_cells[i]].y, 71, 95,
                                    graphics_color_with_alpha(COLOR_WHITE, alpha), angle);
     }
+}
+
+// #2943: earned win-stake sticker cell for a joker type (0 = none). The cell
+// map is the reference shared_stickers table (game.lua:186-193): Blue precedes
+// Black in the sheet while the stake order has Black before Blue.
+static const uint8_t g_joker_win_sticker_cell[STAKE_COUNT] = {1, 2, 3, 5, 4, 6, 7, 8};
+
+int joker_win_sticker_cell(int joker_type) {
+    if (joker_type < 0 || joker_type >= JOKER_TYPE_COUNT)
+        return 0;
+    int slot = g_settings.profile;
+    if (slot < 0 || slot >= PROFILE_COUNT)
+        return 0;
+    uint8_t st = g_profiles[slot].joker_sticker[joker_type];
+    if (st < 1 || st > STAKE_COUNT)
+        return 0;
+    return g_joker_win_sticker_cell[st - 1];
+}
+
+// Reference in-run win sticker (`sticker_run`, card.lua:4152-4154): shown on a
+// joker card when the profile has won with it and the "Display Stickers in Run"
+// setting is on (card.lua:4499-4502). Ability stickers are separate and always
+// draw when present (joker_draw_stickers above).
+void joker_draw_win_sticker(const struct Joker *joker, float x, float y, float w, float h, float angle, float alpha) {
+    if (joker == NULL || !g_settings.run_stake_stickers)
+        return;
+    int cell = joker_win_sticker_cell(joker->type);
+    if (cell <= 0)
+        return;
+    int tex = g_tex_handles[TEX_STICKERS];
+    if (tex < 0)
+        return;
+    graphics_set_texture(tex, GRAPHICS_TEXTURE_FILTER_LINEAR);
+    graphics_draw_rotated_quad(x, y, w, h, g_stickers_tex_coords[cell].x, g_stickers_tex_coords[cell].y, 71, 95,
+                               graphics_color_with_alpha(COLOR_WHITE, alpha), angle);
 }
 
 // ── Shared overlays for draw_card() ───────────────────────────────────────

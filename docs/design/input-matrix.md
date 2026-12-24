@@ -60,9 +60,10 @@ tags: [input,matrix]
 | **Stats** | — (all visible) | — | — |
 | **Collection Menu** | Navigate button grid | — | ✅ |
 | **Joker Grid** | Row navigation | Column navigation | ✅ |
-| **Blind Select** | — | Switch between 3 blinds | ✅ |
+| **Blind Select** | UP from tag returns to blind | Switch between 3 blinds; LEFT from Skip Blind focuses the awarded tag, RIGHT returns to Skip Blind | ✅ |
 | **In-Game** | On cards: toggle selection | Move focus across hand | ✅ |
-| | On action bar: switch buttons | Toggle Sort Rank↔Suit | |
+| | On rail: UP returns to hand; DOWN from hand enters Play Hand | Play Hand → Rank → Suit → Discard → Deck; LEFT reverses inside the rail (Discard → Suit → Rank → Play Hand, then sidebar) | |
+| | On deck: UP enters collected tags; DOWN returns to deck | In tag zone: LEFT/RIGHT cycles collected tags | ✅ |
 | **Shop** | Zones: items↔boosters↔voucher↔nav | Move within shelf row | ✅ |
 | **Booster Open** | — | Move between cards | ✅ |
 | **Cash Out** | — | — | — |
@@ -75,8 +76,10 @@ tags: [input,matrix]
 | Screen | Exception | Reason |
 |--------|-----------|--------|
 | **Splash** | CROSS skips to menu | Standard — skips animation |
-| **Blind Select** | CROSS = Select blind (focused column) | Primary action |
+| **Blind Select** | CROSS = Select blind (focused column); CROSS on the awarded-tag icon only inspects (no skip) | Primary action |
+| **In-Game** | UP on the focused deck enters the collected-tag zone when tags are held | Tags are inspectable; the one in-game display sits above the deck (`#2964`) |
 | **In-Game** | CROSS on card = play hand (not activate) | Only when cards selected |
+| **In-Game** | CROSS on Rank/Suit = sort the hand (`sort_hand_value` / `sort_hand_suit`), not a mode toggle (#2744) | Two separate sort actions, as in the reference |
 | **In-Game** | CIRCLE = deselect last card (not back) | Only when cards selected |
 | **Booster Open** | CROSS = select card (not R-trigger) | R-trigger is alternate |
 | **Settings** | LB/RB = prev/next tab (not L/R trigger) | Standard tab navigation |

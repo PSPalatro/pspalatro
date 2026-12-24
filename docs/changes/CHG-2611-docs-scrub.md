@@ -96,7 +96,7 @@ Tokens by category, as the scrub reports them:
 |---|---:|---|
 | handle | 963 | the Hermes build handle 957 → `build agent`; the OpenCode handle 2 → `plan agent`; the owner's handle 2 → `owner`; the art-director handle 1 → `art director`; one more agent handle 1 → `<agent>` |
 | path | 86 | home directories 37 (the account-named root → `<local>/…` or repo-relative); scratch 47 (45 under the platform temp root, 2 under its `/private` alias); 2 more glued to a compiler option (`-I`, `-L`), where the flag is kept and only the path rewritten |
-| owner | 45 | `work-horse` 20, `orchestrator` 13, `agent-e` 6, `PSPalatro` 3, `OpenCode (this session)` 1, `hindustanis` 1, `graphics-programmer` 1 → `<agent>`, `plan agent` or `owner` |
+| owner | 45 | `work-horse` 20, `orchestrator` 13, `agent-e` 6, `scotthawes` 3, `OpenCode (this session)` 1, `hindustanis` 1, `graphics-programmer` 1 → `<agent>`, `plan agent` or `owner` |
 | agent | 22 | dispatch labels such as `<agent>`, `<agent>`, `<agent>`, `<agent>`, and short prose labels (`agent` followed by one to three characters) → `<agent>` |
 | dispatch | 15 | the Hermes dispatch prefix plus eight hex characters → `<dispatch>` |
 | session | 2 | a Herdr worktree name (`worktree-` + three words + hex) → `<session>` |

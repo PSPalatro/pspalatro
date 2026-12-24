@@ -70,7 +70,7 @@ static int blind_reward(int blind_idx) {
     case GAME_BLIND_LARGE:
         return 4;
     case GAME_BLIND_BOSS:
-        return 5;
+        return game_util_get_boss_reward(g_game_state.boss.current_boss);
     default:
         return 0;
     }
@@ -772,12 +772,18 @@ void ui_update_blind_select(void) {
         }
         if (tag_icon) {
             tag_icon->visible = offer_skip;
+            tag_icon->focused =
+                (offer_skip && g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG &&
+                 current == i);
             int tt = g_game_state.tags.blind_tags[i];
             if (tt >= 0 && tt < TAG_TYPE_COUNT) {
-                tag_icon->uv[0] = (float)g_tags_tex_coords[tt].x;
-                tag_icon->uv[1] = (float)g_tags_tex_coords[tt].y;
-                tag_icon->uv[2] = 34.0f;
-                tag_icon->uv[3] = 34.0f;
+                int cell = tag_atlas_cell(tt);
+                if (cell >= 0 && cell < TAGS_TEX_COUNT) {
+                    tag_icon->uv[0] = (float)g_tags_tex_coords[cell].x;
+                    tag_icon->uv[1] = (float)g_tags_tex_coords[cell].y;
+                    tag_icon->uv[2] = 34.0f;
+                    tag_icon->uv[3] = 34.0f;
+                }
             }
         }
         if (i == GAME_BLIND_BOSS) {
@@ -1024,6 +1030,17 @@ void game_draw_blind_select() {
     ui_draw_focus_pass(root);
     if (_probe)
         debug_log_event(DBG_CAT_INIT, DBG_LVL_INFO, "blinds_step", "step_s", "focus_pass", NULL);
+
+    // #2964: focusing the awarded-tag icon shows its name and explanation.
+    if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_BLIND_TAG) {
+        int cur = g_game_state.run.blind;
+        if (cur >= 0 && cur < GAME_BLIND_COUNT && cur != GAME_BLIND_BOSS) {
+            struct UINode *tag_icon = ui_screen_find_by_id(UI_SCREEN_BLINDS, UI_ID_BLIND_TAG_ICON(cur));
+            int tt = g_game_state.tags.blind_tags[cur];
+            if (tag_icon && tag_icon->visible && tt >= 0 && tt < TAG_TYPE_COUNT)
+                game_draw_tag_hint_at(tag_icon->x, tag_icon->y, tt);
+        }
+    }
 
     // ─── Permanent regions (#2550) ───
     // 60/61 are visible in every phase (panel.md §1), blind select included:

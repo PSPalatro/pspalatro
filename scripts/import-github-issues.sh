@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Import open GitHub issues from PSPalatro/pspalatro into the psp-latro
+# Import open GitHub issues from scotthawes/PSP-latro into the psp-latro
 # kanban board as tasks, one per issue.
 #
 # Each task:
@@ -45,7 +45,7 @@ BOARD="psp-latro"
 ASSIGNEE="agent-psp-latro"
 PROJECT="psp-latro"
 SKILL="kanban-worker"
-REPO="PSPalatro/pspalatro"
+REPO="scotthawes/PSP-latro"
 KANBAN_DB="${KANBAN_DB:-$HOME/.hermes/kanban/boards/$BOARD/kanban.db}"
 
 ONLY=""

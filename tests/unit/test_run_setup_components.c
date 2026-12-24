@@ -31,6 +31,13 @@ __attribute__((weak)) const char *g_stake_names[STAKE_COUNT] = {0};             
 __attribute__((weak)) const char *g_stake_descriptions[STAKE_COUNT] = {0};           // game_data.c
 __attribute__((weak)) const int g_stake_chip_tex_index[STAKE_COUNT] = {0};           // game_data.c
 
+// #2800: save_preview() asks the save layer once per screen entry. This suite
+// has no save layer, so report "no save" — the cache test does not need one.
+bool game_peek_save_run(struct SaveData *out) {
+    (void)out;
+    return false;
+}
+
 // Textually include ui_common.c then ui_run_setup.c (unity-build style) so the
 // static def array + position_nodes under test are reachable.
 #include "../../src/ui/ui_common.c"
@@ -266,6 +273,67 @@ static void test_well_containment(void) {
     ui_destroy_run_setup();
 }
 
+// ─── #2855: a locked deck previews the locked back, not its real back ────
+static void reset_run_setup_tree(void) {
+    struct UINode *old = ui_screen_root(UI_SCREEN_RUN_SETUP);
+    if (old)
+        ui_destroy(old);
+    ui_screen_set_root(UI_SCREEN_RUN_SETUP, NULL);
+}
+
+static void test_locked_deck_preview_back(void) {
+    printf("test_locked_deck_preview_back ... ");
+
+    /* Fresh profile: Red is always unlocked; Blue (discover 20) and Magic
+     * (win Red) are locked. */
+    g_settings.profile = 0;
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    memset(&g_profiles[0], 0, sizeof(g_profiles[0]));
+    for (int d = 0; d < BACK_DECK_COUNT; d++)
+        g_profiles[0].max_stake[d] = -1;
+    g_tex_handles[TEX_ENHANCERS] = 7;
+    g_tex_handles[TEX_8BIT_DECK_LOW] = 8;
+    g_deck_tex_coords[BACK_DECK_RED].x = 123;
+    g_deck_tex_coords[BACK_DECK_RED].y = 45;
+    g_deck_tex_coords[BACK_DECK_BLUE].x = 300;
+    g_deck_tex_coords[BACK_DECK_BLUE].y = 400;
+    assert(game_deck_unlocked(BACK_DECK_RED));
+    assert(!game_deck_unlocked(BACK_DECK_BLUE));
+
+    /* Built preview for a locked deck: locked back UV (285,1), not Blue's. */
+    g_game_state.setup.selected_back = BACK_DECK_BLUE;
+    g_game_state.setup.active_tab = 0;
+    reset_run_setup_tree();
+    ui_build_run_setup();
+    struct UINode *cp = ui_find_by_name(rs_root(), "rs_card_preview");
+    assert(cp && cp->child_count == 1);
+    struct UINode *art = cp->children[0];
+    assert(art->texture == 7);
+    assert(art->uv[0] == (float)g_card_back_locked.x);
+    assert(art->uv[1] == (float)g_card_back_locked.y);
+
+    /* Shadow update path: switching to the unlocked Red deck shows its own
+     * back, and switching back to a locked deck shows the locked one. */
+    g_game_state.setup.selected_back = BACK_DECK_RED;
+    ui_update_run_setup_data();
+    cp = ui_find_by_name(rs_root(), "rs_card_preview");
+    assert(cp && cp->child_count == 1);
+    art = cp->children[0];
+    assert(art->uv[0] == (float)g_deck_tex_coords[BACK_DECK_RED].x);
+    assert(art->uv[1] == (float)g_deck_tex_coords[BACK_DECK_RED].y);
+
+    g_game_state.setup.selected_back = BACK_DECK_BLUE;
+    ui_update_run_setup_data();
+    cp = ui_find_by_name(rs_root(), "rs_card_preview");
+    assert(cp && cp->child_count == 1);
+    art = cp->children[0];
+    assert(art->uv[0] == (float)g_card_back_locked.x);
+    assert(art->uv[1] == (float)g_card_back_locked.y);
+
+    ui_destroy_run_setup();
+    printf("OK\n");
+}
+
 int main(void) {
     printf("=== test_run_setup_components ===\n");
 
@@ -274,6 +342,7 @@ int main(void) {
     test_backdrop_is_painted();
     test_declared_fills_are_paintable();
     test_well_containment();
+    test_locked_deck_preview_back();
 
     printf("All tests PASSED\n");
     return 0;

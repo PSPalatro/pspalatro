@@ -123,6 +123,41 @@ static void test_shop_sticker_poll(void)
     printf("  PASS: eternal/perishable exclusive, timer=%d\n", JOKER_PERISHABLE_ROUNDS);
 }
 
+/* ─── Test 1b (#2943): sticker rolls stay sparse and non-sticker runs roll none ── */
+static void test_sticker_run_sparsity(void) {
+    printf("── test_sticker_run_sparsity ──\n");
+
+    /* No stake sticker modifiers -> every generated joker stays clean. */
+    reset_state();
+    rng_seed(&g_game_rng, 0xC0FFEEu);
+    for (int i = 0; i < 200; i++) {
+        struct Joker jk;
+        memset(&jk, 0, sizeof(jk));
+        jk.type = (uint8_t)(i % JOKER_TYPE_COUNT);
+        game_init_joker(&jk, true);
+        assert(!jk.eternal && !jk.perishable && !jk.rental);
+    }
+
+    /* Gold-stake modifiers (all three enabled): 30% eternal / 30% perishable /
+     * 30% rental independent. Not every card gets a sticker, and some do. */
+    reset_state();
+    enable_all_sticker_modifiers();
+    rng_seed(&g_game_rng, 0x1234567u);
+    int stickered = 0;
+    for (int i = 0; i < 200; i++) {
+        struct Joker jk;
+        memset(&jk, 0, sizeof(jk));
+        jk.type = JOKER_TYPE_JOKER;
+        game_init_joker(&jk, true);
+        if (jk.eternal || jk.perishable || jk.rental)
+            stickered++;
+    }
+    printf("  Gold modifiers: %d/200 jokers carried a sticker\n", stickered);
+    assert(stickered > 0);
+    assert(stickered < 200); /* must not sticker every card */
+    printf("  PASS: non-sticker runs roll none; sticker runs sticker only some cards\n");
+}
+
 /* ─── Test 2: all_eternal challenge rule ────────────────────────────────── */
 static void test_challenge_all_eternal(void)
 {
@@ -437,6 +472,8 @@ static void test_rental_price(void)
 int main(void)
 {
     test_shop_sticker_poll();
+    printf("\n");
+    test_sticker_run_sparsity();
     printf("\n");
     test_challenge_all_eternal();
     printf("\n");

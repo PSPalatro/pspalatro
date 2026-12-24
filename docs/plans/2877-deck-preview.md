@@ -1,62 +1,55 @@
 ---
 type: doc
-status: in-progress
+status: done
 area: project
 tags: [deck-preview,layout,plan]
 ---
 
 # 2877 — deck preview
 
-**Current** — the plan being implemented; slices 3-4 remain.
+**Current** — implemented (hand-overlap suit rows, variant B of the approved prototype).
+Issue: https://github.com/scotthawes/PSP-latro/issues/2877
+Prototype (throwaway branch `issue/2877-deck-preview-prototype`):
+`deck-preview-variants-v2.html in tools/prototype on that branch`, variant B.
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2877
-Artefact (agreed): `docs/design/wireframes/deck-preview-d1.html`
+## Why the old page was unclear
 
-## Why the current page is unclear
+The first pass compressed every suit's cards into a fixed row width and kept
+rank/suit sidebar columns; with added cards the grid shrank or overflowed, and
+the card axes stopped reading as a deck. Probe A (12-card pages), B (overlapping
+hand rows) and C (single-card focus) were drawn on the 68-card run; **B** was
+chosen: cards stay readable and any number of additions fits by deliberately
+overlapping the row like a hand.
 
-`game_draw_offscreen_deck_info` lays each suit's cards with
-`game_util_get_item_position(j, count, 22, DRAW_DECK_INFO_WIDTH - 44, 53)`: thirteen
-53 px cards are compressed into 276 px, so every card overlaps its neighbours and
-only the rank pip of the last few is ever legible. The panel is 320×200 at (80,36)
-and the counts live in a 70 px strip on the left.
+## Target (variant B)
 
-## Target
-
-The design widens the content to **440×250**, centred at (20,11) inside the
-full-screen backdrop this screen already owns (it is the one overlay that covers
-the sidebar). The offscreen buffer is 512×272, so 440×250 samples inside it
-without stretching.
+The page keeps the 440×250 panel at (20,11) and the full-screen backdrop.
 
 | item | geometry (1×) |
 |---|---|
-| panel | 440×250 at (20,11), `#2B3B41`, 1 px `#4A565A` border, r6 |
-| title | `DECK` at (28,18), 15 px, gold |
-| total | `52 cards` right-aligned at (412,20) |
-| counts | y 38, four entries spread across 28..412, per-suit colour |
-| rule | y 55, 28..412, 1 px `#3C4A4F` |
-| card | 26×34, 1 px gap; 13 cards = 350 px |
-| row group | suit glyph 14 px + 4 px + 350 = 368 px, centred at x 56 |
-| rows | four, 5 px apart, block of 151 px centred in the body 58..242 (y 74.5) |
-| focus | 2 px white ring, 1 px offset |
-| tooltip | 140×32 above the card, flips below when `y - 36 < 14` |
-
-Ranks run A→2 left to right; suits are four rows, ordered by `CARD_SUIT_*`
-(hearts, clubs, diamonds, spades).
+| panel | 440×250 at (20,11), `#2B3B41`, 1 px `#4A565A` border |
+| header | `DECK`, status (`Full`/`Remaining` · `Base`/`Effective`), `N cards`, four suit counts with icons, rule at y 52 |
+| card | 30×41 (native 34×46 scaled to fit both axes) |
+| rows | four suit rows ordered A→2, card height 41 + 2 px gap, block centred in body 58..232 |
+| row overlap | suit icon in a 16 px left gutter; card area x 44..412; step = min(23 px, `(area_w - card_w)/(count - 1)`) so every card's rank/suit corner stays visible |
+| focus | selected card is redrawn on top at its row slot, 2 px white ring, tooltip follows; close button bottom-right |
+| partial mode | cards not in the current deck stay dimmed as before |
 
 ## Behaviour
 
-- **Focus** — LEFT/RIGHT walk a row, UP/DOWN change row, as the zones already do.
-  The tooltip follows and keeps the existing hint vocabulary (rank/suit,
-  base chips, extra chips, enhancement, edition).
-- **Paging** — a suit with more than 13 cards pages by suit count; the cursor
-  walks onto the next page at the row's end rather than stopping. A standard
-  52-card deck is one page.
-- **Partial mode** — cards not in the current deck stay dimmed, unchanged.
+- **Focus** — LEFT/RIGHT walk a row (wrapping), UP/DOWN change row (wrapping);
+  the selected card is redrawn above its overlapping neighbours.
+- **No paging** — rows overlap instead of shrinking or paging; a 68-card run
+  with 17/15/18/18 per suit fits the four rows.
+- **Partial/effective** — L/R triggers still toggle and redraw.
+- **Close** — CIRCLE/CROSS or DOWN past the last row focuses Close; the button
+  lives in the footer rather than over the card grid.
 
 ## Slices
 
-1. Geometry and draw: panel 440×250, cards 26×34, rows centred, header counts.
-   Pure slot helper + host test.
-2. Focus ring and tooltip on the new coordinates.
-3. Paging for suits past 13 cards.
-4. Update `docs/design/specs/ingame.md` and the deck-info section of the spec.
+1. [x] Geometry + draw: overlap rows, header/counts, footer detail, focus
+   redraw, close button moved out of the grid.
+2. [x] Host geometry test: 1..26 cards fit, deliberately overlap, same centred
+   axis, rows stay in the body.
+3. [x] Prototype variants kept on the throwaway branch; chosen B folded here.
+4. [ ] Update `docs/design/specs/ingame.md` deck-info section if needed.

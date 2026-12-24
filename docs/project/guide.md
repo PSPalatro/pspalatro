@@ -21,7 +21,7 @@ This guide helps new developers get started with PSPalatro development.
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/PSPalatro/pspalatro.git
+git clone https://github.com/scotthawes/PSP-latro.git
 cd PSPalatro
 ```
 

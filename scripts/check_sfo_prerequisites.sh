@@ -133,13 +133,16 @@ else
 fi
 
 # 4. a changed DISC_ID must rebuild too — that half is #1316's isolation, and
-#    it is carried by the SFO rather than only by the source.
+#    it is carried by the SFO rather than only by the source. #2673/#2658: the
+#    accepted SFO's DISC_ID slot is 10 bytes (four letters + five digits), so a
+#    long proof id is refused by sfo_set_inplace.py before it can reach the SFO.
+proof_disc_id=PSPA21390
 before=$(md5_of PARAM.SFO)
 sleep 1
-make PARAM.SFO $VD DISC_ID=PROOF-DISC-ID-2139 >/dev/null 2>&1
+make PARAM.SFO $VD DISC_ID="$proof_disc_id" >/dev/null 2>&1
 if [ "$(md5_of PARAM.SFO)" = "$before" ]; then
     bad "a changed DISC_ID did NOT regenerate PARAM.SFO (#1316 isolation is not what the console reads)"
-elif strings -a PARAM.SFO 2>/dev/null | grep -q 'PROOF-DISC-ID-2139'; then
+elif strings -a PARAM.SFO 2>/dev/null | grep -q "$proof_disc_id"; then
     ok "a changed DISC_ID regenerates PARAM.SFO and the id reaches it"
 else
     bad "PARAM.SFO changed but does not carry the new DISC_ID"

@@ -169,12 +169,14 @@ static void test_the_asymmetry_is_intentional(void) {
     printf("  (1 joker,1 negative,1 slot) room; (1 consumable,1 slot) full\n");
 }
 
-/* ── 6. the Fool interaction the neighbourhood special-cases ────────────
- * game_util_can_tarot_be_used() (game_util.c:233) gates Fool on
- * last_used_consumable_item_type == -1, and Judgement on has_room_in_jokers().
- * That in-file caller is weak-stubbed elsewhere, so pin the interaction here
- * against the real one: Fool's own guard is independent of slot room, and
- * Judgement's is exactly has_room_in_jokers(). */
+/* ── 6. the Fool / Judgement / Wheel gates ──────────────────────────────
+ * Reference Card:can_use_consumeable (card.lua:1535-1558):
+ *   Judgement needs joker room (or itself in G.jokers; the wrapper models an
+ *   owned consumable, so joker room is what matters);
+ *   Fool needs prior last_tarot_planet, not c_fool, and consumable room unless
+ *   the card is owned in G.consumeables (public wrapper = owned);
+ *   Wheel needs an editionless Joker.
+ * Pin these against the real helper here. */
 static void test_tarot_fool_and_judgement_gates(void) {
     printf("── tarot Fool / Judgement gates\n");
     jokers(2, 0, 2);   /* full */
@@ -189,19 +191,145 @@ static void test_tarot_fool_and_judgement_gates(void) {
     jokers(2, 1, 2);
     assert(game_util_can_tarot_be_used(TAROT_TYPE_JUDGEMENT) == true);
 
-    /* Fool is gated on having used a consumable, NOT on consumable room — the
-     * two are independent. Consuming a card does not require a free slot to
-     * have a previous use recorded, and last_used == -1 refuses Fool even with
-     * every slot empty. */
+    /* Fool: no previous use refuses even with room; a previous non-Fool
+     * tarot/planet + room allows; a full row refuses a pack/shop copy but an
+     * owned copy (wrapper passes true) still allows because using it frees its
+     * own slot; a second Fool refuses because c_fool is excluded. */
     g_game_state.misc.last_used_consumable_item_type = -1;
+    g_game_state.last_used_consumable_tarot_planet_type = -1;
+    consumables(0, 2);
     assert(game_util_can_tarot_be_used(TAROT_TYPE_FOOL) == false);
     g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_TAROT;
+    g_game_state.last_used_consumable_tarot_planet_type = TAROT_TYPE_MAGICIAN;
     assert(game_util_can_tarot_be_used(TAROT_TYPE_FOOL) == true);
-    /* Fool stays available when the consumable row is FULL: using a card is not
-     * acquiring one. If this ever fails, the two rules have been conflated. */
     consumables(2, 2);
     assert(game_util_can_tarot_be_used(TAROT_TYPE_FOOL) == true);
-    printf("  Judgement follows joker room; Fool follows last-used, not room\n");
+    assert(game_util_can_tarot_be_used_from(TAROT_TYPE_FOOL, false) == false);
+    g_game_state.last_used_consumable_tarot_planet_type = TAROT_TYPE_FOOL;
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_FOOL) == false);
+    g_game_state.last_used_consumable_tarot_planet_type = TAROT_TYPE_MAGICIAN;
+    consumables(0, 2);
+    /* A planet is also a valid previous last-consumable. */
+    g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_PLANET;
+    g_game_state.last_used_consumable_tarot_planet_type = PLANET_TYPE_MARS;
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_FOOL) == true);
+
+    /* High Priestess / Emperor follow the same room-or-owned consumable gate. */
+    consumables(2, 2);
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_PRIESTESS) == true);
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_EMPEROR) == true);
+    assert(game_util_can_tarot_be_used_from(TAROT_TYPE_PRIESTESS, false) == false);
+    assert(game_util_can_tarot_be_used_from(TAROT_TYPE_EMPEROR, false) == false);
+    consumables(0, 2);
+    assert(game_util_can_tarot_be_used_from(TAROT_TYPE_EMPEROR, false) == true);
+
+    /* Wheel of Fortune requires at least one editionless Joker. */
+    jokers(0, 0, 2);
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_WHEEL_FORTUNE) == false);
+    jokers(1, 0, 2);
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_FOIL;
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_WHEEL_FORTUNE) == false);
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+    assert(game_util_can_tarot_be_used(TAROT_TYPE_WHEEL_FORTUNE) == true);
+    printf("  Judgement/Fool/Priestess/Emperor/Wheel gates pinned\n");
+}
+
+/* ── 7. #2931 spectral gates (card.lua:1525-1590) ─────────────────────── */
+static void test_spectral_use_gates(void) {
+    printf("── spectral gates\n");
+    static struct Card hand_cards[3];
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    g_game_state.economy.joker_slots = 5;
+    g_game_state.hand.cards[0] = &hand_cards[0];
+    g_game_state.hand.cards[1] = &hand_cards[1];
+    g_game_state.hand.cards[2] = &hand_cards[2];
+
+    /* Familiar/Grim/Incantation/Immolate/Sigil/Ouija require >1 hand card. */
+    static const int need_multi_hand[] = {SPECTRAL_TYPE_FAMILIAR, SPECTRAL_TYPE_GRIM,  SPECTRAL_TYPE_INCANTATION,
+                                          SPECTRAL_TYPE_IMMOLATE, SPECTRAL_TYPE_SIGIL, SPECTRAL_TYPE_OUIJA};
+    for (size_t i = 0; i < sizeof(need_multi_hand) / sizeof(need_multi_hand[0]); i++) {
+        g_game_state.hand.card_count = 0;
+        assert(game_util_can_spectral_be_used(need_multi_hand[i]) == false);
+        g_game_state.hand.card_count = 1;
+        assert(game_util_can_spectral_be_used(need_multi_hand[i]) == false);
+        g_game_state.hand.card_count = 2;
+        assert(game_util_can_spectral_be_used(need_multi_hand[i]) == true);
+    }
+
+    /* Aura: exactly 1 selected card and no edition. */
+    memset(hand_cards, 0, sizeof(hand_cards));
+    g_game_state.hand.card_count = 1;
+    g_game_state.scoring.selected_cards_count = 0;
+    hand_cards[0].selected = false;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_AURA) == false);
+    hand_cards[0].selected = true;
+    g_game_state.scoring.selected_cards_count = 1;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_AURA) == true);
+    hand_cards[0].edition = CARD_EDITION_FOIL;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_AURA) == false);
+    hand_cards[0].edition = CARD_EDITION_BASE;
+    hand_cards[1].selected = true;
+    g_game_state.hand.card_count = 2;
+    g_game_state.scoring.selected_cards_count = 2;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_AURA) == false);
+    hand_cards[1].selected = false;
+    g_game_state.hand.card_count = 1;
+    g_game_state.scoring.selected_cards_count = 1;
+
+    /* Ectoplasm/Hex require an editionless joker. */
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ECTOPLASM) == false);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_HEX) == false);
+    jokers(1, 0, 5);
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_FOIL;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ECTOPLASM) == false);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_HEX) == false);
+    g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ECTOPLASM) == true);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_HEX) == true);
+
+    /* Ankh needs a joker, card_limit >1, and free room (check_use). */
+    jokers(0, 0, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ANKH) == false);
+    jokers(1, 0, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ANKH) == true);
+    jokers(5, 0, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ANKH) == false);
+    jokers(5, 1, 5); /* 1 negative frees a slot and adds to card_limit */
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ANKH) == true);
+    jokers(1, 0, 1); /* card_limit == 1: refused */
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_ANKH) == false);
+
+    /* Wraith/Soul require joker room. */
+    jokers(5, 0, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_WRAITH) == false);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_SOUL) == false);
+    jokers(4, 0, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_WRAITH) == true);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_SOUL) == true);
+    jokers(5, 1, 5);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_WRAITH) == true);
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_SOUL) == true);
+
+    /* Card-targeted spectrals still need exactly one selected card. */
+    static const int one_target[] = {SPECTRAL_TYPE_TALISMAN, SPECTRAL_TYPE_AURA,   SPECTRAL_TYPE_DEJA_VU,
+                                     SPECTRAL_TYPE_TRANCE,   SPECTRAL_TYPE_MEDIUM, SPECTRAL_TYPE_CRYPTID};
+    g_game_state.hand.card_count = 1;
+    hand_cards[0].edition = CARD_EDITION_BASE;
+    for (size_t i = 0; i < sizeof(one_target) / sizeof(one_target[0]); i++) {
+        hand_cards[0].selected = false;
+        g_game_state.scoring.selected_cards_count = 0;
+        assert(game_util_can_spectral_be_used(one_target[i]) == false);
+        hand_cards[0].selected = true;
+        g_game_state.scoring.selected_cards_count = 1;
+        assert(game_util_can_spectral_be_used(one_target[i]) == true);
+        g_game_state.scoring.selected_cards_count = 2;
+        assert(game_util_can_spectral_be_used(one_target[i]) == false);
+    }
+
+    /* Black Hole has no hand/joker/target requirement. */
+    memset(&g_game_state, 0, sizeof(g_game_state));
+    assert(game_util_can_spectral_be_used(SPECTRAL_TYPE_BLACK_HOLE) == true);
+    printf("  all 18 spectral gates pinned\n");
 }
 
 int main(void) {
@@ -212,6 +340,7 @@ int main(void) {
     test_consumable_boundary();
     test_the_asymmetry_is_intentional();
     test_tarot_fool_and_judgement_gates();
+    test_spectral_use_gates();
     printf("PASS: capacity rules\n");
     return 0;
 }

@@ -75,8 +75,9 @@ it would need.
 `sources` is **curated per screen, not derived**: the port's draw path is not
 statically the screen's file, so each screen declares the files whose change
 moves *that screen's* frame. Shared draw infrastructure lives in the record's
-`shared_infra` list (#2565) — a change there moves every screen at once, so
-attributing it to one screen says nothing, and the closure check (``frame_source_closure``)
+`shared_infra` list (#2565/#2602) — shared files span screens, so scope claims the
+screens whose closure reaches them rather than widening by declaration.
+The closure check (``frame_source_closure``)
 is the thing that says whether a file is in no bucket at all. Over-declaring is the
 safe direction: a false positive costs a comparison, never a record. What the source map is *for* is the
 screen-specific commit nobody re-recorded — `5c26290d`, which took the `settings`
@@ -201,6 +202,42 @@ def recorded_anchor_sha(game_build):
         return None
     m = ANCHOR_DESCRIBE.search(game_build) or ANCHOR_COUNT_SHA.search(game_build)
     return m.group(2) if m else None
+
+
+def build_number_screens(record):
+    """Screens whose frame draws the derived build number (#2567).
+
+    The build number is `git rev-list --count HEAD`, so a commit-count change moves
+    these frames even when no declared source changed. One list in golden.json keeps
+    the scope derivation and the staleness reports from naming different screens.
+    """
+    if not isinstance(record, dict):
+        return []
+    screens = record.get("screens") or {}
+    raw = record.get("build_number_screens")
+    if not isinstance(raw, list):
+        return []
+    return [name for name in raw if isinstance(name, str) and name in screens]
+
+
+def build_number_screen_problems(record):
+    """Validate the optional build_number_screens map field (#2567)."""
+    raw = record.get("build_number_screens")
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not all(isinstance(n, str) and n for n in raw):
+        return ["`build_number_screens` must be a list of screen names"]
+    problems = []
+    screens = record.get("screens") or {}
+    seen = set()
+    for name in raw:
+        if name in seen:
+            problems.append("`build_number_screens` names %s twice" % name)
+        seen.add(name)
+        if name not in screens:
+            problems.append("`build_number_screens` names %r, which golden.json does not record"
+                            % name)
+    return problems
 
 # How many commits of one screen's source drift are named before the report says
 # "… and N more" (#1600). The count is always the whole truth; the list is a
@@ -440,33 +477,106 @@ def frame_source_closure(screens, shared_infra, no_frame):
         raw[f] = text  # includes live in string literals; the stripped text has them as ""
         texts[f] = strip_comments_and_strings(text)
 
-    def callers(name):
-        pat = re.compile(r"(?<![\w.>])%s\s*\(" % re.escape(name))
-        return sorted(f for f in declared if f in texts and pat.search(texts[f]))
-
     unowned, pulled_by = {}, {}
     for f, text in texts.items():
         if f in declared or f in exempt:
             continue
+        # #2602: one reachability view. screens_reaching() is the same helper the
+        # golden scope uses, so the checker and scope cannot disagree about an
+        # indirectly included header or a called function.
+        if not screens_reaching(screens, f):
+            continue
         if f.endswith(".h"):
+            why = None
             for df in sorted(declared):
-                if df not in texts:
+                if df not in raw:
                     continue
                 for m in INCLUDE_RE.finditer(raw[df]):
                     if include_reaches(df, m.group(1), f):
-                        unowned[f] = "included by %s" % df
+                        why = "included by %s" % df
                         break
-                if f in unowned:
+                if why:
                     break
+            unowned[f] = why or "reached by the include closure of a declared source"
         else:
+            why = None
             for fn in sorted(set(DEF_RE.findall(text))):
-                hit = callers(fn)
+                pat = re.compile(r"(?<![\w.>])%s\s*\(" % re.escape(fn))
+                hit = sorted(df for df in declared if df in texts and pat.search(texts[df]))
                 if hit:
-                    unowned[f] = "%s() called by %s" % (fn, hit[0])
+                    why = "%s() called by %s" % (fn, hit[0])
                     break
+            unowned[f] = why or "called by a declared source"
     for f, why in unowned.items():
         pulled_by[f] = why
     return sorted(unowned), pulled_by
+
+
+def include_closure(roots):
+    """Every repo-relative path in the recursive `#include "..."` closure of roots."""
+    seen = set()
+    stack = [r.strip() for r in roots if isinstance(r, str) and r.strip()]
+    while stack:
+        p = stack.pop()
+        if p in seen or not os.path.exists(os.path.join(REPO_ROOT, p)):
+            continue
+        seen.add(p)
+        try:
+            with open(os.path.join(REPO_ROOT, p), encoding="utf-8", errors="ignore") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for m in INCLUDE_RE.finditer(text):
+            inc = m.group(1).strip()
+            here = os.path.dirname(p)
+            for cand in (os.path.normpath(os.path.join(here, inc)),
+                         os.path.normpath(inc),
+                         os.path.normpath(os.path.join("src", inc))):
+                if os.path.exists(os.path.join(REPO_ROOT, cand)):
+                    stack.append(cand)
+                    break
+    return seen
+
+
+def screens_reaching(screens, target):
+    """Screens whose declared sources reach `target` (#2602).
+
+    Headers are reached through the recursive include closure; `.c` files through
+    the one-hop top-level call relation used by the fixture closure. A screen
+    that declares `target` itself always reaches it.
+    """
+    decl_by_screen = {k: [s.strip() for s in ((v or {}).get("sources") or []) if isinstance(s, str)]
+                      for k, v in screens.items()}
+    if target.endswith((".h", ".hpp")):
+        return sorted(k for k, sources in decl_by_screen.items()
+                      if target in include_closure(sources))
+    target_path = os.path.join(REPO_ROOT, target)
+    if not os.path.exists(target_path):
+        return []
+    try:
+        with open(target_path, encoding="utf-8", errors="ignore") as fh:
+            target_text = strip_comments_and_strings(fh.read())
+    except OSError:
+        return []
+    patterns = [re.compile(r"(?<![\w.>])%s\s*\(" % re.escape(fn))
+                for fn in sorted(set(DEF_RE.findall(target_text)))]
+    texts = {}
+    reach = set()
+    for name, sources in decl_by_screen.items():
+        if target in sources:
+            reach.add(name)
+            continue
+        for src in sources:
+            if src not in texts:
+                try:
+                    with open(os.path.join(REPO_ROOT, src), encoding="utf-8", errors="ignore") as fh:
+                        texts[src] = strip_comments_and_strings(fh.read())
+                except OSError:
+                    texts[src] = ""
+            if any(pat.search(texts[src]) for pat in patterns):
+                reach.add(name)
+                break
+    return sorted(reach)
 
 
 def propose_owners(screens, target):
@@ -477,31 +587,7 @@ def propose_owners(screens, target):
     direction (a false positive costs a comparison, never a record), which is why
     this returns the union of the callers' screens rather than picking one.
     """
-    decl_by_screen = {k: list((v or {}).get("sources") or []) for k, v in screens.items()}
-    declared = {f for v in decl_by_screen.values() for f in v}
-    texts, raw = {}, {}
-    for f in src_files():
-        with open(os.path.join(REPO_ROOT, f), encoding="utf-8", errors="ignore") as fh:
-            text = fh.read()
-        raw[f] = text
-        texts[f] = strip_comments_and_strings(text)
-    if target not in texts:
-        return []
-    if target.endswith(".h"):
-        reach = []
-        for df in sorted(declared):
-            if df not in texts:
-                continue
-            for m in INCLUDE_RE.finditer(raw[df]):
-                if include_reaches(df, m.group(1), target):
-                    reach.append(df)
-        return sorted({k for k, v in decl_by_screen.items() if any(r in v for r in reach)})
-
-    callers = []
-    for fn in sorted(set(DEF_RE.findall(texts[target]))):
-        pat = re.compile(r"(?<![\w.>])%s\s*\(" % re.escape(fn))
-        callers += [df for df in declared if df in texts and pat.search(texts[df])]
-    return sorted({k for k, v in decl_by_screen.items() if any(c in v for c in callers)})
+    return screens_reaching(screens, target)
 
 
 def closure_problems(screens, shared_infra, no_frame):
@@ -530,7 +616,7 @@ def closure_problems(screens, shared_infra, no_frame):
     unowned, pulled_by = frame_source_closure(screens, shared_infra, no_frame)
     for f in unowned:
         problems.append("%s is reached by a declared source (%s) and is in no bucket — declare it "
-                        "for the screens it moves, or add it to `shared_infra` (moves every screen) "
+                        "for the screens it moves, or add it to `shared_infra` (scope by closure) "
                         "or `no_frame` (references no frame symbol)" % (f, pulled_by[f]))
     return problems
 
@@ -778,8 +864,8 @@ def main(argv=None):
             print("%s  <- %s" % (f, pulled_by[f]))
         print("")
         print("%d file(s) in no bucket. For each: declare it for the screens below, or add it to "
-              "`shared_infra` if it moves every screen, or to `no_frame` if it references no frame "
-              "symbol." % len(unowned))
+              "`shared_infra` if its closure spans screens, or to `no_frame` if it references no "
+              "frame symbol." % len(unowned))
         for f in unowned:
             owners = propose_owners(screens, f)
             print("  %-42s %s" % (f, ", ".join(owners) if owners else "(no caller's screen found — judge it)"))
@@ -895,6 +981,16 @@ def main(argv=None):
             continue
         sources[name] = [entry.strip() for entry in declared] if isinstance(declared, list) else []
         print("  ok   %s: %d declared source(s)" % (name, len(sources[name])))
+
+    # #2567: the build-number screens are named once, in golden.json, so the scope
+    # derivation and this report cannot disagree about which frames the commit-count
+    # label moves.
+    label_problems = build_number_screen_problems(record)
+    for problem in label_problems:
+        rc |= fail(problem)
+    label_screens = set(build_number_screens(record))
+    if not label_problems and "build_number_screens" in record:
+        print("  ok   build-number screens: %s" % ", ".join(sorted(label_screens)))
 
     # #2565: the other half of the rule — which files must BE declared. A file a
     # declared source reaches and no bucket owns is a hole in the map, and a hole
@@ -1096,7 +1192,7 @@ def main(argv=None):
         print("       A missing integration ref is not a diverged anchor: no golden is reported "
               "bad here, and nothing was established about them either.")
         print("       fix: `git fetch` a remote that points at the canonical repository "
-              "(github.com/PSPalatro/pspalatro), or pass --integration <ref> to judge a "
+              "(github.com/scotthawes/PSP-latro), or pass --integration <ref> to judge a "
               "specific line")
         if shadow_note:
             print("  WARN %s" % shadow_note)
@@ -1116,6 +1212,7 @@ def main(argv=None):
     # tolerance/ratio, the seed) still run and still fail for their own reasons.
     ledger = []
     drift = []
+    build_label_drift = {}
     for name in (sorted(screens) if integration else []):
         game_build = ((screens[name] or {}).get("game_build") or "").strip()
         if not game_build:
@@ -1200,6 +1297,16 @@ def main(argv=None):
                        "touch this screen's declared sources were not judged" % (name, sha))
             continue
         drift.append((len(touched), int(behind or 0), name, touched))
+
+        # #2567: the commit-count label moves these frames even with no source
+        # change. Compare the anchor's commit count with the tip's, so a changed
+        # build number is reported for the same screen and reason as the scope
+        # derivation uses.
+        if name in label_screens:
+            anchor_count, _ = git("rev-list", "--count", "%s^{commit}" % sha)
+            tip_count, _ = git("rev-list", "--count", "%s^{commit}" % integration)
+            if anchor_count and tip_count and anchor_count != tip_count:
+                build_label_drift[name] = (anchor_count, tip_count)
 
         if describe:
             # The number in a describe string is a distance from the last tag, not a
@@ -1292,7 +1399,7 @@ def main(argv=None):
     # waiver file it would need does not exist. Option 1 (a hard failure) is the
     # honest end state if the project ever pays that cost per UI change.
     if drift:
-        stale = [d for d in drift if d[0]]
+        stale = [d for d in drift if d[0] or d[2] in build_label_drift]
         # #2025: "presumed stale" is reported identically for a screen that needs
         # re-recording and one whose pixels check 8 already proved honest. The two
         # call for OPPOSITE actions — re-record the first, and re-recording the
@@ -1305,14 +1412,25 @@ def main(argv=None):
         print("")
         print("  declared sources since each anchor (#1600 — reported, never a gate):")
         for touches, _behind, name, touched in sorted(drift, key=lambda d: (-d[0], -d[1], d[2])):
-            if not touches:
+            label_gap = build_label_drift.get(name)
+            if not touches and not label_gap:
                 print("    %-10s 0 commits since its anchor touch its declared sources" % name)
                 continue
+            if not touches:
+                print("    %-10s build number changed since its anchor (%s -> %s) — PRESUMED STALE"
+                      " (the commit-count label moves this frame, #2567)"
+                      % (name, label_gap[0], label_gap[1]))
+                print("                 re-record with `%s` where a runtime exists"
+                      % rerecord_command(name, sweep, update_var))
+                continue
             settled_here = name in unproven_names
-            print("    %-10s %d commit(s) since its anchor touch its declared sources — %s"
+            label_note = (", and its build number changed (%s -> %s)" % label_gap
+                          if label_gap else "")
+            print("    %-10s %d commit(s) since its anchor touch its declared sources — %s%s"
                   % (name, touches,
                      "PRESUMED STALE, but check 8 already settled it (pixels honest — do NOT re-record)"
-                     if settled_here else "PRESUMED STALE — needs a re-record"))
+                     if settled_here else "PRESUMED STALE — needs a re-record",
+                     label_note))
             if settled_here:
                 continue
             for short, subject in touched[:MAX_DRIFT_SHOWN]:
@@ -1325,9 +1443,11 @@ def main(argv=None):
                   % rerecord_command(name, sweep, update_var))
         print("")
         if stale:
-            print("  NOTE %d of %d screens are presumed stale (#1600): a commit since the anchor "
-                  "touched the code that draws the screen, and no re-record followed. The anchor "
-                  "being older is not the claim — the commit is. Nothing here fails a build; a "
+            print("  NOTE %d of %d screens are presumed stale (#1600/#2567): a commit since the anchor "
+                  "touched the code that draws the screen, or the build number moved a "
+                  "build-number screen, and no re-record followed. The anchor "
+                  "being older is not the claim — the commit or the build number is. Nothing here "
+                  "fails a build; a "
                   "re-record needs a runtime CI does not have, so the report is the whole "
                   "mechanism." % (len(stale), len(drift)))
             # #2025: the count above is not the number of problems. Check 8 (#1997)

@@ -120,6 +120,13 @@ int event_add_pop_joker(int joker_index, int duration);
 // needs it and this is the events header it already includes.
 void event_remove_joker_indexed(int removed_index);
 
+// #2876: a value array shifted underneath an animation event leaves the event
+// aiming at the slot rather than the occupant (the shop booster shelf compacts
+// by memcpy'ing the tail down). Deactivate every active event whose target
+// DrawObject lies inside [base, base + bytes) and clear its target so no later
+// frame can write through an address that now belongs to a different object.
+void event_cancel_draws_in_range(const void *base, size_t bytes);
+
 // #2131: name the joker an event is aimed at, from a DrawObject* the caller
 // already holds. The event_add_* paths that take a bare pointer call this
 // instead of leaving card_location/card_index unset, so a joker-rail event

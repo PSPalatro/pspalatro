@@ -7,7 +7,7 @@ tags: [verdict163]
 
 Verdict: PASS
 
-**PR:** [#1139](https://github.com/PSPalatro/pspalatro/pull/1139) — `fix(PSP-163, PSP-158): seal stake gating + duplicate stake chip` (MERGED)
+**PR:** [#1139](https://github.com/scotthawes/PSP-latro/pull/1139) — `fix(PSP-163, PSP-158): seal stake gating + duplicate stake chip` (MERGED)
 
 **Gates verified on main:**
 - make dev ✅

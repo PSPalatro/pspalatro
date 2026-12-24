@@ -9,6 +9,7 @@ void game_input_update_joker(bool);
 void game_input_update_consumables(bool);
 void game_input_update_hand_select(bool);
 void game_input_update_blind(bool);
+void game_input_update_tag(bool);
 void game_input_update_cash_out(bool);
 void game_input_update_sort_rank(bool);
 void game_input_update_sort_suit(bool);
@@ -38,34 +39,36 @@ struct InputHandler {
 };
 
 static const struct InputHandler g_input_table[INPUT_FOCUSED_ZONE_COUNT] = {
-    [INPUT_FOCUSED_ZONE_NONE]             = { "NONE",            game_input_update_nop },
-    [INPUT_FOCUSED_ZONE_BLIND]            = { "BLIND",           game_input_update_blind },
-    [INPUT_FOCUSED_ZONE_BLIND_SKIP]       = { "BLIND_SKIP",      game_input_update_blind },
-    [INPUT_FOCUSED_ZONE_CASH_OUT_PANEL]   = { "CASH_OUT",        game_input_update_cash_out },
-    [INPUT_FOCUSED_ZONE_CONSUMABLES]      = { "CONSUMABLES",     game_input_update_consumables },
-    [INPUT_FOCUSED_ZONE_DECK]             = { "DECK",            game_input_update_deck },
-    [INPUT_FOCUSED_ZONE_DECK_INFO_CLOSE]  = { "DECK_INFO_CLOSE", game_input_update_deck_info_close },
-    [INPUT_FOCUSED_ZONE_DECK_INFO_CARD]   = { "DECK_INFO_CARD",  game_input_update_deck_info_card },
-    [INPUT_FOCUSED_ZONE_GAME_OVER_PANEL]  = { "GAME_OVER",       game_input_update_game_over_panel },
-    [INPUT_FOCUSED_ZONE_HAND]             = { "HAND",            game_input_update_hand_select },
-    [INPUT_FOCUSED_ZONE_HAND_PLAY]        = { "HAND_PLAY",       game_input_update_hand_play },
-    [INPUT_FOCUSED_ZONE_HAND_DISCARD]     = { "HAND_DISCARD",    game_input_update_hand_discard },
-    [INPUT_FOCUSED_ZONE_JOKERS]           = { "JOKERS",          game_input_update_joker },
-    [INPUT_FOCUSED_ZONE_MENU]             = { "MENU",            game_input_update_menu },
-    [INPUT_FOCUSED_ZONE_BOOSTER_ITEMS]    = { "BOOSTER_ITEMS",   game_input_update_booster_items },
-    [INPUT_FOCUSED_ZONE_RUN_INFO]         = { "RUN_INFO",        game_input_update_run_info },
-    [INPUT_FOCUSED_ZONE_RUN_INFO_CLOSE]   = { "RUN_INFO_CLOSE",  game_input_update_run_info_close },
-    [INPUT_FOCUSED_ZONE_SHOP_BOOSTERS]    = { "SHOP_BOOSTERS",   game_input_update_shop_boosters },
-    [INPUT_FOCUSED_ZONE_SHOP_NEXT_ROUND]  = { "SHOP_NEXT",       game_input_update_shop_next_round },
-    [INPUT_FOCUSED_ZONE_SHOP_REROLL]      = { "SHOP_REROLL",     game_input_update_shop_reroll },
-    [INPUT_FOCUSED_ZONE_SHOP_SINGLES]     = { "SHOP_SINGLES",    game_input_update_shop_singles },
-    [INPUT_FOCUSED_ZONE_SHOP_VOUCHER]     = { "SHOP_VOUCHER",    game_input_update_shop_voucher },
-    [INPUT_FOCUSED_ZONE_SORT_HAND_RANK]   = { "SORT_RANK",       game_input_update_sort_rank },
-    [INPUT_FOCUSED_ZONE_SORT_HAND_SUIT]   = { "SORT_SUIT",       game_input_update_sort_suit },
-    [INPUT_FOCUSED_ZONE_YOU_WIN_PANEL]    = { "YOU_WIN",         game_input_update_you_win_panel },
-    [INPUT_FOCUSED_ZONE_BLIND_REROLL]     = { "BLIND_REROLL",    game_input_update_blind },
-    [INPUT_FOCUSED_ZONE_MENU_NEW_RUN]     = { "MENU_NEW_RUN",    game_input_update_menu },
-    [INPUT_FOCUSED_ZONE_RUN_SETUP]        = { "RUN_SETUP",       game_input_update_nop },
+    [INPUT_FOCUSED_ZONE_NONE] = {"NONE", game_input_update_nop},
+    [INPUT_FOCUSED_ZONE_BLIND] = {"BLIND", game_input_update_blind},
+    [INPUT_FOCUSED_ZONE_BLIND_SKIP] = {"BLIND_SKIP", game_input_update_blind},
+    [INPUT_FOCUSED_ZONE_BLIND_TAG] = {"BLIND_TAG", game_input_update_blind},
+    [INPUT_FOCUSED_ZONE_TAG] = {"TAG", game_input_update_tag},
+    [INPUT_FOCUSED_ZONE_CASH_OUT_PANEL] = {"CASH_OUT", game_input_update_cash_out},
+    [INPUT_FOCUSED_ZONE_CONSUMABLES] = {"CONSUMABLES", game_input_update_consumables},
+    [INPUT_FOCUSED_ZONE_DECK] = {"DECK", game_input_update_deck},
+    [INPUT_FOCUSED_ZONE_DECK_INFO_CLOSE] = {"DECK_INFO_CLOSE", game_input_update_deck_info_close},
+    [INPUT_FOCUSED_ZONE_DECK_INFO_CARD] = {"DECK_INFO_CARD", game_input_update_deck_info_card},
+    [INPUT_FOCUSED_ZONE_GAME_OVER_PANEL] = {"GAME_OVER", game_input_update_game_over_panel},
+    [INPUT_FOCUSED_ZONE_HAND] = {"HAND", game_input_update_hand_select},
+    [INPUT_FOCUSED_ZONE_HAND_PLAY] = {"HAND_PLAY", game_input_update_hand_play},
+    [INPUT_FOCUSED_ZONE_HAND_DISCARD] = {"HAND_DISCARD", game_input_update_hand_discard},
+    [INPUT_FOCUSED_ZONE_JOKERS] = {"JOKERS", game_input_update_joker},
+    [INPUT_FOCUSED_ZONE_MENU] = {"MENU", game_input_update_menu},
+    [INPUT_FOCUSED_ZONE_BOOSTER_ITEMS] = {"BOOSTER_ITEMS", game_input_update_booster_items},
+    [INPUT_FOCUSED_ZONE_RUN_INFO] = {"RUN_INFO", game_input_update_run_info},
+    [INPUT_FOCUSED_ZONE_RUN_INFO_CLOSE] = {"RUN_INFO_CLOSE", game_input_update_run_info_close},
+    [INPUT_FOCUSED_ZONE_SHOP_BOOSTERS] = {"SHOP_BOOSTERS", game_input_update_shop_boosters},
+    [INPUT_FOCUSED_ZONE_SHOP_NEXT_ROUND] = {"SHOP_NEXT", game_input_update_shop_next_round},
+    [INPUT_FOCUSED_ZONE_SHOP_REROLL] = {"SHOP_REROLL", game_input_update_shop_reroll},
+    [INPUT_FOCUSED_ZONE_SHOP_SINGLES] = {"SHOP_SINGLES", game_input_update_shop_singles},
+    [INPUT_FOCUSED_ZONE_SHOP_VOUCHER] = {"SHOP_VOUCHER", game_input_update_shop_voucher},
+    [INPUT_FOCUSED_ZONE_SORT_HAND_RANK] = {"SORT_RANK", game_input_update_sort_rank},
+    [INPUT_FOCUSED_ZONE_SORT_HAND_SUIT] = {"SORT_SUIT", game_input_update_sort_suit},
+    [INPUT_FOCUSED_ZONE_YOU_WIN_PANEL] = {"YOU_WIN", game_input_update_you_win_panel},
+    [INPUT_FOCUSED_ZONE_BLIND_REROLL] = {"BLIND_REROLL", game_input_update_blind},
+    [INPUT_FOCUSED_ZONE_MENU_NEW_RUN] = {"MENU_NEW_RUN", game_input_update_menu},
+    [INPUT_FOCUSED_ZONE_RUN_SETUP] = {"RUN_SETUP", game_input_update_nop},
 };
 
 _Static_assert(sizeof(g_input_table) / sizeof(g_input_table[0]) == INPUT_FOCUSED_ZONE_COUNT,

@@ -140,6 +140,27 @@ static void test_seed_money_plus_cap(void)
     printf("PASS: Seed Money+, wealth 120 → base $20, Moon $20\n");
 }
 
+/* #2932: Money Tree's unlock condition is 10 consecutive rounds where the
+ * interest payout hits the cap (state_events.lua:1190-1204). CASHOUT_INTEREST
+ * updates the career streak (and resets it on a sub-cap round). */
+static void test_interest_cap_streak_unlocks_money_tree(void) {
+    reset_state();
+    setup_cashout(50); // default cap 25 -> capped
+    g_profiles[0].interest_cap_streak = 9;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_interest == 5);
+    assert(g_profiles[0].interest_cap_streak == 10);
+    assert(game_voucher_unlocked(VOUCHER_TYPE_SEED_MONEY_PLUS) == true);
+
+    reset_state();
+    setup_cashout(10); // below the $25 cap -> resets streak
+    g_profiles[0].interest_cap_streak = 7;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_interest == 2);
+    assert(g_profiles[0].interest_cap_streak == 0);
+    printf("PASS: interest cap streak increments/resets and unlocks Money Tree\n");
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
  *  #2317: Anaglyph Deck — Double Tag after each BOSS blind, not at run start
  *
@@ -194,13 +215,165 @@ static void test_anaglyph_boss_tag(void) {
     printf("PASS: Anaglyph boss→1 Double Tag, small→0, non-anaglyph boss→0\n");
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+ *  #2927: Cloud 9 pays $1 per rank 9 in full deck at end of round
+ *  Reference: game.lua:449 config extra = 1; card.lua:1663-1665
+ *  calculate_dollar_bonus; card.lua:4193-4198 nine_tally (Stone 9 excluded
+ *  because get_id() returns >100 for Stone).
+ * ═══════════════════════════════════════════════════════════════════════ */
+static void test_cloud_9_end_of_round_money(void) {
+    static struct Card cards[4];
+    memset(cards, 0, sizeof(cards));
+    cards[0].rank = CARD_RANK_9;
+    cards[0].suit = CARD_SUIT_HEARTS;
+    cards[1].rank = CARD_RANK_9;
+    cards[1].suit = CARD_SUIT_CLUBS;
+    cards[2].rank = CARD_RANK_9;
+    cards[2].suit = CARD_SUIT_SPADES;
+    cards[2].enhancement = CARD_ENHANCEMENT_STONE;
+    cards[3].rank = CARD_RANK_8;
+    cards[3].suit = CARD_SUIT_DIAMONDS;
+
+    reset_state();
+    setup_cashout(0);
+    for (int i = 0; i < 4; i++)
+        g_game_state.full_deck.cards[i] = &cards[i];
+    g_game_state.full_deck.card_count = 4;
+    int idx = add_joker(JOKER_TYPE_CLOUD_9);
+    g_game_state.jokers.jokers[idx].param1 = 1;
+
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_jokers == 2); /* two non-Stone 9s * $1 */
+
+    /* Debuffed Cloud 9 pays nothing (calculate_dollar_bonus returns early). */
+    reset_state();
+    setup_cashout(0);
+    for (int i = 0; i < 4; i++)
+        g_game_state.full_deck.cards[i] = &cards[i];
+    g_game_state.full_deck.card_count = 4;
+    idx = add_joker(JOKER_TYPE_CLOUD_9);
+    g_game_state.jokers.jokers[idx].param1 = 1;
+    g_game_state.jokers.jokers[idx].debuffed = true;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_jokers == 0);
+    printf("PASS: Cloud 9 pays $2 for two real 9s (Stone excluded); debuffed $0\n");
+}
+
+/* #2928: Satellite pays $1 per unique Planet type used this run, and a
+ * debuffed Satellite pays nothing (card.lua:1669, game.lua:520). */
+static void test_satellite_unique_planets_and_debuff(void) {
+    reset_state();
+    setup_cashout(0);
+    add_joker(JOKER_TYPE_SATELLITE);
+    g_game_state.run_planets_used = (uint16_t)((1u << PLANET_TYPE_MERCURY) | (1u << PLANET_TYPE_VENUS));
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_satellite == 2);
+
+    reset_state();
+    setup_cashout(0);
+    int sat = add_joker(JOKER_TYPE_SATELLITE);
+    g_game_state.jokers.jokers[sat].param1 = (1 << PLANET_TYPE_MERCURY); /* saved mirror */
+    g_game_state.run_planets_used = 0;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_satellite == 1);
+
+    reset_state();
+    setup_cashout(0);
+    sat = add_joker(JOKER_TYPE_SATELLITE);
+    g_game_state.jokers.jokers[sat].debuffed = true;
+    g_game_state.run_planets_used = (uint16_t)((1u << PLANET_TYPE_MERCURY) | (1u << PLANET_TYPE_VENUS));
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_satellite == 0);
+    printf("PASS: Satellite $1/unique planet, mask round-trip, debuffed pays 0\n");
+}
+
+static void test_golden_joker_rocket_and_reserved_parking(void) {
+    reset_state();
+    setup_cashout(0);
+    add_joker(JOKER_TYPE_GOLDEN_JOKER);
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_golden == 4);
+
+    reset_state();
+    setup_cashout(0);
+    int r = add_joker(JOKER_TYPE_ROCKET);
+    g_game_state.jokers.jokers[r].param1 = 1;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_rocket == 1);
+
+    /* #2934: Reserved Parking is a held scoring effect, not a cashout row. */
+    static struct Card faces[4];
+    memset(faces, 0, sizeof(faces));
+    for (int i = 0; i < 4; i++) {
+        faces[i].rank = CARD_RANK_KING;
+        faces[i].suit = CARD_SUIT_HEARTS;
+    }
+    reset_state();
+    setup_cashout(0);
+    game_util_rng_seed(7);
+    g_game_state.hand.card_count = 4;
+    for (int i = 0; i < 4; i++)
+        g_game_state.hand.cards[i] = &faces[i];
+    add_joker(JOKER_TYPE_RESERVED_PARKING);
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_jokers == 0);
+
+    /* #2934: Gold Seal pays while scored, never at cashout for a held card. */
+    static struct Card gold_held;
+    memset(&gold_held, 0, sizeof(gold_held));
+    gold_held.rank = CARD_RANK_5;
+    gold_held.suit = CARD_SUIT_HEARTS;
+    gold_held.seal = CARD_SEAL_GOLD;
+    reset_state();
+    setup_cashout(0);
+    g_game_state.hand.card_count = 1;
+    g_game_state.hand.cards[0] = &gold_held;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_jokers == 0);
+
+    printf("PASS: Golden Joker $4; Rocket $1; Reserved Parking/Gold Seal not cashout rows\n");
+}
+
+static void test_boss_showdown_reward_and_cleanup(void) {
+    /* Showdown bosses pay $8; regular bosses $5 (P_BLINDS dollars). */
+    reset_state();
+    setup_cashout(0);
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_VIOLET_VESSEL;
+    g_game_state.all_cards.card_count = 1;
+    g_game_state.all_cards.cards[0].played_this_ante = true;
+    g_game_state.full_deck.card_count = 1;
+    g_game_state.full_deck.cards[0] = &g_game_state.all_cards.cards[0];
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_blind == 8);
+    assert(g_game_state.cashout.cash_out_value == 8);
+    assert(g_game_state.economy.wealth == 8);
+    /* Boss defeat cleanup ran before the shop transition. */
+    assert(g_game_state.boss.current_boss == BOSS_TYPE_NONE);
+    assert(!g_game_state.all_cards.cards[0].played_this_ante);
+
+    reset_state();
+    setup_cashout(0);
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_WALL;
+    run_event(AUTOMATED_EVENT_CASH_OUT);
+    assert(g_game_state.cashout.cash_out_blind == 5);
+    assert(g_game_state.cashout.cash_out_value == 5);
+    printf("PASS: cashout pays $8 for a Showdown boss, $5 regular, and clears boss state\n");
+}
+
 int main(void)
 {
     printf("test_events_cashout (#1274)\n");
     test_no_voucher_baseline();
     test_seed_money_cap();
     test_seed_money_plus_cap();
+    test_interest_cap_streak_unlocks_money_tree();
     test_anaglyph_boss_tag();
+    test_cloud_9_end_of_round_money();
+    test_satellite_unique_planets_and_debuff();
+    test_golden_joker_rocket_and_reserved_parking();
+    test_boss_showdown_reward_and_cleanup();
     remove("profile1.dat");
     printf("OK: cashout interest caps\n");
     return 0;

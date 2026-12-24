@@ -65,6 +65,14 @@ static void reset_state(void)
     g_current_speedup = 1.0f;
     g_game_state.economy.joker_slots = 5;
     g_game_state.economy.consumable_slots = 2;
+    /* Reference game.lua:1990-2001 initial hand table (s_chips/s_mult, level 1). */
+    static const int s_chips[GAME_POKER_HAND_COUNT] = {0, 5, 10, 20, 30, 30, 35, 40, 60, 100, 120, 140, 160};
+    static const int s_mult[GAME_POKER_HAND_COUNT] = {0, 1, 2, 2, 3, 4, 4, 4, 7, 8, 12, 14, 16};
+    for (int h = 0; h < GAME_POKER_HAND_COUNT; h++) {
+        g_game_state.poker_hands.poker_hand_base_chips[h] = s_chips[h];
+        g_game_state.poker_hands.poker_hand_base_mult[h] = s_mult[h];
+        g_game_state.poker_hands.poker_hand_level[h] = 1;
+    }
     game_util_rng_seed(42);
 }
 
@@ -122,7 +130,7 @@ static const struct planet_expect kPlanets[] = {
     {PLANET_TYPE_MERCURY, "Mercury", GAME_POKER_HAND_PAIR, 1, 15},
     {PLANET_TYPE_URANUS, "Uranus", GAME_POKER_HAND_TWO_PAIR, 1, 20},
     {PLANET_TYPE_VENUS, "Venus", GAME_POKER_HAND_THREE_OF_A_KIND, 2, 20},
-    {PLANET_TYPE_SATURN, "Saturn", GAME_POKER_HAND_STRAIGHT, 4, 30},
+    {PLANET_TYPE_SATURN, "Saturn", GAME_POKER_HAND_STRAIGHT, 3, 30},
     {PLANET_TYPE_JUPITER, "Jupiter", GAME_POKER_HAND_FLUSH, 2, 15},
     {PLANET_TYPE_EARTH, "Earth", GAME_POKER_HAND_FULL_HOUSE, 2, 25},
     {PLANET_TYPE_MARS, "Mars", GAME_POKER_HAND_FOUR_OF_A_KIND, 3, 30},
@@ -269,6 +277,80 @@ static void test_planet_table(void) {
            sizeof(kPlanets) / sizeof(kPlanets[0]));
 }
 
+/* #2930: level_up_hand derives chips/mult from the level, never by adding a
+ * stale approximation. Pin both the literal level-1 table and the level-2
+ * values for representative growth rates (reference game.lua:1990-2001,
+ * functions/common_events.lua:464-468). */
+static void test_poker_hand_level_formula(void) {
+    reset_state();
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_HIGH_CARD] == 5);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_HIGH_CARD] == 1);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_STRAIGHT] == 30);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT] == 4);
+
+    /* Straight level 2: chips 30 + 30 = 60, mult 4 + 3 = 7. */
+    g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_STRAIGHT] = 1;
+    game_util_level_up_hand(GAME_POKER_HAND_STRAIGHT, 1);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_STRAIGHT] == 2);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_STRAIGHT] == 60);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT] == 7);
+
+    /* Flush Five level 3: chips 160 + 2*50 = 260, mult 16 + 2*3 = 22. */
+    g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_FLUSH_FIVE] = 1;
+    game_util_level_up_hand(GAME_POKER_HAND_FLUSH_FIVE, 2);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_FLUSH_FIVE] == 3);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_FLUSH_FIVE] == 260);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_FLUSH_FIVE] == 22);
+
+    /* Level down recomputes, it does not subtract a fixed approximation:
+     * Straight level 1 back from level 2 restores chips 30, mult 4. */
+    game_util_level_up_hand(GAME_POKER_HAND_STRAIGHT, -1);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_STRAIGHT] == 1);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_STRAIGHT] == 30);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_STRAIGHT] == 4);
+    printf("  PASS: level_up_hand derives chips/mult from level (Straight/Flush Five)\n");
+}
+
+/* #2930: a used Planet records its type in the run-wide unique mask, mirrors
+ * it into every held Satellite's saved param, and triggers non-debuffed real
+ * Constellation copies (+0.1x stored as +10 per Planet used). */
+static void test_planet_run_mask_and_joker_hooks(void) {
+    reset_state();
+    g_game_state.jokers.joker_count = 3;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_SATELLITE;
+    g_game_state.jokers.jokers[0].param1 = 0;
+    g_game_state.jokers.jokers[1].type = JOKER_TYPE_CONSTELLATION;
+    g_game_state.jokers.jokers[1].param1 = 100;
+    g_game_state.jokers.jokers[2].type = JOKER_TYPE_CONSTELLATION;
+    g_game_state.jokers.jokers[2].param1 = 100;
+    g_game_state.jokers.jokers[2].debuffed = true;
+
+    setup_planet(PLANET_TYPE_MARS);
+    run_event(AUTOMATED_EVENT_USE_PLANET);
+    assert(g_game_state.run_planets_used == (1u << PLANET_TYPE_MARS));
+    assert(g_game_state.jokers.jokers[0].param1 == (1u << PLANET_TYPE_MARS));
+    assert(g_game_state.jokers.jokers[1].param1 == 110);
+    assert(g_game_state.jokers.jokers[2].param1 == 100); /* debuffed copy */
+
+    setup_planet(PLANET_TYPE_VENUS);
+    run_event(AUTOMATED_EVENT_USE_PLANET);
+    assert(g_game_state.run_planets_used == ((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_VENUS)));
+    assert(g_game_state.jokers.jokers[0].param1 == (int)((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_VENUS)));
+    assert(g_game_state.jokers.jokers[1].param1 == 120);
+
+    /* Reusing a planet does not increase the unique-planet count. */
+    /* Hint reads the run-global mask, not a possibly stale joker param. */
+    g_game_state.jokers.jokers[0].param1 = 0;
+    char hint[32];
+    game_util_get_joker_hint_value(&g_game_state.jokers.jokers[0], hint, sizeof(hint));
+    assert(strcmp(hint, "2") == 0);
+
+    setup_planet(PLANET_TYPE_MARS);
+    run_event(AUTOMATED_EVENT_USE_PLANET);
+    assert(g_game_state.run_planets_used == ((1u << PLANET_TYPE_MARS) | (1u << PLANET_TYPE_VENUS)));
+    printf("  PASS: Planet run mask, Satellite mirror, Constellation non-debuffed hook\n");
+}
+
 /* Dispatch is wired: the id the game queues reaches this handler. */
 static void test_planet_dispatch(void) {
     assert(g_automated_event_types[AUTOMATED_EVENT_USE_PLANET].func == automated_event_use_planet);
@@ -281,11 +363,13 @@ int main(void) {
     printf("\n─ Planet family — automated_event_use_planet ─\n");
     test_planet_dispatch();
     test_planet_table();
+    test_poker_hand_level_formula();
     test_planet_upgrades_its_own_hand();
     test_planet_does_not_bleed_across_hands();
     test_planet_levels_stack();
     test_planet_unhandled_zone_is_noop();
     test_planet_from_shop_single();
+    test_planet_run_mask_and_joker_hooks();
 
     printf("\nOK: consumable effects driven through the shipping handlers\n");
     return 0;

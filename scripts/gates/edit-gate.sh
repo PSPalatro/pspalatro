@@ -96,6 +96,13 @@ elapsed() { echo $(( $(date +%s) - START )); }
 remaining() { echo $(( DEADLINE - $(date +%s) )); }
 say() { printf '%s\n' "$*" | tee -a "$REPORT"; }
 
+# Host tools need Python 3.11+ with Pillow. Fail here with an actionable message
+# rather than later as a missing map or an asset warning from make.
+if ! bash scripts/check-python-env.sh --quiet; then
+    say "verdict: could-not-audit — Python 3.11+ with Pillow is required (see error above)"
+    exit 2
+fi
+
 say "# edit gate — $(date '+%Y-%m-%d %H:%M:%S')"
 say "# budget ${BUDGET}s"
 
@@ -164,10 +171,14 @@ fi
 
 BUILD_NEEDED=0
 GAPS=""
+ALLOWLISTED=""
 SUITES=""
-while IFS='|' read -r path build suites gap; do
+while IFS='|' read -r path build suites gap allowed_reason; do
     [ "$build" = "1" ] && BUILD_NEEDED=1
     [ "$gap" = "1" ] && GAPS="$GAPS$path"$'\n'
+    if [ -n "$allowed_reason" ]; then
+        ALLOWLISTED="$ALLOWLISTED$path — $allowed_reason"$'\n'
+    fi
     if [ -n "$suites" ]; then
         SUITES="$SUITES,$suites"
     fi
@@ -183,6 +194,11 @@ say "suites: $(printf '%s' "$SUITES" | wc -w | tr -d ' ')"
 HEADERS=$(cut -f1 "$RESOLVED" | grep -cE '\.(h|hpp)$' || true)
 if [ "${HEADERS:-0}" -gt 0 ]; then
     say "headers: $HEADERS — build only; no suite names a header, and there is no include graph"
+fi
+
+if [ -n "$ALLOWLISTED" ]; then
+    say "known uncovered (allowlisted in tests/gates/path-map.overlay.toml):"
+    printf '%s' "$ALLOWLISTED" | sed '/^$/d;s/^/  /' | tee -a "$REPORT"
 fi
 
 if [ -n "$GAPS" ]; then

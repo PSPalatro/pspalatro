@@ -52,7 +52,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 UNIT = HERE
 REPO = HERE.parent.parent
 
-HEADER = "../../build/generated/tex_geometry.h"
+HEADER = "../../build/host-gen/generated/tex_geometry.h"
 SIDEBAR_C = "../../src/ui/sidebar.c"
 GENERATOR = "build_textures.py"
 
@@ -140,7 +140,7 @@ def database() -> dict[str, list[str]]:
 
 def declares_header(prereqs: list[str]) -> bool:
     """The header under any relative spelling (`../../build/generated/…`)."""
-    want = "build/generated/" + HEADER.rsplit("/", 1)[-1]
+    want = "build/host-gen/generated/" + HEADER.rsplit("/", 1)[-1]
     return any(p.endswith(want) for p in prereqs)
 
 

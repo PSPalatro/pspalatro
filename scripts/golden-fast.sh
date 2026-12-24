@@ -6,11 +6,11 @@
 # list per screen, and a screen runs when the branch touches one of its files.
 # Two backstops keep a scoped run honest:
 #
-#   1. Shared-infra list — the files that move every screen at once. It lives in
-#      tests/integration/golden/golden.json (`shared_infra`), not here, so the
-#      scope and the fixtures check read one definition (#2565). A diff touching
-#      any of them — or adding a new src/*.c|h, which no screen declares — runs
-#      the FULL sweep. #2247 proved a ui.c change needs all 25.
+#   1. Shared-infra closure — files listed in tests/integration/golden/golden.json
+#      (`shared_infra`) claim only the screens whose frame closure reaches them
+#      (#2602). Global headers still claim all 25; an unreachable shared file
+#      claims none. Adding a new src/*.c|h, which no screen declares, still runs
+#      the FULL sweep.
 #   2. Core set — menu/ingame/shop/blinds/cashout always run, as the net for
 #      the map's blind spots.
 #
@@ -35,7 +35,9 @@
 # touches nothing outside docs/ cannot move a frame, so it compares zero
 # screens instead of paying for the five-screen core set. The predicate is
 # conservative: any path outside docs/ — and any doubt — falls through to the
-# normal scoping.
+# normal scoping. #2567 narrows it: a docs-only diff that still changes the
+# derived build number (the commit count) does move the build-number screens
+# named in golden.json, so it is scoped instead of skipped.
 #
 # Usage:
 #   bash scripts/golden-fast.sh [--base <ref>] [--print-only] [--jobs N]
@@ -140,18 +142,30 @@ if ! CHANGED_LIST=$(git diff --name-only "$BASE"..HEAD 2>/dev/null); then
 fi
 UNTRACKED_LIST=$(git ls-files --others --exclude-standard -- src/ | grep -E '\.(c|h)$' || true)
 
+# #2567: compare the derived build number at HEAD with the base. A difference
+# moves the screens golden.json names in `build_number_screens`, even if the
+# diff itself touches only docs.
+BUILD_NUMBER_CHANGED=0
+BASE_BUILD=$(git rev-list --count "$BASE" 2>/dev/null || true)
+HEAD_BUILD=$(git rev-list --count HEAD 2>/dev/null || true)
+if [ -n "$BASE_BUILD" ] && [ -n "$HEAD_BUILD" ] && [ "$BASE_BUILD" != "$HEAD_BUILD" ]; then
+    BUILD_NUMBER_CHANGED=1
+fi
+
 # Docs-only (#2494). A frame is drawn from code; a diff whose every path lives
 # under docs/ cannot move one, so the core-set backstop (which exists for blind
 # spots in the source map) has nothing to protect. The predicate is the branch's
 # committed diff PLUS the working tree (staged, unstaged, untracked), so a dirty
 # src edit never hides behind a committed docs-only diff. Any path outside docs/
-# — or any doubt — falls through to normal scoping.
+# — or any doubt — falls through to normal scoping. #2567: a changed build number
+# still moves the build-number screens, so docs-only is skipped only when the
+# count is unchanged too.
 OUTSIDE_DOCS=$( {
     printf '%s\n' "$CHANGED_LIST"
     git diff --name-only HEAD 2>/dev/null || true
     git ls-files --others --exclude-standard 2>/dev/null || true
 } | awk 'NF && $0 !~ /^docs\// { print; exit }' )
-if [ -z "$OUTSIDE_DOCS" ]; then
+if [ -z "$OUTSIDE_DOCS" ] && [ "$BUILD_NUMBER_CHANGED" = "0" ]; then
     echo "golden-fast: docs-only — 0 screens compared (the diff touches no file a frame is drawn from)"
     echo "golden-fast-scope: nothing compared — docs-only diff (no screen declares a docs/ path)"
     verdict_emit check-golden-fast 0 "mode=docs-only" "screens=0"
@@ -168,66 +182,68 @@ if ! golden_require_record "golden-fast"; then
     exit "$GOLDEN_NOT_RECORDED_RC"
 fi
 
-# Shared infra lives in the map (#2565): one definition, read here and by
-# tests/unit/check_golden_fixtures.py. An absent list does NOT fail: no file is exempt,
-# and the diff then runs whatever the leftovers below pull in (the core set always
-# runs). Say so rather than claiming a check that is not there.
-DENY=$(python3 -c "
-import json
-doc = json.load(open('tests/integration/golden/golden.json'))
-print(' '.join(doc.get('shared_infra') or []))
-" 2>/dev/null)
-[ -n "$DENY" ] || echo "golden-fast: the record declares no shared_infra list — no file is exempt from the scope"
-
-deny_hit=""
-for f in $CHANGED_LIST; do
-    for d in $DENY; do
-        if [ "$f" = "$d" ]; then
-            deny_hit="$f"
-            break 2
-        fi
-    done
-done
-if [ -n "$deny_hit" ]; then
-    echo "golden-fast: $deny_hit is shared infra (deny-list) — running the FULL sweep."
-    echo "golden-fast-scope: all screens — $deny_hit is shared draw infra (every screen can move)"
-    [ "$PRINT_ONLY" = "1" ] && { verdict_emit check-golden-fast 0 "mode=print-only"; exit 0; }
-    run_sweep --jobs "$JOBS"
+# #2602: one scope rule for both golden paths. golden-scope.sh closes
+# shared_infra by the same frame-source closure the fixture checker uses, so a
+# shared file only claims the screens that reach it (a global header still
+# claims all 25, an unreachable shared file claims none). The compare path adds
+# its core backstop explicitly.
+#
+# #2682: src/main.c is the unity root — it reaches every screen through the
+# frame closure — but a diff that only changes logging/exit plumbing there
+# cannot move a frame. Keep the FULL sweep only when changed lines touch unity
+# includes or draw/text/frame code; otherwise drop main.c from the changed set
+# (and let the diff-scoped set + core backstop run). Conservatively, any doubt
+# keeps the FULL sweep.
+main_c_needs_full_sweep() {
+    local diff
+    diff=$(git diff -U0 "$BASE"..HEAD -- src/main.c 2>/dev/null) || return 0
+    printf '%s\n' "$diff" | python3 -c '
+import re, sys
+risky = re.compile(
+    r"#\s*include|game_draw|graphics_|draw_|font|text|render|screen|stage|ui_|"
+    r"game_init|game_run_frame|init_more_stuff|archive_open|assetpoc|"
+    r"RENDER_TEST|FRAMEBUFFER_DUMP|INGAME_DUMP|BG_TUNE_SWEEP|playthrough|bg_tune",
+    re.I,
+)
+for line in sys.stdin:
+    if line.startswith(("+++", "---")):
+        continue
+    if not line or line[0] not in "+-":
+        continue
+    if risky.search(line[1:]):
+        sys.exit(0)
+sys.exit(1)
+'
+}
+if printf '%s\n' "$CHANGED_LIST" | grep -qx 'src/main.c'; then
+    if main_c_needs_full_sweep; then
+        echo "golden-fast: src/main.c changed in unity includes/draw/text code — running the FULL sweep."
+        echo "golden-fast-scope: all screens — src/main.c is shared draw infra (every screen can move)"
+        [ "$PRINT_ONLY" = "1" ] && { verdict_emit check-golden-fast 0 "mode=print-only"; exit 0; }
+        run_sweep --jobs "$JOBS"
+    else
+        echo "golden-fast: src/main.c changed outside unity includes/draw/text code — keeping the diff-scoped set."
+        CHANGED_LIST=$(printf '%s\n' "$CHANGED_LIST" | sed '/^src\/main\.c$/d')
+    fi
 fi
-if [ -n "$UNTRACKED_LIST" ]; then
-    echo "golden-fast: untracked src file(s), no screen declares them — running the FULL sweep."
-    printf '  %s\n' $UNTRACKED_LIST
-    # shellcheck disable=SC2086  # one word per line, deliberately split
-    echo "golden-fast-scope: all screens — untracked src file(s): $(printf '%s ' $UNTRACKED_LIST)"
-    [ "$PRINT_ONLY" = "1" ] && { verdict_emit check-golden-fast 0 "mode=print-only"; exit 0; }
-    run_sweep --jobs "$JOBS"
-fi
 
-# Diff ∩ sources, in GOLDEN_ALL_SCREENS order (deterministic, not diff order),
-# plus the always-run core set. Python for JSON; the Makefile list stays the
-# single definition of order (sweep.sh reads it the same way).
-SCREENS=$(printf '%s\n' "$CHANGED_LIST" | python3 -c "
-import json, sys
-changed = {l.strip() for l in sys.stdin if l.strip()}
-doc = json.load(open('tests/integration/golden/golden.json'))
-screens = doc['screens'] if isinstance(doc, dict) and 'screens' in doc else doc[0]['screens']
-order = '''$(sed -n 's/^GOLDEN_ALL_SCREENS[[:space:]]*?*=[[:space:]]*//p' Makefile | head -1)'''.split()
-core = {'menu', 'ingame', 'shop', 'blinds', 'cashout'}
-want, why = [], {}
-for pair in order:
-    name = pair.split(':')[0]
-    hits = sorted(set(screens[name].get('sources', [])) & changed)
-    if name in core or hits:
-        want.append(pair)
-        why[name] = hits
-print(' '.join(want))
-for pair in want:
-    name = pair.split(':')[0]
-    if why[name]:
-        print(f'golden-fast-scope: {pair} declared source(s) changed: {\", \".join(why[name])}', file=sys.stderr)
-    else:
-        print(f'golden-fast-scope: {pair} CORE SET — no declared source changed (backstop)', file=sys.stderr)
-")
+CHANGED_SCOPE_FILE=$(mktemp)
+UNTRACKED_SCOPE_FILE=$(mktemp)
+SCOPE_ERR=$(mktemp)
+trap 'rm -f "$CHANGED_SCOPE_FILE" "$UNTRACKED_SCOPE_FILE" "$SCOPE_ERR"' EXIT
+printf '%s\n' "$CHANGED_LIST" > "$CHANGED_SCOPE_FILE"
+printf '%s\n' "$UNTRACKED_LIST" > "$UNTRACKED_SCOPE_FILE"
+SCREENS=$(bash scripts/golden-scope.sh --changed-file "$CHANGED_SCOPE_FILE" \
+    --untracked-file "$UNTRACKED_SCOPE_FILE" --base "$BASE" --core 2>"$SCOPE_ERR")
+SCOPE_RC=$?
+if [ -s "$SCOPE_ERR" ]; then
+    sed 's/^golden-scope:/golden-fast-scope:/' "$SCOPE_ERR" >&2
+fi
+if [ "$SCOPE_RC" -ne 0 ]; then
+    echo "ERROR: golden-scope failed (rc=$SCOPE_RC)" >&2
+    verdict_emit check-golden-fast 2 "reason=scope-failed"
+    exit 2
+fi
 [ -n "$SCREENS" ] || {
     echo "ERROR: empty screen set — GOLDEN_ALL_SCREENS unreadable?" >&2
     verdict_emit check-golden-fast 2 "reason=empty-screen-set"

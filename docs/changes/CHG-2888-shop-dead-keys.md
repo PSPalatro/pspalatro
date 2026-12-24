@@ -7,7 +7,7 @@ tags: [shop,input,navigation]
 
 # CHG-2888-shop-dead-keys
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2888
+Issue: https://github.com/scotthawes/PSP-latro/issues/2888
 
 ## The fault
 

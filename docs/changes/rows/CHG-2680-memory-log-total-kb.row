@@ -1,0 +1,1 @@
+| 2680 | CHG-2680-memory-log-total-kb.md | Remove the hardcoded total_kb memory log field and pin its absence (#2680) | build agent | 2026-12-24 |

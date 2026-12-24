@@ -56,6 +56,14 @@ TEXTUAL_INCLUDES = {
     # #2873: test_cashout_components.c includes ui_cashout.c, and names it only as
     # a prerequisite — same shape as ui_settings.c above, same reason.
     "src/ui/ui_cashout.c": ["test_cashout_components"],
+    # #2928: src/util_joker.c is unity-included from src/game_util.c
+    # (`#include "util_joker.c"`), so suites that exercise its Blueprint/
+    # Brainstorm resolution and passive queries link it through game_util.c
+    # rather than naming the file in *_SRCS. Name the suites that pin the
+    # #2928 changes so the edit gate does not report a false coverage gap.
+    "src/util_joker.c": ["test_card_effect_audit", "test_game_util",
+                         "test_events_score", "test_events_cashout",
+                         "test_game_shop"],
 }
 
 

@@ -10,13 +10,14 @@ bool game_buy_booster() {
     if (hi < 0 || hi >= g_game_state.shop.booster_count || !g_game_state.shop.boosters[hi].available)
         return false;
     struct BoosterPack *booster = &(g_game_state.shop.boosters[hi].booster);
-    if (!game_util_can_buy(game_util_get_booster_price(booster)))
+    int price = booster->couponed ? 0 : game_util_get_booster_price(booster);
+    if (!game_util_can_buy(price))
         return false;
-    debug_log_shop("buy_booster", booster->type, booster->size, booster->size >= 0 ? "booster" : "?",
-                   game_util_get_booster_price(booster), g_game_state.economy.wealth);
+    debug_log_shop("buy_booster", booster->type, booster->size, booster->size >= 0 ? "booster" : "?", price,
+                   g_game_state.economy.wealth);
     audio_play_sfx(SFX_PAPER, 0.5f);
-    // #824: buying a booster pack marks it discovered in the collection.
-    game_mark_booster_discovered(booster->type, booster->size);
+    // #824/#2976: buying a booster pack marks its exact art variant discovered.
+    game_mark_booster_variant_discovered(booster->type, booster->size, booster->image);
     automated_event_push(AUTOMATED_EVENT_OPEN_BOOSTER, 0);
     return true;
 }
@@ -28,48 +29,88 @@ bool game_shop_buy_highlighted_item(bool use_item) {
     if (hi < 0 || hi >= g_game_state.shop.total_items || !g_game_state.shop.items[hi].available)
         return false;
 
-    // Coupon Tag: first purchase free
-    bool coupon_used = false;
-    if (g_game_state.modifiers.coupon_active) {
-        g_game_state.modifiers.coupon_active = false;
-        coupon_used = true;
-    }
+    struct Item *item = &g_game_state.shop.items[hi];
+    // Coupon Tag marks the shop's singles couponed (tag.lua:447-465); a
+    // couponed item keeps its $0 price for the whole shop, not one purchase.
+    bool coupon = item->couponed;
 
-    if (g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].type == ITEM_TYPE_JOKER) {
-        if (g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].info.joker.edition !=
-                CARD_EDITION_NEGATIVE &&
-            !game_util_is_joker_slot_available())
+    if (item->type == ITEM_TYPE_JOKER) {
+        if (item->info.joker.edition != CARD_EDITION_NEGATIVE && !game_util_is_joker_slot_available())
             return false;
 
-        struct Joker *joker = &(g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].info.joker);
-
-        if (!coupon_used && !game_util_can_buy(game_util_get_joker_buy_price(joker)))
+        struct Joker *joker = &item->info.joker;
+        int price = game_util_get_joker_buy_price(joker);
+        int pay = coupon ? 0 : price;
+        if (!game_util_can_buy(pay))
             return false;
-
-        if (!coupon_used) {
-            int p = game_util_get_joker_buy_price(joker);
-            g_game_state.economy.wealth -= p;
-            g_game_state.stats.money_spent += p;
-        }
+        g_game_state.economy.wealth -= pay;
+        g_game_state.stats.money_spent += pay;
+        game_profile_record_shop_spend(pay);
         audio_play_sfx(SFX_COIN, 0.4f);
 
         // L-trigger on joker: just buy it (jokers have no "use" effect)
-        g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].available = false;
+        item->available = false;
         automated_event_set(AUTOMATED_EVENT_BUY_JOKER, 0);
 
         return true;
-    } else if (g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].type == ITEM_TYPE_PLANET) {
+    } else if (item->type == ITEM_TYPE_CARD) {
+        // Magic Trick / Illusion shop playing cards (button_callbacks.lua:2367-
+        // 2373): no slot check, pays the card cost (edition included), adds the
+        // card to the full deck + playing_cards, triggers Hologram, increments
+        // c_playing_cards_bought and cards_purchased.
+        if (g_game_state.all_cards.card_count >= MAX_CARDS)
+            return false;
+        struct Card *shop_card = &item->info.card;
+        int price = game_util_get_card_buy_price(shop_card);
+        int pay = coupon ? 0 : price;
+        if (!game_util_can_buy(pay))
+            return false;
+        g_game_state.economy.wealth -= pay;
+        g_game_state.stats.money_spent += pay;
+        game_profile_record_shop_spend(pay);
+        audio_play_sfx(SFX_COIN, 0.4f);
+
+        struct Card *new_card = game_set_new_card();
+        if (!new_card)
+            return false;
+        memset(new_card, 0, sizeof(*new_card));
+        new_card->rank = shop_card->rank;
+        new_card->suit = shop_card->suit;
+        new_card->extra_chips = 0;
+        new_card->enhancement = shop_card->enhancement;
+        new_card->edition = shop_card->edition;
+        new_card->seal = shop_card->seal;
+        new_card->debuffed = false;
+        new_card->played_this_ante = false;
+        new_card->selected = false;
+        new_card->forced_selection = false;
+        new_card->facing = false;
+        game_init_draw_object(&new_card->draw);
+        game_add_card_to_full_deck(new_card);
+        if (new_card->enhancement == CARD_ENHANCEMENT_GOLD)
+            g_joker_types[JOKER_TYPE_GOLDEN_TICKET].enabled = true;
+        else if (new_card->enhancement == CARD_ENHANCEMENT_LUCKY)
+            g_joker_types[JOKER_TYPE_LUCKY_CAT].enabled = true;
+        game_mark_card_mods_discovered(new_card);
+        g_game_state.stats.cards_purchased++;
+        game_profile_record_playing_card_bought();
+
+        item->available = false;
+        g_game_state.shop.item_count--;
+        game_focus_shop_after_action();
+        return true;
+    } else if (item->type == ITEM_TYPE_PLANET) {
         if (!use_item && !game_util_is_consumable_slot_available())
             return false;
 
-        struct Planet *planet = &(g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].info.planet);
-
-        if (!game_util_can_buy(game_util_get_planet_buy_price(planet)))
+        struct Planet *planet = &item->info.planet;
+        int price = game_util_get_planet_buy_price(planet);
+        int pay = coupon ? 0 : price;
+        if (!game_util_can_buy(pay))
             return false;
-
-        int pp = game_util_get_planet_buy_price(planet);
-        g_game_state.economy.wealth -= pp;
-        g_game_state.stats.money_spent += pp;
+        g_game_state.economy.wealth -= pay;
+        g_game_state.stats.money_spent += pay;
+        game_profile_record_shop_spend(pay);
         audio_play_sfx(SFX_COIN, 0.4f);
         {
             int s = g_settings.profile;
@@ -77,78 +118,59 @@ bool game_shop_buy_highlighted_item(bool use_item) {
                 g_profiles[s].planets_bought++;
         }
 
-        g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].available = false;
+        item->available = false;
         if (!use_item)
             automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
         if (use_item)
             automated_event_set(AUTOMATED_EVENT_USE_PLANET, 0);
 
         return true;
-    } else if (g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].type == ITEM_TYPE_TAROT) {
+    } else if (item->type == ITEM_TYPE_TAROT) {
         if (!use_item && !game_util_is_consumable_slot_available())
             return false;
 
-        struct Tarot *tarot = &(g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].info.tarot);
-
-        if (!use_item) {
-            if (!game_util_can_buy(game_util_get_tarot_buy_price(tarot)))
-                return false;
-            int tp = game_util_get_tarot_buy_price(tarot);
-            g_game_state.economy.wealth -= tp;
-            g_game_state.stats.money_spent += tp;
-            audio_play_sfx(SFX_COIN, 0.4f);
-            {
-                int s = g_settings.profile;
-                if (s >= 0 && s < PROFILE_COUNT)
-                    g_profiles[s].tarots_bought++;
-            }
-            g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].available = false;
-            automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
+        struct Tarot *tarot = &item->info.tarot;
+        if (use_item && !game_util_can_tarot_be_used_from(tarot->type, false))
+            return false;
+        int price = game_util_get_tarot_buy_price(tarot);
+        int pay = coupon ? 0 : price;
+        if (!game_util_can_buy(pay))
+            return false;
+        g_game_state.economy.wealth -= pay;
+        g_game_state.stats.money_spent += pay;
+        game_profile_record_shop_spend(pay);
+        audio_play_sfx(SFX_COIN, 0.4f);
+        {
+            int s = g_settings.profile;
+            if (s >= 0 && s < PROFILE_COUNT)
+                g_profiles[s].tarots_bought++;
         }
-
-        if (use_item) {
-            if (!game_util_can_tarot_be_used(tarot->type))
-                return false;
-            if (!game_util_can_buy(game_util_get_tarot_buy_price(tarot)))
-                return false;
-            int tp = game_util_get_tarot_buy_price(tarot);
-            g_game_state.economy.wealth -= tp;
-            g_game_state.stats.money_spent += tp;
-            {
-                int s = g_settings.profile;
-                if (s >= 0 && s < PROFILE_COUNT)
-                    g_profiles[s].tarots_bought++;
-            }
-            audio_play_sfx(SFX_COIN, 0.4f);
+        if (!use_item) {
+            item->available = false;
+            automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
+        } else {
             automated_event_set(AUTOMATED_EVENT_USE_TAROT, 0);
         }
 
         return true;
-    } else if (g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].type == ITEM_TYPE_SPECTRAL) {
+    } else if (item->type == ITEM_TYPE_SPECTRAL) {
+        if (!use_item && !game_util_is_consumable_slot_available())
+            return false;
+        struct Spectral *sp = &item->info.spectral;
+        if (use_item && !game_util_can_spectral_be_used(sp->type))
+            return false;
         int price = game_util_get_spectral_buy_price();
-
+        int pay = coupon ? 0 : price;
+        if (!game_util_can_buy(pay))
+            return false;
+        g_game_state.economy.wealth -= pay;
+        g_game_state.stats.money_spent += pay;
+        game_profile_record_shop_spend(pay);
+        audio_play_sfx(SFX_COIN, 0.4f);
         if (!use_item) {
-            if (!game_util_is_consumable_slot_available())
-                return false;
-            if (!game_util_can_buy(price))
-                return false;
-            g_game_state.economy.wealth -= price;
-            g_game_state.stats.money_spent += price;
-            audio_play_sfx(SFX_COIN, 0.4f);
-            g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].available = false;
+            item->available = false;
             automated_event_set(AUTOMATED_EVENT_BUY_CONSUMABLE, 0);
         } else {
-            // #2817: the tarot branch above has always refused without a target;
-            // this one charged the coins and marked the item sold first, so a
-            // blocked use took the money AND the card. Check before either.
-            struct Spectral *sp = &(g_game_state.shop.items[g_game_state.ui_anim.highlighted_item].info.spectral);
-            if (!game_util_can_spectral_be_used(sp->type))
-                return false;
-            if (!game_util_can_buy(price))
-                return false;
-            g_game_state.economy.wealth -= price;
-            g_game_state.stats.money_spent += price;
-            audio_play_sfx(SFX_COIN, 0.4f);
             // The handler consumes the shelf item when the effect completes, the way
             // the pack path does. Marking it sold here would lose the card if the
             // use were cancelled between dispatch and apply.
@@ -272,22 +294,39 @@ int game_shop_standard_pack_seal(void) {
 }
 
 void game_init_booster_items() {
+    // #2929: stale pack cards from the previous pack must not count as used.
+    memset(g_game_state.shop.booster_items, 0, sizeof(g_game_state.shop.booster_items));
     switch (g_game_state.shop.opened_booster.type) {
     case BOOSTER_PACK_TYPE_ARCANA: {
         int excluded_tarots[200];
         int excluded_tarots_count = 0;
+        int excluded_spectrals[SPECTRAL_TYPE_COUNT];
+        int excluded_spectrals_count = 0;
+        // #2932: reference Arcana pack generation (card.lua:1732-1737) rolls
+        // the Omen Globe 20% replacement per pack card before creating it.
+        bool omen_globe = VOUCHER_HAS_PLUS(VOUCHER_TYPE_CRYSTAL_BALL);
 
         g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 3;
         if (g_game_state.shop.opened_booster.size != BOOSTER_PACK_SIZE_NORMAL)
             g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 5;
         for (int i = 0; i < g_game_state.shop.booster_item_count; i++) {
+            memset(&g_game_state.shop.booster_items[i], 0, sizeof(g_game_state.shop.booster_items[i]));
+            if (omen_globe && game_util_rand(1, 100) <= 20) {
+                g_game_state.shop.booster_items[i].type = ITEM_TYPE_SPECTRAL;
+                g_game_state.shop.booster_items[i].info.spectral.type =
+                    game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
+                g_game_state.shop.booster_items[i].info.spectral.edition = CARD_EDITION_BASE;
+                g_game_state.shop.booster_items[i].info.spectral.extra_value = 0;
+                excluded_spectrals[excluded_spectrals_count++] = g_game_state.shop.booster_items[i].info.spectral.type;
+            } else {
+                g_game_state.shop.booster_items[i].type = ITEM_TYPE_TAROT;
+                g_game_state.shop.booster_items[i].info.tarot.type =
+                    game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
+                g_game_state.shop.booster_items[i].info.tarot.edition = CARD_EDITION_BASE;
+                g_game_state.shop.booster_items[i].info.tarot.extra_value = 0;
+                excluded_tarots[excluded_tarots_count++] = g_game_state.shop.booster_items[i].info.tarot.type;
+            }
             g_game_state.shop.booster_items[i].available = true;
-            g_game_state.shop.booster_items[i].type = ITEM_TYPE_TAROT;
-            g_game_state.shop.booster_items[i].info.tarot.type =
-                game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
-            g_game_state.shop.booster_items[i].info.tarot.edition = CARD_EDITION_BASE;
-
-            excluded_tarots[excluded_tarots_count++] = g_game_state.shop.booster_items[i].info.tarot.type;
         }
         break;
     }
@@ -302,7 +341,7 @@ void game_init_booster_items() {
         if (g_game_state.shop.opened_booster.size != BOOSTER_PACK_SIZE_NORMAL)
             g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 4;
         for (int i = 0; i < g_game_state.shop.booster_item_count; i++) {
-            g_game_state.shop.booster_items[i].available = true;
+            memset(&g_game_state.shop.booster_items[i], 0, sizeof(g_game_state.shop.booster_items[i]));
             g_game_state.shop.booster_items[i].type = ITEM_TYPE_JOKER;
             g_game_state.shop.booster_items[i].info.joker.type =
                 game_util_get_new_joker_type(excluded_joker_types, excluded_joker_types_count, false);
@@ -310,6 +349,7 @@ void game_init_booster_items() {
             game_init_joker(&(g_game_state.shop.booster_items[i].info.joker), true);
 
             excluded_joker_types[excluded_joker_types_count++] = g_game_state.shop.booster_items[i].info.joker.type;
+            g_game_state.shop.booster_items[i].available = true;
         }
         break;
     }
@@ -321,19 +361,29 @@ void game_init_booster_items() {
         if (g_game_state.shop.opened_booster.size != BOOSTER_PACK_SIZE_NORMAL)
             g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 5;
 
-        // Telescope: first planet in celestial pack is the most-played hand's planet
-        // Observatory (Plus): same effect, 4x frequency handled at item generation
+        // #2932: Telescope (card.lua:1739-1757) forces the first Celestial
+        // Pack card to the Planet of the most-played visible poker hand.
+        // G.handlist runs highest-tier first (globals.lua:425-437), so ties
+        // go to the higher hand: scan Flush Five down to High Card with a
+        // strict > tally. No played hand -> no override. Observatory has no
+        // cell here; its X1.5 per held Planet is scored in events_score.c.
         bool telescope_active = (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_TELESCOPE)) != 0;
         int forced_planet = -1;
         if (telescope_active) {
-            int mph = g_game_state.stats.most_played_poker_hand;
-            if (mph > GAME_POKER_HAND_NONE && mph < GAME_POKER_HAND_COUNT) {
-                forced_planet = game_util_get_planet_type_of_poker_hand(mph);
+            int mph = GAME_POKER_HAND_NONE;
+            int tally = 0;
+            for (int h = GAME_POKER_HAND_FLUSH_FIVE; h >= GAME_POKER_HAND_HIGH_CARD; h--) {
+                if (g_game_state.stats.poker_hands_played[h] > tally) {
+                    tally = g_game_state.stats.poker_hands_played[h];
+                    mph = h;
+                }
             }
+            if (mph > GAME_POKER_HAND_NONE)
+                forced_planet = game_util_get_planet_type_of_poker_hand(mph);
         }
 
         for (int i = 0; i < g_game_state.shop.booster_item_count; i++) {
-            g_game_state.shop.booster_items[i].available = true;
+            memset(&g_game_state.shop.booster_items[i], 0, sizeof(g_game_state.shop.booster_items[i]));
             g_game_state.shop.booster_items[i].type = ITEM_TYPE_PLANET;
 
             int pt;
@@ -346,6 +396,7 @@ void game_init_booster_items() {
             g_game_state.shop.booster_items[i].info.planet.edition = CARD_EDITION_BASE;
 
             excluded_planets[excluded_planets_count++] = g_game_state.shop.booster_items[i].info.planet.type;
+            g_game_state.shop.booster_items[i].available = true;
         }
         break;
     }
@@ -357,13 +408,15 @@ void game_init_booster_items() {
         if (g_game_state.shop.opened_booster.size != BOOSTER_PACK_SIZE_NORMAL)
             g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 4;
         for (int i = 0; i < g_game_state.shop.booster_item_count; i++) {
-            g_game_state.shop.booster_items[i].available = true;
+            memset(&g_game_state.shop.booster_items[i], 0, sizeof(g_game_state.shop.booster_items[i]));
             g_game_state.shop.booster_items[i].type = ITEM_TYPE_SPECTRAL;
             g_game_state.shop.booster_items[i].info.spectral.type =
                 game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
             g_game_state.shop.booster_items[i].info.spectral.edition = CARD_EDITION_BASE;
+            g_game_state.shop.booster_items[i].info.spectral.extra_value = 0;
 
             excluded_spectrals[excluded_spectrals_count++] = g_game_state.shop.booster_items[i].info.spectral.type;
+            g_game_state.shop.booster_items[i].available = true;
         }
         break;
     }
@@ -372,13 +425,11 @@ void game_init_booster_items() {
         if (g_game_state.shop.opened_booster.size != BOOSTER_PACK_SIZE_NORMAL)
             g_game_state.shop.booster_total_items = g_game_state.shop.booster_item_count = 5;
         for (int i = 0; i < g_game_state.shop.booster_item_count; i++) {
-            g_game_state.shop.booster_items[i].available = true;
+            memset(&g_game_state.shop.booster_items[i], 0, sizeof(g_game_state.shop.booster_items[i]));
             g_game_state.shop.booster_items[i].type = ITEM_TYPE_CARD;
             g_game_state.shop.booster_items[i].info.card.rank = game_util_rand(0, 12);
             g_game_state.shop.booster_items[i].info.card.suit = game_util_rand(0, 3);
             g_game_state.shop.booster_items[i].info.card.edition = game_util_get_random_booster_card_edition();
-            // #897: seeing a card with an edition marks it discovered
-            game_mark_edition_discovered(g_game_state.shop.booster_items[i].info.card.edition);
             // #2895: the reference picks Enhanced or Base at 40 / 60 (card.lua:1761)
             // and draws the enhancement from its pool; the old clamped roll made
             // 67 % of cards enhanced. The rule lives in util_shop so it is testable.
@@ -390,6 +441,7 @@ void game_init_booster_items() {
             // below it a Standard pack could never hold a seal.
             g_game_state.shop.booster_items[i].info.card.seal = game_shop_standard_pack_seal();
             g_game_state.shop.booster_items[i].info.card.selected = false;
+            g_game_state.shop.booster_items[i].available = true;
         }
         break;
     }
@@ -455,175 +507,206 @@ void game_init_booster_items() {
     g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BOOSTER_ITEMS;
 }
 
-// ponytail: base weights for shop item generation
-// Tarot Merchant / Planet Merchant double their category weight
-//
-// #2892: the reference's rate table is joker 20 / tarot 4 / planet 4 / spectral 0
-// (Ghost Deck raises spectral to 2), rolled over 28 (Ghost 30) — shares
-// 71.43 / 14.29 / 14.29 / 0 and 66.67 / 13.33 / 13.33 / 6.67. In the port's
-// integer scale 71 / 14 / 14 (spectral 0, or 7 on Ghost) lands within 0.35 pp of
-// both. Planet is STATED rather than left as the remainder: the remainder was 19
-// on a base deck, where the reference gives 14.29, because the old arithmetic
-// assumed a spectral weight that only Ghost Deck has.
-#define CHANCE_JOKER_SHOP_SINGLE_BASE 71
-#define CHANCE_TAROT_SHOP_SINGLE_BASE 14
-#define CHANCE_PLANET_SHOP_SINGLE_BASE 14
-#define CHANCE_SPECTRAL_SHOP_SINGLE_BASE 7
+// #2932: reference create_card_for_shop (functions/UI_definitions.lua:762-787).
+// Rates: joker 20 / tarot 4 / planet 4 / playing_card 0 / spectral 0
+// (Ghost Deck spectral_rate=2 -> 2; Magic Trick & Illusion playing_card_rate=4;
+// Tarot/Planet Merchant 4*extra where extra=9.6/4 -> 9.6; Tycoon extra=32/4 ->
+// 8). Scaled by 5 so the exact shares stay integer:
+// 100 / 20 / 20 / 20 / 10, merchant 48, tycoon 160.
+#define SHOP_RATE_SCALE 5
+#define CHANCE_JOKER_SHOP_SINGLE_BASE (20 * SHOP_RATE_SCALE)
+#define CHANCE_TAROT_SHOP_SINGLE_BASE (4 * SHOP_RATE_SCALE)
+#define CHANCE_PLANET_SHOP_SINGLE_BASE (4 * SHOP_RATE_SCALE)
+#define CHANCE_PLAYING_CARD_SHOP_SINGLE_BASE (4 * SHOP_RATE_SCALE)
+#define CHANCE_SPECTRAL_SHOP_SINGLE_BASE (2 * SHOP_RATE_SCALE)
 
-void game_shop_set_singles() {
-    int excluded_joker_types[200];
-    int excluded_joker_types_count = 0;
+struct ShopGenLists {
+    int joker_types[200];
+    int joker_count;
+    int tarots[200];
+    int tarot_count;
+    int planets[200];
+    int planet_count;
+    int spectrals[SPECTRAL_TYPE_COUNT];
+    int spectral_count;
+};
+
+static void shop_gen_lists_init(struct ShopGenLists *ex) {
+    memset(ex, 0, sizeof(*ex));
     bool has_showman = game_util_has_joker_type(JOKER_TYPE_SHOWMAN);
     if (!has_showman) {
-        for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
-            excluded_joker_types[excluded_joker_types_count++] = g_game_state.jokers.jokers[j].type;
-        }
+        for (int j = 0; j < g_game_state.jokers.joker_count; j++)
+            ex->joker_types[ex->joker_count++] = g_game_state.jokers.jokers[j].type;
     }
-
-    int excluded_tarots[200];
-    int excluded_tarots_count = 0;
-    int excluded_planets[200];
-    int excluded_planets_count = 0;
-    int excluded_spectrals[SPECTRAL_TYPE_COUNT];
-    int excluded_spectrals_count = 0;
     for (int j = 0; j < g_game_state.consumables.item_count; j++) {
-        if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT) {
-            excluded_tarots[excluded_tarots_count++] = g_game_state.consumables.items[j].tarot.type;
-        } else if (g_game_state.consumables.items[j].type == ITEM_TYPE_PLANET) {
-            excluded_planets[excluded_planets_count++] = g_game_state.consumables.items[j].planet.type;
-        } else if (g_game_state.consumables.items[j].type == ITEM_TYPE_SPECTRAL) {
-            excluded_spectrals[excluded_spectrals_count++] = g_game_state.consumables.items[j].spectral.type;
-        }
+        if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT)
+            ex->tarots[ex->tarot_count++] = g_game_state.consumables.items[j].tarot.type;
+        else if (g_game_state.consumables.items[j].type == ITEM_TYPE_PLANET)
+            ex->planets[ex->planet_count++] = g_game_state.consumables.items[j].planet.type;
+        else if (g_game_state.consumables.items[j].type == ITEM_TYPE_SPECTRAL)
+            ex->spectrals[ex->spectral_count++] = g_game_state.consumables.items[j].spectral.type;
     }
+}
 
-    // Compute weighted shop item distribution
-    int joker_w = CHANCE_JOKER_SHOP_SINGLE_BASE;
-    int tarot_w = CHANCE_TAROT_SHOP_SINGLE_BASE;
-    // Ghost Deck: spectral_rate=2 → spectral cards may appear in the shop
-    // (back.lua apply_to_run sets G.GAME.spectral_rate; vanilla default 0).
-    // PSP-4: was a constant 6 for every deck (vanilla: never without Ghost)
-    // while Ghost doubled spectral PACK weight (vanilla: packs untouched).
-    int spectral_w = g_game_state.modifiers.ghost_deck_spectral_x2 ? CHANCE_SPECTRAL_SHOP_SINGLE_BASE : 0;
+static bool shop_list_contains(const int *list, int count, int value) {
+    for (int i = 0; i < count; i++)
+        if (list[i] == value)
+            return true;
+    return false;
+}
 
-    // Challenge: no shop jokers
+static void shop_compute_weights(int *joker_w, int *tarot_w, int *planet_w, int *card_w, int *spectral_w) {
+    *joker_w = CHANCE_JOKER_SHOP_SINGLE_BASE;
+    *tarot_w = CHANCE_TAROT_SHOP_SINGLE_BASE;
+    *planet_w = CHANCE_PLANET_SHOP_SINGLE_BASE;
+    *card_w = (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK))
+                  ? CHANCE_PLAYING_CARD_SHOP_SINGLE_BASE
+                  : 0;
+    // Ghost Deck: spectral_rate=2 -> spectral cards may appear in the shop.
+    *spectral_w = g_game_state.modifiers.ghost_deck_spectral_x2 ? CHANCE_SPECTRAL_SHOP_SINGLE_BASE : 0;
+
+    // Challenge: no shop jokers (challenge sets joker_rate = 0).
     if (g_game_state.modifiers.challenge_active) {
         for (int r = 0; r < 8 && g_game_state.modifiers.challenge_rules[r].id >= 0; r++) {
             if (g_game_state.modifiers.challenge_rules[r].id == CHALLENGE_RULE_NO_SHOP_JOKERS) {
-                joker_w = 0;
+                *joker_w = 0;
                 break;
             }
         }
     }
 
-    // #2892: stated, not the remainder — see the constants' comment.
-    int planet_w = CHANCE_PLANET_SHOP_SINGLE_BASE;
-
     if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_TAROT_MERCHANT))
-        tarot_w *= VOUCHER_HAS_PLUS(VOUCHER_TYPE_TAROT_MERCHANT) ? 4 : 2;
+        *tarot_w = VOUCHER_HAS_PLUS(VOUCHER_TYPE_TAROT_MERCHANT) ? (32 * SHOP_RATE_SCALE) : (48);
     if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_PLANET_MERCHANT))
-        planet_w *= VOUCHER_HAS_PLUS(VOUCHER_TYPE_PLANET_MERCHANT) ? 4 : 2;
+        *planet_w = VOUCHER_HAS_PLUS(VOUCHER_TYPE_PLANET_MERCHANT) ? (32 * SHOP_RATE_SCALE) : (48);
+}
 
-    int total_w = joker_w + tarot_w + spectral_w + planet_w;
-
-    // ponytail: Magic Trick forces first consumable-type item to tarot. Hieroglyph forces it to planet.
-    g_game_state.shop.item_count = g_game_state.shop.total_items;
-    for (int i = 0; i < g_game_state.shop.total_items; i++) {
-        g_game_state.shop.items[i].available = true;
-
-        // Magic Trick / Hieroglyph: force first item to a specific consumable
-        if (i == 0 && (g_game_state.modifiers.voucher_flags &
-                       (VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK) | VOUCHER_FLAG(VOUCHER_TYPE_HIEROGLYPH)))) {
-            bool force_tarot = (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK)) != 0;
-            bool force_planet = (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_HIEROGLYPH)) != 0;
-            // If both active, tarot wins (first consumable = tarot, rest follow normal weights)
-            if (force_tarot || force_planet) {
-                if (force_tarot) {
-                    g_game_state.shop.items[i].type = ITEM_TYPE_TAROT;
-                    int tt = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
-                    g_game_state.shop.items[i].info.tarot.type = tt;
-                    if (tt >= 0 && tt < TAROT_TYPE_COUNT)
-                        g_game_state.discoveries.discovered_tarots[tt] = 1;
-                    excluded_tarots[excluded_tarots_count++] = tt;
-                } else // Hieroglyph: force planet
-                {
-                    g_game_state.shop.items[i].type = ITEM_TYPE_PLANET;
-                    int pt = game_util_get_new_planet_type(excluded_planets, excluded_planets_count);
-                    g_game_state.shop.items[i].info.planet.type = pt;
-                    if (pt >= 0 && pt < PLANET_TYPE_COUNT)
-                        g_game_state.discoveries.discovered_planets[pt] = 1;
-                    excluded_planets[excluded_planets_count++] = pt;
-                }
-                continue;
-            }
-        }
-
-        int r = game_util_rand(1, total_w);
-        if (r <= joker_w) {
-            g_game_state.shop.items[i].type = ITEM_TYPE_JOKER;
-            int jt;
-            // Tag override: force rarity from Uncommon/Rare tag
-            if (g_game_state.pending_tag_joker_rarity > 0) {
-                int excluded_rarity[200];
-                int excluded_rarity_count = 0;
-                for (int j = 0; j < JOKER_TYPE_COUNT; j++) {
-                    if (!g_joker_types[j].enabled)
-                        continue;
-                    if (g_joker_types[j].rarity != g_game_state.pending_tag_joker_rarity)
-                        continue;
-                    bool dup = false;
-                    for (int k = 0; k < excluded_joker_types_count; k++)
-                        if (excluded_joker_types[k] == j) {
-                            dup = true;
-                            break;
-                        }
-                    if (!dup)
-                        excluded_rarity[excluded_rarity_count++] = j;
-                }
-                if (excluded_rarity_count > 0)
-                    jt = excluded_rarity[game_util_rand(0, excluded_rarity_count - 1)];
-                else
-                    jt = game_util_get_new_joker_type(excluded_joker_types, excluded_joker_types_count, false);
-                g_game_state.pending_tag_joker_rarity = 0; // consumed
-            } else {
-                jt = game_util_get_new_joker_type(excluded_joker_types, excluded_joker_types_count, false);
-            }
-            g_game_state.shop.items[i].info.joker.type = jt;
-            if (jt >= 0 && jt < JOKER_TYPE_COUNT)
-                g_game_state.discoveries.discovered_jokers[jt] = 1;
-            game_init_joker(&g_game_state.shop.items[i].info.joker, true);
-            // Tag edition override
-            if (g_game_state.pending_tag_edition > 0) {
-                g_game_state.shop.items[i].info.joker.edition = g_game_state.pending_tag_edition;
-                g_game_state.pending_tag_edition = 0; // consumed
-            } else {
-                g_game_state.shop.items[i].info.joker.edition = game_util_get_shop_joker_edition();
-            }
-            // #897: seeing a joker with an edition marks it discovered
-            game_mark_edition_discovered(g_game_state.shop.items[i].info.joker.edition);
-            excluded_joker_types[excluded_joker_types_count++] = jt;
-        } else if (r <= joker_w + tarot_w) {
-            g_game_state.shop.items[i].type = ITEM_TYPE_TAROT;
-            int tt = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
-            g_game_state.shop.items[i].info.tarot.type = tt;
-            if (tt >= 0 && tt < TAROT_TYPE_COUNT)
-                g_game_state.discoveries.discovered_tarots[tt] = 1;
-            excluded_tarots[excluded_tarots_count++] = tt;
-        } else if (r <= joker_w + tarot_w + spectral_w) {
-            g_game_state.shop.items[i].type = ITEM_TYPE_SPECTRAL;
-            int st = game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
-            g_game_state.shop.items[i].info.spectral.type = st;
-            if (st >= 0 && st < SPECTRAL_TYPE_COUNT)
-                g_game_state.discoveries.discovered_spectrals[st] = 1;
-            excluded_spectrals[excluded_spectrals_count++] = st;
-        } else {
-            g_game_state.shop.items[i].type = ITEM_TYPE_PLANET;
-            int pt = game_util_get_new_planet_type(excluded_planets, excluded_planets_count);
-            g_game_state.shop.items[i].info.planet.type = pt;
-            if (pt >= 0 && pt < PLANET_TYPE_COUNT)
-                g_game_state.discoveries.discovered_planets[pt] = 1;
-            excluded_planets[excluded_planets_count++] = pt;
+// #2932: reference create_card_for_shop (UI_definitions.lua:771-787): a shop
+// playing card is Base 60% / Enhanced 40% when Illusion is owned, and with
+// Illusion a 20% edition poll with Foil 50% / Holographic 35% / Polychrome 15%
+// (no Negative; the reference code does not add a seal despite its hint text).
+static void shop_generate_playing_card(struct Card *card) {
+    memset(card, 0, sizeof(*card));
+    card->rank = (uint8_t)game_util_rand(0, CARD_RANK_COUNT - 1);
+    card->suit = (uint8_t)game_util_rand(0, 3);
+    card->edition = CARD_EDITION_BASE;
+    card->enhancement = CARD_ENHANCEMENT_NONE;
+    card->seal = CARD_SEAL_NONE;
+    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_MAGIC_TRICK)) {
+        card->enhancement = game_shop_standard_pack_enhancement();
+        if (game_util_rand(1, 100) <= 20) {
+            int ep = game_util_rand(1, 100);
+            if (ep > 85)
+                card->edition = CARD_EDITION_POLYCHROME;
+            else if (ep > 50)
+                card->edition = CARD_EDITION_HOLOGRAPHIC;
+            else
+                card->edition = CARD_EDITION_FOIL;
         }
     }
+    game_init_draw_object(&card->draw);
+}
+
+static int shop_pick_joker_of_rarity(struct ShopGenLists *ex, int rarity) {
+    int candidates[200];
+    int count = 0;
+    for (int j = 0; j < JOKER_TYPE_COUNT; j++) {
+        if (!g_joker_types[j].enabled)
+            continue;
+        if (rarity > 0 && g_joker_types[j].rarity != rarity)
+            continue;
+        if (!shop_list_contains(ex->joker_types, ex->joker_count, j))
+            candidates[count++] = j;
+    }
+    if (count > 0)
+        return candidates[game_util_rand(0, count - 1)];
+    return game_util_get_new_joker_type(ex->joker_types, ex->joker_count, false);
+}
+
+// Apply the first queued edition tag (Foil/Holo/Poly/Negative) to a generated
+// shop Joker. Reference store_joker_modify sets the edition and marks it free.
+static bool shop_apply_edition_tag(struct Item *it) {
+    int edition = 0;
+    if (!tag_take_pending(TAG_TRIGGER_SHOP_JOKER_E, &edition))
+        return false;
+    if (edition <= 0 || edition >= CARD_EDITION_COUNT)
+        return false;
+    it->info.joker.edition = (uint8_t)edition;
+    it->couponed = true;
+    return true;
+}
+
+static void shop_generate_item_at(int idx, struct ShopGenLists *ex) {
+    struct Item *it = &g_game_state.shop.items[idx];
+    memset(it, 0, sizeof(*it));
+
+    // Uncommon/Rare Tag: create_card_for_shop returns the forced free Joker
+    // before the normal type poll (UI_definitions.lua:743-753).
+    int forced_rarity = 0;
+    if (tag_take_pending(TAG_TRIGGER_SHOP_JOKER_C, &forced_rarity)) {
+        it->type = ITEM_TYPE_JOKER;
+        int jt = shop_pick_joker_of_rarity(ex, forced_rarity);
+        it->info.joker.type = jt;
+        game_init_joker(&it->info.joker, true);
+        it->info.joker.edition = CARD_EDITION_BASE;
+        it->couponed = true;
+        shop_apply_edition_tag(it);
+        ex->joker_types[ex->joker_count++] = jt;
+        it->available = true;
+        return;
+    }
+
+    int joker_w, tarot_w, planet_w, card_w, spectral_w;
+    shop_compute_weights(&joker_w, &tarot_w, &planet_w, &card_w, &spectral_w);
+    int total_w = joker_w + tarot_w + planet_w + card_w + spectral_w;
+
+    int r = game_util_rand(1, total_w);
+    if (r <= joker_w) {
+        it->type = ITEM_TYPE_JOKER;
+        int jt = game_util_get_new_joker_type(ex->joker_types, ex->joker_count, false);
+        it->info.joker.type = jt;
+        game_init_joker(&it->info.joker, true);
+        if (!shop_apply_edition_tag(it))
+            it->info.joker.edition = game_util_get_shop_joker_edition();
+        ex->joker_types[ex->joker_count++] = jt;
+    } else if (r <= joker_w + tarot_w) {
+        it->type = ITEM_TYPE_TAROT;
+        int tt = game_util_get_new_tarot_type(ex->tarots, ex->tarot_count);
+        it->info.tarot.type = tt;
+        it->info.tarot.edition = CARD_EDITION_BASE;
+        it->info.tarot.extra_value = 0;
+        ex->tarots[ex->tarot_count++] = tt;
+    } else if (r <= joker_w + tarot_w + planet_w) {
+        it->type = ITEM_TYPE_PLANET;
+        int pt = game_util_get_new_planet_type(ex->planets, ex->planet_count);
+        it->info.planet.type = pt;
+        it->info.planet.edition = CARD_EDITION_BASE;
+        it->info.planet.extra_value = 0;
+        ex->planets[ex->planet_count++] = pt;
+    } else if (r <= joker_w + tarot_w + planet_w + card_w) {
+        it->type = ITEM_TYPE_CARD;
+        shop_generate_playing_card(&it->info.card);
+    } else {
+        it->type = ITEM_TYPE_SPECTRAL;
+        int st = game_util_get_new_spectral_type(ex->spectrals, ex->spectral_count);
+        it->info.spectral.type = st;
+        it->info.spectral.edition = CARD_EDITION_BASE;
+        it->info.spectral.extra_value = 0;
+        ex->spectrals[ex->spectral_count++] = st;
+    }
+    it->available = true;
+}
+
+void game_shop_set_singles() {
+    struct ShopGenLists ex;
+    shop_gen_lists_init(&ex);
+
+    g_game_state.shop.item_count = g_game_state.shop.total_items;
+    // #2929: reference removes the old shop cards before rerolling; clear every
+    // shelf slot so none of the previous stock culls the new pool.
+    memset(g_game_state.shop.items, 0, sizeof(g_game_state.shop.items));
+    for (int i = 0; i < g_game_state.shop.total_items; i++)
+        shop_generate_item_at(i, &ex);
     game_set_shop_item_position();
     debug_log_shop("set_items", 0, g_game_state.shop.total_items, "singles", 0, g_game_state.economy.wealth);
 }
@@ -632,6 +715,7 @@ void game_shop_set_boosters() {
     g_game_state.shop.booster_count = g_game_state.shop.total_boosters;
     for (int i = 0; i < g_game_state.shop.total_boosters; i++) {
         g_game_state.shop.boosters[i].available = true;
+        g_game_state.shop.boosters[i].booster.couponed = false;
 #ifdef HOST_TEST
         if (g_game_state.shop.test_force_booster_type >= 0) {
             g_game_state.shop.boosters[i].booster.type = g_game_state.shop.test_force_booster_type;
@@ -651,28 +735,39 @@ void game_shop_set_boosters() {
     game_set_shop_booster_position();
 }
 
+// Pick an eligible voucher key from the reference pool, optionally excluding
+// one already offered in this shop (Voucher Tag's extra voucher).
+static int shop_pick_voucher_key(int exclude_voucher) {
+    int eligible[VOUCHER_TYPE_COUNT];
+    int eligible_count = 0;
+    for (int base = 0; base < 16; base++) {
+        if (g_game_state.modifiers.challenge_active && challenge_is_banned(1, base))
+            continue;
+        uint32_t bit = VOUCHER_FLAG(base);
+        if (!(g_game_state.modifiers.voucher_flags & bit)) {
+            if (base != exclude_voucher)
+                eligible[eligible_count++] = base;
+        } else if (!(g_game_state.modifiers.upgraded_voucher_flags & bit) && game_voucher_unlocked(base + 16)) {
+            if (base + 16 != exclude_voucher)
+                eligible[eligible_count++] = base + 16;
+        }
+    }
+    if (eligible_count == 0)
+        return VOUCHER_TYPE_BLANK;
+    return eligible[game_util_rand(0, eligible_count - 1)];
+}
+
 void game_shop_set_voucher() {
+    // #2932: reference get_next_voucher_key + get_current_pool('Voucher')
+    // (functions/common_events.lua:1906-1960, 1987-2049): the pool holds every
+    // unused base voucher plus every unused Plus voucher whose base key is
+    // used and whose unlock condition is met; challenge bans remove keys; one
+    // is picked uniformly. The reference falls back to v_blank when the pool
+    // is empty (the Blank fallback, not an empty shop slot).
     g_game_state.shop.voucher_available = true;
-    // Pick a base voucher (0-15), not a Plus version
-    int vt = game_util_rand(0, 15);
-    // Challenge: skip banned vouchers
-    if (g_game_state.modifiers.challenge_active && challenge_is_banned(1, vt)) {
-        for (int attempt = 0; attempt < 16; attempt++) {
-            vt = (vt + 1) % 16;
-            if (!challenge_is_banned(1, vt))
-                break;
-        }
-    }
-    // If base is owned, show Plus version instead
-    if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(vt)) {
-        if (g_game_state.modifiers.upgraded_voucher_flags & VOUCHER_FLAG(vt)) {
-            g_game_state.shop.voucher_available = false; // fully bought out
-            g_game_state.shop.voucher_type = -1;
-            return;
-        }
-        vt += 16; // show Plus version
-    }
-    g_game_state.shop.voucher_type = vt;
+    g_game_state.shop.voucher_available2 = false;
+    g_game_state.shop.voucher_type2 = -1;
+    g_game_state.shop.voucher_type = shop_pick_voucher_key(-1);
 }
 
 void game_start_shop(bool init) {
@@ -689,47 +784,19 @@ void game_start_shop(bool init) {
 
     if (init) {
         g_game_state.shop.rerolls = 0;
+        // Per-shop tag flags reset before this shop's tags fire (reference
+        // cash_out clears shop_free/shop_d6ed; #2960).
+        g_game_state.modifiers.d6_free_reroll = false;
+        g_game_state.modifiers.extra_voucher_slot = false;
+        g_game_state.modifiers.coupon_active = false;
 
-        // Process shop-start tags (D6: first reroll free)
+        // Process shop-start tags (D6: rerolls start at $0)
         tag_process_trigger(TAG_TRIGGER_SHOP_START);
-
-        // Process voucher-add tags (Voucher Tag: extra voucher)
-        tag_process_trigger(TAG_TRIGGER_VOUCHER_ADD);
-
-        // Process round-start tags (Juggle: +hand size)
-        tag_process_trigger(TAG_TRIGGER_ROUND_START);
         debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "tags_done", NULL);
 
-        // NEW_BLIND tags (booster packs) processed in game_go_to_next_blind() — not here
-
-        // Check for shop joker creation tags (Uncommon/Rare)
-        g_game_state.pending_tag_jokers = 0;
-        g_game_state.pending_tag_edition = 0;
-        for (int i = 0; i < g_game_state.tags.tag_count; i++) {
-            if (g_game_state.tags.tags[i].triggered)
-                continue;
-            if (g_tag_configs[g_game_state.tags.tags[i].type].trigger == TAG_TRIGGER_SHOP_JOKER_C) {
-                g_game_state.pending_tag_jokers++;
-                g_game_state.pending_tag_joker_rarity = g_tag_configs[g_game_state.tags.tags[i].type].value;
-                g_game_state.tags.tags[i].triggered = true;
-            }
-        }
-        // Check for edition modifier tags (Foil/Holo/Poly/Negative)
-        for (int i = 0; i < g_game_state.tags.tag_count; i++) {
-            if (g_game_state.tags.tags[i].triggered)
-                continue;
-            if (g_tag_configs[g_game_state.tags.tags[i].type].trigger == TAG_TRIGGER_SHOP_JOKER_E) {
-                g_game_state.pending_tag_edition = g_tag_configs[g_game_state.tags.tags[i].type].value;
-                g_game_state.tags.tags[i].triggered = true;
-                break; // only one edition modifier per shop
-            }
-        }
-        // Compact triggered tags
-        int write = 0;
-        for (int i = 0; i < g_game_state.tags.tag_count; i++)
-            if (!g_game_state.tags.tags[i].triggered)
-                g_game_state.tags.tags[write++] = g_game_state.tags.tags[i];
-        g_game_state.tags.tag_count = (uint8_t)write;
+        // NEW_BLIND booster tags handled in game_go_to_next_blind(); shop
+        // joker/edition tags are consumed by game_shop_set_singles() when a
+        // Joker is actually generated (UI_definitions.lua:743-753).
 
         game_shop_set_singles();
         debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "singles_done", NULL);
@@ -738,178 +805,42 @@ void game_start_shop(bool init) {
         game_shop_set_voucher();
         debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "voucher_done", NULL);
 
-        // #1784: fire the shop-final tags (Coupon: next shop free). The trigger
-        // was registered but never fired anywhere, so earned coupons never paid.
+        // Voucher Tag adds a second purchasable voucher to this shop
+        // (tag.lua:303-317 voucher_add, after the normal voucher is created).
+        tag_process_trigger(TAG_TRIGGER_VOUCHER_ADD);
+        if (g_game_state.modifiers.extra_voucher_slot) {
+            g_game_state.shop.voucher_type2 = shop_pick_voucher_key(g_game_state.shop.voucher_type);
+            g_game_state.shop.voucher_available2 = true;
+        }
+
+        // #1784/#2960: shop-final tags (Coupon) mark the current shop's
+        // singles and boosters free after they exist (tag.lua:447-465).
         tag_process_trigger(TAG_TRIGGER_SHOP_FINAL);
         debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "shop_final_done", NULL);
-
-        // Add extra joker slots for tag-created jokers
-        if (g_game_state.pending_tag_jokers > 0) {
-            int extra = g_game_state.pending_tag_jokers;
-            g_game_state.shop.total_items += extra;
-            g_game_state.pending_tag_jokers = 0;
-            // Re-generate singles with expanded slots
-            game_shop_set_singles();
-            debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "extra_singles_done", NULL);
-        }
     }
     debug_log_shop("shop_start", 0, g_game_state.shop.total_items, "shop", g_game_state.shop.reroll_cost,
                    g_game_state.economy.wealth);
 }
 
-// Generate a single random shop item (joker/tarot/planet/spectral) at the given slot index.
-// Uses the same weight distribution as game_shop_set_singles() but without
-// Magic Trick/Hieroglyph forcing (those only apply to the first slot on initial gen).
+// Generate a single random shop item (joker/tarot/planet/playing card/spectral)
+// at the given slot index, using the same reference rates as game_shop_set_singles().
 void game_shop_generate_single_item(int slot_index) {
-    // Build exclusion lists from current game state
-    int excluded_joker_types[200];
-    int excluded_joker_types_count = 0;
-    bool has_showman = game_util_has_joker_type(JOKER_TYPE_SHOWMAN);
-    if (!has_showman) {
-        for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
-            excluded_joker_types[excluded_joker_types_count++] = g_game_state.jokers.jokers[j].type;
-        }
-    }
-
-    int excluded_tarots[200];
-    int excluded_tarots_count = 0;
-    int excluded_planets[200];
-    int excluded_planets_count = 0;
-    int excluded_spectrals[SPECTRAL_TYPE_COUNT];
-    int excluded_spectrals_count = 0;
-    for (int j = 0; j < g_game_state.consumables.item_count; j++) {
-        if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT) {
-            excluded_tarots[excluded_tarots_count++] = g_game_state.consumables.items[j].tarot.type;
-        } else if (g_game_state.consumables.items[j].type == ITEM_TYPE_PLANET) {
-            excluded_planets[excluded_planets_count++] = g_game_state.consumables.items[j].planet.type;
-        } else if (g_game_state.consumables.items[j].type == ITEM_TYPE_SPECTRAL) {
-            excluded_spectrals[excluded_spectrals_count++] = g_game_state.consumables.items[j].spectral.type;
-        }
-    }
-
-    // Compute weighted shop item distribution (same as game_shop_set_singles)
-    int joker_w = CHANCE_JOKER_SHOP_SINGLE_BASE;
-    int tarot_w = CHANCE_TAROT_SHOP_SINGLE_BASE;
-    // Ghost Deck: spectral_rate=2 → spectral cards may appear in the shop
-    // (back.lua apply_to_run sets G.GAME.spectral_rate; vanilla default 0).
-    // PSP-4: was a constant 6 for every deck (vanilla: never without Ghost)
-    // while Ghost doubled spectral PACK weight (vanilla: packs untouched).
-    int spectral_w = g_game_state.modifiers.ghost_deck_spectral_x2 ? CHANCE_SPECTRAL_SHOP_SINGLE_BASE : 0;
-
-    // Challenge: no shop jokers
-    if (g_game_state.modifiers.challenge_active) {
-        for (int r = 0; r < 8 && g_game_state.modifiers.challenge_rules[r].id >= 0; r++) {
-            if (g_game_state.modifiers.challenge_rules[r].id == CHALLENGE_RULE_NO_SHOP_JOKERS) {
-                joker_w = 0;
-                break;
-            }
-        }
-    }
-
-    // #2892: stated, not the remainder (the first copy's comment has the why).
-    int planet_w = CHANCE_PLANET_SHOP_SINGLE_BASE;
-
-    if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_TAROT_MERCHANT))
-        tarot_w *= VOUCHER_HAS_PLUS(VOUCHER_TYPE_TAROT_MERCHANT) ? 4 : 2;
-    if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_PLANET_MERCHANT))
-        planet_w *= VOUCHER_HAS_PLUS(VOUCHER_TYPE_PLANET_MERCHANT) ? 4 : 2;
-
-    int total_w = joker_w + tarot_w + spectral_w + planet_w;
-
-    // Roll and generate
-    g_game_state.shop.items[slot_index].available = true;
-
-    int r = game_util_rand(1, total_w);
-    if (r <= joker_w) {
-        g_game_state.shop.items[slot_index].type = ITEM_TYPE_JOKER;
-        int jt;
-        if (g_game_state.pending_tag_joker_rarity > 0) {
-            int excluded_rarity[200];
-            int excluded_rarity_count = 0;
-            for (int j = 0; j < JOKER_TYPE_COUNT; j++) {
-                if (!g_joker_types[j].enabled)
-                    continue;
-                if (g_joker_types[j].rarity != g_game_state.pending_tag_joker_rarity)
-                    continue;
-                bool dup = false;
-                for (int k = 0; k < excluded_joker_types_count; k++)
-                    if (excluded_joker_types[k] == j) {
-                        dup = true;
-                        break;
-                    }
-                if (!dup)
-                    excluded_rarity[excluded_rarity_count++] = j;
-            }
-            if (excluded_rarity_count > 0)
-                jt = excluded_rarity[game_util_rand(0, excluded_rarity_count - 1)];
-            else
-                jt = game_util_get_new_joker_type(excluded_joker_types, excluded_joker_types_count, false);
-            g_game_state.pending_tag_joker_rarity = 0;
-        } else {
-            jt = game_util_get_new_joker_type(excluded_joker_types, excluded_joker_types_count, false);
-        }
-        g_game_state.shop.items[slot_index].info.joker.type = jt;
-        if (jt >= 0 && jt < JOKER_TYPE_COUNT)
-            g_game_state.discoveries.discovered_jokers[jt] = 1;
-        game_init_joker(&g_game_state.shop.items[slot_index].info.joker, true);
-        if (g_game_state.pending_tag_edition > 0) {
-            g_game_state.shop.items[slot_index].info.joker.edition = g_game_state.pending_tag_edition;
-            g_game_state.pending_tag_edition = 0;
-        } else {
-            g_game_state.shop.items[slot_index].info.joker.edition = game_util_get_shop_joker_edition();
-        }
-        // #897: seeing a joker with an edition marks it discovered
-        game_mark_edition_discovered(g_game_state.shop.items[slot_index].info.joker.edition);
-        excluded_joker_types[excluded_joker_types_count++] = jt;
-    } else if (r <= joker_w + tarot_w) {
-        g_game_state.shop.items[slot_index].type = ITEM_TYPE_TAROT;
-        int tt = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
-        g_game_state.shop.items[slot_index].info.tarot.type = tt;
-        if (tt >= 0 && tt < TAROT_TYPE_COUNT)
-            g_game_state.discoveries.discovered_tarots[tt] = 1;
-        excluded_tarots[excluded_tarots_count++] = tt;
-    } else if (r <= joker_w + tarot_w + spectral_w) {
-        g_game_state.shop.items[slot_index].type = ITEM_TYPE_SPECTRAL;
-        int st = game_util_get_new_spectral_type(excluded_spectrals, excluded_spectrals_count);
-        g_game_state.shop.items[slot_index].info.spectral.type = st;
-        if (st >= 0 && st < SPECTRAL_TYPE_COUNT)
-            g_game_state.discoveries.discovered_spectrals[st] = 1;
-        excluded_spectrals[excluded_spectrals_count++] = st;
-    } else {
-        g_game_state.shop.items[slot_index].type = ITEM_TYPE_PLANET;
-        int pt = game_util_get_new_planet_type(excluded_planets, excluded_planets_count);
-        g_game_state.shop.items[slot_index].info.planet.type = pt;
-        if (pt >= 0 && pt < PLANET_TYPE_COUNT)
-            g_game_state.discoveries.discovered_planets[pt] = 1;
-        excluded_planets[excluded_planets_count++] = pt;
-    }
+    if (slot_index < 0 || slot_index >= MAX_ITEM_TYPES)
+        return;
+    struct ShopGenLists ex;
+    shop_gen_lists_init(&ex);
+    shop_generate_item_at(slot_index, &ex);
 }
 
 void game_shop_reroll() {
-    // D6 Tag: first reroll free
-    if (g_game_state.modifiers.d6_free_reroll) {
-        g_game_state.modifiers.d6_free_reroll = false;
-        audio_play_sfx(SFX_COIN, 0.3f);
-        g_game_state.shop.rerolls++;
-        game_shop_set_singles();
-        g_game_state.stats.times_rerolled++;
-        // Flash Card scaling
-        for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
-            if (!game_util_is_joker_debuffed(&g_game_state.boss, i) &&
-                game_util_get_real_joker_type(i) == JOKER_TYPE_FLASH_CARD) {
-                int param = game_util_get_joker_param(i);
-                game_util_set_joker_param(i, param + 3);
-            }
-        }
-        return;
-    }
-
     if (!game_util_can_buy(game_util_get_reroll_cost()))
         return;
 
     int rc = game_util_get_reroll_cost();
     g_game_state.economy.wealth -= rc;
     g_game_state.stats.money_spent += rc;
+    game_profile_record_shop_spend(rc);
+    game_profile_record_shop_reroll();
     debug_log_shop("reroll", 0, 0, "reroll", rc, g_game_state.economy.wealth);
     audio_play_sfx(SFX_COIN, 0.3f);
 
@@ -919,12 +850,12 @@ void game_shop_reroll() {
 
     g_game_state.stats.times_rerolled++;
 
-    // Flash Card: +3 Mult each time shop is rerolled
+    // #2927 Flash Card: +2 Mult each time shop is rerolled (extra = 2).
     for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
         if (!game_util_is_joker_debuffed(&g_game_state.boss, i) &&
             game_util_get_real_joker_type(i) == JOKER_TYPE_FLASH_CARD) {
             int param = game_util_get_joker_param(i);
-            game_util_set_joker_param(i, param + 3);
+            game_util_set_joker_param(i, param + 2);
         }
     }
 
@@ -945,6 +876,7 @@ bool game_shop_buy_voucher(void) {
 
     g_game_state.economy.wealth -= price;
     g_game_state.stats.money_spent += price;
+    game_profile_record_shop_spend(price);
     audio_play_sfx(SFX_COIN, 0.4f);
 
     g_game_state.shop.voucher_available = false;

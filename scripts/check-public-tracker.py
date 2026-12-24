@@ -84,7 +84,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-PUBLIC_SLUG = "PSPalatro/PSPalatro"
+PUBLIC_SLUG = "scotthawes/PSPalatro"
 TARGET = "docs/public/issue-tracker.md"
 
 
@@ -280,7 +280,7 @@ def selftest() -> int:
         ("session id name", clean + "\nThe session id is private.\n", "session-id"),
         ("session id shape", clean + "\nclaimed by `session-abc12345`.\n", "session-id"),
 
-        ("private slug", clean + f"\nSee `PSPalatro/{priv}`.\n", "private-slug"),
+        ("private slug", clean + f"\nSee `scotthawes/{priv}`.\n", "private-slug"),
         ("private slug with a space", clean + f"\nCopied from PSP {priv[4:]}.\n",
          "private-slug"),
 

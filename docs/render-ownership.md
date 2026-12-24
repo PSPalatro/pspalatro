@@ -17,7 +17,7 @@ frame by two call sites, and the vignette is drawn by two today (§ Open decisio
 
 ## The frame owner
 
-`game_draw()` (`src/draw_core.c:909`) owns the frame: it opens it, advances the
+`game_draw()` (`src/draw_core.c:911`) owns the frame: it opens it, advances the
 clock (`g_global_frame_ticks++`, `src/draw_core.c:924`), calls each band in order,
 and closes it. No band draws a band it does not own.
 
@@ -25,7 +25,7 @@ and closes it. No band draws a band it does not own.
 
 | Order | Band | Owner / entry | Cite |
 |---|---|---|---|
-| 0 | frame open, clock, shake state | `game_draw` | `src/draw_core.c:909` |
+| 0 | frame open, clock, shake state | `game_draw` | `src/draw_core.c:911` |
 | 1 | stage background (animated vortex, or flat fill) | `draw_stage_background` → `game_draw_animated_background` | `src/draw_stage_bg.c:24`, `src/draw_ui.c:540` |
 | 2 | stage UI (tree + direct draws) | per-stage switch | `src/draw_core.c:1031` |
 | 2a | MENU: menu tree, overlay root, legacy sub-stages | `game_draw_menu` | `src/screen/menu.c:82` |

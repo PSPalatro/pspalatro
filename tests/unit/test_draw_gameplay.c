@@ -49,6 +49,28 @@ void graphics_draw_quad(float x, float y, float w, float h, float u, float v, fl
     g_rec_n++;
 }
 
+/* #2943: count rotated sticker-cell draws (cell size 71x95, sheet-aligned UVs)
+ * so unconditional ability-sticker and gated win-sticker draws can be judged. */
+static int g_rot_sticker_draws;
+static int g_rot_calls;
+static int g_last_rot_u, g_last_rot_v, g_last_rot_uw, g_last_rot_vh;
+void graphics_draw_rotated_quad(float x, float y, float w, float h, int16_t u, int16_t v, int16_t uw, int16_t vh,
+                                uint32_t color, float angle) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)color;
+    (void)angle;
+    g_rot_calls++;
+    g_last_rot_u = u;
+    g_last_rot_v = v;
+    g_last_rot_uw = uw;
+    g_last_rot_vh = vh;
+    if (uw == 71 && vh == 95 && u >= 0 && v >= 0 && (u % 71) == 0 && (v % 95) == 0)
+        g_rot_sticker_draws++;
+}
+
 /* The sealed pack is ONE pack-sized card back, tiled from the two halves the
  * tear animation parts, centred in the play area. Before #2817 both halves were
  * drawn at the same y from the same texels, so a sealed pack was a half-height
@@ -187,6 +209,85 @@ int main(void)
         jk.rental = false;
         joker_draw_stickers(&jk, 10, 20, 34, 46, 0.0f, 1.0f);
         joker_draw_stickers(NULL, 10, 20, 34, 46, 0.0f, 1.0f);
+
+        /* #2943: ability stickers are unconditional — the Display Stickers
+         * setting must not hide them on a joker that carries one. */
+        g_settings.run_stake_stickers = false;
+        g_tex_handles[TEX_STICKERS] = 0; /* draw_core init leaves handles -1 */
+        g_rot_sticker_draws = 0;
+        struct Joker ajk = {0};
+        ajk.type = JOKER_TYPE_JOKER;
+        ajk.eternal = true;
+        ajk.draw.alpha = 1.0f;
+        ajk.draw.scale = 1.0f;
+        game_draw_joker(&ajk);
+        CHECK(g_rot_sticker_draws >= 1);
+        g_tex_handles[TEX_STICKERS] = -1;
+    }
+
+    /* 8a. #2875: edition rendering helpers — Foil/Holo/Poly draw their overlay
+     * atlas UV over the card; negative uses the inversion bracket instead of an
+     * overlay. */
+    {
+        g_tex_handles[TEX_ENHANCERS] = 17;
+        g_editions_tex_coords[CARD_EDITION_FOIL].x = 143;
+        g_editions_tex_coords[CARD_EDITION_FOIL].y = 1;
+        g_real_time_sec = 0.0f;
+        struct Joker ej = {0};
+        ej.edition = CARD_EDITION_FOIL;
+        ej.draw.scale = 1.0f;
+        ej.draw.juice_scale = 1.0f;
+        ej.draw.alpha = 1.0f;
+        g_rot_calls = 0;
+        card_draw_edition_overlay(&ej.draw, CARD_EDITION_FOIL, 10, 20, 34, 46, 0.0f);
+        CHECK(g_rot_calls == 1);
+        CHECK(g_last_rot_u == 143 && g_last_rot_v == 1);
+        CHECK(g_last_rot_uw == TEXTURE_CARD_WIDTH && g_last_rot_vh == TEXTURE_CARD_HEIGHT);
+
+        g_rot_calls = 0;
+        card_draw_edition_overlay(&ej.draw, CARD_EDITION_NEGATIVE, 10, 20, 34, 46, 0.0f);
+        CHECK(g_rot_calls == 0); /* negative has no overlay; base sprite is inverted */
+        card_draw_edition_begin(CARD_EDITION_NEGATIVE);
+        card_draw_edition_end(CARD_EDITION_NEGATIVE);
+
+        card_draw_edition_overlay(&ej.draw, CARD_EDITION_BASE, 10, 20, 34, 46, 0.0f);
+        CHECK(g_rot_calls == 0);
+        g_tex_handles[TEX_ENHANCERS] = -1;
+        printf("PASS: edition overlay + negative bracket helpers\n");
+    }
+
+    /* 8b. #2943: earned win-sticker cell map and setting-gated draw. */
+    {
+        memset(&g_game_state, 0, sizeof(g_game_state));
+        g_settings.profile = 0;
+        g_settings.run_stake_stickers = false;
+        struct Joker jk = {0};
+        jk.type = JOKER_TYPE_JOKER;
+        CHECK(joker_win_sticker_cell(jk.type) == 0);
+        g_game_state.profile.profiles[0].joker_sticker[jk.type] = STAKE_GOLD + 1;
+        CHECK(joker_win_sticker_cell(jk.type) == 8); /* Gold cell (3,1) */
+        g_game_state.profile.profiles[0].joker_sticker[jk.type] = STAKE_BLACK + 1;
+        CHECK(joker_win_sticker_cell(jk.type) == 5); /* Black cell (0,1) */
+        g_game_state.profile.profiles[0].joker_sticker[jk.type] = STAKE_BLUE + 1;
+        CHECK(joker_win_sticker_cell(jk.type) == 4); /* Blue cell (4,0) */
+        CHECK(joker_win_sticker_cell(-1) == 0);
+        /* Draw is gated by the setting: off = no win-sticker quad, on = cell 5
+         * (Black, UV 0,95) drawn. */
+        g_tex_handles[TEX_STICKERS] = 0;
+        g_stickers_tex_coords[5].x = 0;
+        g_stickers_tex_coords[5].y = 95;
+        g_settings.run_stake_stickers = false;
+        g_rot_sticker_draws = 0;
+        joker_draw_win_sticker(&jk, 10, 20, 34, 46, 0.0f, 1.0f);
+        CHECK(g_rot_sticker_draws == 0);
+        g_settings.run_stake_stickers = true;
+        joker_draw_win_sticker(&jk, 10, 20, 34, 46, 0.0f, 1.0f);
+        CHECK(g_rot_sticker_draws == 1);
+        joker_draw_win_sticker(NULL, 10, 20, 34, 46, 0.0f, 1.0f);
+        g_settings.run_stake_stickers = false;
+        g_tex_handles[TEX_STICKERS] = -1;
+        g_stickers_tex_coords[5].x = 0;
+        g_stickers_tex_coords[5].y = 0;
     }
 
     /* 9. #999: debuff overlay (tint + static X) and played/greyed overlay

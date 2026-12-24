@@ -734,6 +734,11 @@ void game_draw_splash(void) {
             float sp = ease_out_cubic(CLAMP((float)(t - 25) / 30.0f, 0.0f, 1.0f));
             graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], "A Balatro PSP Port", cx, cy + 40, 1.0f,
                 graphics_make_color(220, 200, 200, (int)(255 * sp)));
+            // #2810: where the source lives. The value is shared with the
+            // Credits page (src/project_info.h) and stays a plain label until a
+            // public, non-personal handle exists.
+            graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], pspalatro_source_label(), cx, cy + 56, 0.7f,
+                                      graphics_make_color(200, 180, 180, (int)(200 * sp)));
         }
     }
 

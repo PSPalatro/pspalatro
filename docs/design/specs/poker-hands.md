@@ -96,7 +96,7 @@ struct PlanetType g_planet_types[PLANET_TYPE_COUNT] = {
     { PLANET_TYPE_MERCURY , "Mercury",  GAME_POKER_HAND_PAIR,            1, 15, 0, 3},
     { PLANET_TYPE_URANUS  , "Uranus",   GAME_POKER_HAND_TWO_PAIR,        1, 20, 6, 3},
     { PLANET_TYPE_VENUS   , "Venus",    GAME_POKER_HAND_THREE_OF_A_KIND, 2, 20, 1, 3},
-    { PLANET_TYPE_SATURN  , "Saturn",   GAME_POKER_HAND_STRAIGHT,        4, 30, 5, 3},
+    { PLANET_TYPE_SATURN  , "Saturn",   GAME_POKER_HAND_STRAIGHT,        3, 30, 5, 3},
     { PLANET_TYPE_JUPITER , "Jupiter",  GAME_POKER_HAND_FLUSH,           2, 15, 4, 3},
     { PLANET_TYPE_EARTH   , "Earth",    GAME_POKER_HAND_FULL_HOUSE,      2, 25, 2, 3},
     { PLANET_TYPE_MARS    , "Mars",     GAME_POKER_HAND_FOUR_OF_A_KIND,  3, 30, 3, 3},
@@ -239,8 +239,8 @@ Secret hands are impossible with a standard 52-card deck (no duplicate suits per
 ### Scoring chain
 
 1. Current hand type determined (`hand_calculate()` in `events_score.c`)
-2. `current_base_chips` = `poker_hand_base_chips[hand_type]` + level bonus
-3. `current_base_mult` = `poker_hand_base_mult[hand_type]` + level bonus
+2. `current_base_chips` = `poker_hand_base_chips[hand_type]` (derived from level: `max(s_chips + l_chips*(level-1), 0)`)
+3. `current_base_mult` = `poker_hand_base_mult[hand_type]` (derived from level: `max(s_mult + l_mult*(level-1), 1)`)
 4. Individual scored cards contribute their rank chips + enhancement chips
 5. Joker effects apply during relevant trigger phases (see `scoring.md`)
 6. Final score = `current_base_chips * current_base_mult` (approximately; see `scoring.md` for full chain)

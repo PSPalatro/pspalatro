@@ -862,6 +862,7 @@ static void test_challenge_select_bounds(void) {
 
     /* CROSS must carry the selected index into the run, in range. */
     g_game_state.ui_anim.highlighted_item = 7;
+    g_game_state.setup.selected_stake = STAKE_GOLD; /* #2943: stale stake must not leak */
     press_button(INPUT_BUTTON_CROSS);
     game_input_update_challenge_select(false);
     g_test_button_pressed = false;
@@ -869,7 +870,9 @@ static void test_challenge_select_bounds(void) {
     assert(g_game_state.modifiers.challenge_index >= 0);
     assert(g_game_state.modifiers.challenge_index < CHALLENGE_COUNT);
     assert(g_game_state.modifiers.challenge_active == true);
-    printf("PASS: CROSS carries row 7 into challenge_index=%d, in range\n", g_game_state.modifiers.challenge_index);
+    assert(g_game_state.setup.selected_stake == STAKE_WHITE);
+    printf("PASS: CROSS carries row 7 into challenge_index=%d, in range, stake reset to White\n",
+           g_game_state.modifiers.challenge_index);
 }
 
 /* ── Handler D: game_input_update_menu_settings_cross ────────────────────

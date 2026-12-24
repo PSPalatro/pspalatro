@@ -11,12 +11,12 @@ tags: [publication, release, runbook]
 time, each ending in a check and each carrying a stated way back — or, in one case, the statement
 that there is none. It creates no repository and pushes nothing; the act is the reader's.
 
-The decisions are not made here. The destination is [#2606](https://github.com/PSPalatro/pspalatro/issues/2606)'s
-map, the shape of the first commit is [#2613](https://github.com/PSPalatro/pspalatro/issues/2613)'s
-squash, and the licence position is [#2615](https://github.com/PSPalatro/pspalatro/issues/2615)'s
+The decisions are not made here. The destination is [#2606](https://github.com/scotthawes/PSP-latro/issues/2606)'s
+map, the shape of the first commit is [#2613](https://github.com/scotthawes/PSP-latro/issues/2613)'s
+squash, and the licence position is [#2615](https://github.com/scotthawes/PSP-latro/issues/2615)'s
 all-rights-reserved. This document assumes them and says only what to type, in what order, and how
 to know each step worked. It publishes with the tree, so its issue numbers point at the private
-tracker until [#2614](https://github.com/PSPalatro/pspalatro/issues/2614) moves triage.
+tracker until [#2614](https://github.com/scotthawes/PSP-latro/issues/2614) moves triage.
 
 Ten steps. Nine say what to do when they fail. Step 8 says there is nothing to do.
 
@@ -26,7 +26,7 @@ One is a gate. The other closed on 2026-12-03 and changes what the commands must
 
 | Gate | What has to be true | How to confirm it |
 |---|---|---|
-| Counsel ([#2618](https://github.com/PSPalatro/pspalatro/issues/2618)) | The memo has been read by someone other than its author, and the read is recorded somewhere durable — that is the ticket's own closure condition. The terms statement, `PROVENANCE.md`, `NOTICE` and the README licence section carry the wording that was agreed. | `gh issue view 2618 -R PSPalatro/pspalatro --json state,closedAt` → `CLOSED`, and the recorded read is the one the ticket names |
+| Counsel ([#2618](https://github.com/scotthawes/PSP-latro/issues/2618)) | The memo has been read by someone other than its author, and the read is recorded somewhere durable — that is the ticket's own closure condition. The terms statement, `PROVENANCE.md`, `NOTICE` and the README licence section carry the wording that was agreed. | `gh issue view 2618 -R scotthawes/PSP-latro --json state,closedAt` → `CLOSED`, and the recorded read is the one the ticket names |
 
 **The frames are decided, and the tools do not default to the decision.** #2617 closed on
 2026-12-03 with the record kept and the frames dropped, written up in
@@ -53,7 +53,7 @@ If #2618 is open, stop here. Nothing in steps 1–7 is destructive; nothing in s
 | 3 | Verify the snapshot against the tool and against its verdict | delete the directory | |
 | 4 | Export the snapshot and run the doc gates inside the export | delete the directory | |
 | 5 | Rehearse the push into a throwaway bare repo | delete the scratch repo | |
-| 6 | Create `PSPalatro/PSPalatro`, empty | `gh repo delete` — safe while empty | |
+| 6 | Create `scotthawes/PSPalatro`, empty | `gh repo delete` — safe while empty | |
 | 7 | Verify the remote is public, named, described, and empty | `gh repo edit`, or delete and recreate | |
 | 8 | **Push `main`** | **none** | **yes** |
 | 9 | Verify the public repo from a fresh clone, and prove `NOTICE` true | delete and disclose, or fix forward | |
@@ -273,7 +273,7 @@ test GitHub credentials, policy or size limits; those are step 8's.
 this step and the next.
 
 ```sh
-gh repo create PSPalatro/PSPalatro \
+gh repo create scotthawes/PSPalatro \
   --public \
   --description "Balatro's game loop reimplemented in C for the PlayStation Portable — content-complete, release-incomplete. No game assets: supply your own copy." \
   --source "$SNAP" \
@@ -287,24 +287,24 @@ the README; it must not claim a licence, a release or a working build without th
 Topics, matching the private repository's set so the two describe the same work:
 
 ```sh
-gh repo edit PSPalatro/PSPalatro \
+gh repo edit scotthawes/PSPalatro \
   --add-topic balatro --add-topic c --add-topic game-development \
   --add-topic homebrew --add-topic psp --add-topic pspdev --add-topic pspsdk
 ```
 
 **If the name is taken, or the visibility is wrong:** nothing has been published; the repository is
-empty. **Rollback:** `gh repo delete PSPalatro/PSPalatro --yes` — safe only while it is empty.
+empty. **Rollback:** `gh repo delete scotthawes/PSPalatro --yes` — safe only while it is empty.
 
 ## Step 7 — Verify the empty remote
 
 ```sh
-gh repo view PSPalatro/PSPalatro --json name,visibility,isEmpty,description,repositoryTopics
+gh repo view scotthawes/PSPalatro --json name,visibility,isEmpty,description,repositoryTopics
 git -C "$SNAP" remote -v
 git ls-remote public | wc -l
 ```
 
 Expected: `"visibility":"PUBLIC"`, `"isEmpty":true`, the description above, the seven topics; the
-`public` remote pointing at `https://github.com/PSPalatro/PSPalatro.git`; and `0` lines from
+`public` remote pointing at `https://github.com/scotthawes/PSPalatro.git`; and `0` lines from
 `ls-remote`. That last one is the point: an empty remote prints nothing. If it prints a ref,
 someone has pushed, and the delete-and-recreate escape is already gone.
 
@@ -337,7 +337,7 @@ In a fresh clone, not in the snapshot — the snapshot is the thing being checke
 
 ```sh
 PUB="$(mktemp -d)/PSPalatro"
-git clone --no-local https://github.com/PSPalatro/PSPalatro.git "$PUB"
+git clone --no-local https://github.com/scotthawes/PSPalatro.git "$PUB"
 cd "$PUB"
 
 git rev-list --count HEAD                        # 1
@@ -380,8 +380,8 @@ applied — `72` and `68` are the failure.
 CI state, before the first run exists:
 
 ```sh
-gh api repos/PSPalatro/PSPalatro/actions/permissions     # {"enabled":true,…}
-gh api repos/PSPalatro/PSPalatro/actions/workflows \
+gh api repos/scotthawes/PSPalatro/actions/permissions     # {"enabled":true,…}
+gh api repos/scotthawes/PSPalatro/actions/workflows \
   --jq '.workflows[] | "\(.name)\t\(.state)"'             # CI	active
 ```
 
@@ -402,7 +402,7 @@ cd "$PUB"
 git switch -c proof/first-ci
 git commit --allow-empty -m "chore: prove CI runs on the public repository"
 git push -u origin proof/first-ci
-gh pr create --repo PSPalatro/PSPalatro \
+gh pr create --repo scotthawes/PSPalatro \
   --title "Prove CI runs" --body "Empty commit; the workflow triggers on pull_request only (#2610)."
 python3 scripts/check-ci-runs.py --pr <N>
 ```

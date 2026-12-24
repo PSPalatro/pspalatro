@@ -86,7 +86,11 @@ bool game_util_are_cards_rank_consecutive(struct Card *card1, struct Card *card2
 bool game_util_are_2_cards_same_suit(struct Card *card1, struct Card *card2)
 {
     if (card_is_stone(card1) || card_is_stone(card2)) return false;
-    if (card_is_wild(card1) || card_is_wild(card2)) return true;
+    // #2934: is_suit(..., flush_calc=true) (card.lua:4066-4077): a Wild card
+    // matches every suit only while NOT debuffed; a debuffed Wild falls back
+    // to its base suit (and Smeared's grouping).
+    if ((card_is_wild(card1) && !card1->debuffed) || (card_is_wild(card2) && !card2->debuffed))
+        return true;
 
     if (game_util_has_joker_type(JOKER_TYPE_SMEARED_JOKER))
     {
@@ -186,32 +190,35 @@ bool game_util_played_hand_contains_two_pair(void) {
     struct Card *selected_cards[5];
     game_util_played_hand_get_sorted(selected_cards);
 
-    // #2061: two pair means exactly two DISJOINT runs of exactly two same-rank
-    // cards. The previous form counted a pair when its run closed in the `else`
-    // branch and then fired on any *later* run of two or more, so a full house
-    // (a pair, then a triple) satisfied it -- and with it JP_HAND_2PAIR, so Mad
-    // Joker (+10 mult) and Clever Joker (+80 chips) fired wrongly. Measuring run
-    // lengths on the sorted hand and accepting ONLY runs of exactly two means a
-    // triple or a quad can never contribute a pair, in either order.
-    int same_rank_count = 0; /* adjacent same-rank MATCHES in the current run */
+    // #2927: reference evaluate_poker_hand populates results["Two Pair"]
+    // for BOTH a two-pair shape (#parts._2 == 2) AND a full house
+    // (#parts._3 == 1 and #parts._2 == 1) — misc_functions.lua:504-519.
+    // Four of a kind / five of a kind are pure higher hands and do not.
+    // Count exact runs in the rank-sorted played hand.
+    int run_len = 1; /* cards in the current same-rank run */
     int pair_count = 0;
+    int triple_count = 0;
     for (int i = 1; i < g_game_state.played_hand.card_count; i++)
     {
         if (game_util_are_2_cards_same_rank(selected_cards[i], selected_cards[i-1]))
         {
-            same_rank_count++;
+            run_len++;
         }
         else
         {
-            if (same_rank_count == 1)
-                pair_count++; /* a run of exactly 2 cards */
-            same_rank_count = 0;
+            if (run_len == 2)
+                pair_count++;
+            else if (run_len == 3)
+                triple_count++;
+            run_len = 1;
         }
     }
-    if (same_rank_count == 1)
-        pair_count++; /* the run at the end of the hand */
+    if (run_len == 2)
+        pair_count++;
+    else if (run_len == 3)
+        triple_count++;
 
-    return pair_count == 2;
+    return pair_count == 2 || (pair_count == 1 && triple_count == 1);
 }
 
 bool game_util_are_cards_rank_consecutive_shortcut(struct Card *card1, struct Card *card2)

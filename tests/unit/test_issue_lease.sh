@@ -185,6 +185,25 @@ mkdir -p "$SHIM"
     cat <<'SHIM_BODY'
 # Simulates the observed push fault for the lease tests.  Only the claim-ref push
 # is intercepted; every other invocation goes to the real git untouched.
+# Also guards #2594: local file pushes skip pre-push hooks in git, so a wrapper
+# stands in for the code hook and refuses a claim-ref push without --no-verify.
+for a in "$@"; do
+    if [ "$a" = "push" ]; then
+        is_push=1
+        case " $* " in
+            *" refs/heads/claims/"*) has_claim=1 ;;
+        esac
+        break
+    fi
+done
+if [ "${is_push:-0}" = "1" ] && [ "${has_claim:-0}" = "1" ]; then
+    has_nv=0
+    for a in "$@"; do [ "$a" = "--no-verify" ] && has_nv=1; done
+    if [ "$has_nv" = "0" ]; then
+        echo "pre-push hook refused: claim push lacks --no-verify" >&2
+        exit 1
+    fi
+fi
 mode="${LEASE_TEST_PUSH_MODE:-}"
 [ -n "$mode" ] || exec "$real_git" "$@"
 
@@ -237,6 +256,28 @@ shim_claim() { # <repo> <issue> <session> <mode> [foreign-sha]
               lease claim "$issue" "$session" 2>&1) || rc=$?
     RC=$rc
 }
+
+# #2594: local file pushes skip pre-push hooks, so the wrapper above stands in
+# for the code hook and refuses a claim push without --no-verify. The claim (and
+# its release) must still succeed from a dirty checkout with the hook present.
+echo "=== issue-lease claim bypasses code pre-push hook (#2594) ==="
+R_HOOK=$(make_repo claim-hook)
+printf 'dirty staged work\n' > "$R_HOOK/dirty.txt"
+git -C "$R_HOOK" add dirty.txt
+RC=0
+OUT=$(cd "$R_HOOK" && PATH="$SHIM:$PATH" lease claim 101 session-hook 2>&1) || RC=$?
+[ "${RC:-0}" = "0" ] && ok "claim: succeeds through the pre-push guard" \
+    || bad "claim: failed through pre-push guard (rc=${RC:-0}): $OUT"
+echo "$OUT" | grep -q "OK: issue #101 claimed by session-hook" \
+    && ok "claim: reports OK after bypassing the hook" \
+    || bad "claim: did not report OK: $OUT"
+OUT=$(cd "$R_HOOK" && lease status 101 2>&1)
+echo "$OUT" | grep -q "session-hook" && ok "claim: claim ref is readable" \
+    || bad "claim: claim ref not readable: $OUT"
+RC=0
+OUT=$(cd "$R_HOOK" && PATH="$SHIM:$PATH" lease release 101 session-hook 2>&1) || RC=$?
+[ "${RC:-0}" = "0" ] && ok "release: delete push also bypasses the code hook" \
+    || bad "release: failed through pre-push guard (rc=${RC:-0}): $OUT"
 
 # Shape A: the push exits non-zero but the ref lands carrying our commit.
 # The claim *succeeded* — reporting FAIL here is the defect.

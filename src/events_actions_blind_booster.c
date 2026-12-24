@@ -141,8 +141,9 @@ bool automated_event_select_blind(void) {
 
     AUTO_EVENT_NAMED_STAGE(BLIND_JOKER)
     {
-        switch(game_util_get_joker_type(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER)))
-        {
+        // #2928: debuffed jokers have no setting_blind ability (card.lua:2294).
+        if (!game_util_is_joker_debuffed(&g_game_state.boss, AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER))) {
+            switch (game_util_get_joker_type(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER))) {
             case JOKER_TYPE_MARBLE_JOKER:
                 event_add_shake_joker(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER), 30);
                 struct Card *card = game_set_new_card();
@@ -160,11 +161,50 @@ bool automated_event_select_blind(void) {
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_CEREMONIAL_DAGGER, 1, AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER));
                 break;
             case JOKER_TYPE_BURGLAR:
+                // Kept for the select-time feedback test/flow; the +3/zero
+                // discards is reapplied in game_start_ingame() after the round
+                // reset (otherwise that reset overwrites it — #2927).
                 event_add_shake_joker(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER), 30);
                 g_game_state.scoring.current_hands += 3;
                 g_game_state.scoring.current_discards = 0;
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, 30)
                 break;
+            case JOKER_TYPE_MADNESS: {
+                // #2927 reference (card.lua:2505-2523): on setting_blind for a
+                // non-boss blind, gain extra = 0.5x Mult and destroy a random
+                // other joker (eternal excluded). It does not wait for round end.
+                if (g_game_state.run.blind == GAME_BLIND_BOSS)
+                    break;
+                if (game_util_is_joker_debuffed(&g_game_state.boss, AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER)))
+                    break;
+                int idx = AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER);
+                int param = game_util_get_joker_param(idx);
+                game_util_set_joker_param(idx, param + 50); // +0.5x (×100 scale)
+                event_add_juice(&g_game_state.jokers.jokers[idx].draw, 0.8f, 0.8f);
+                event_add_pop_joker(idx, 30);
+
+                int destructable[MAX_JOKERS];
+                int destructable_count = 0;
+                for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+                    if (i != idx && !g_game_state.jokers.jokers[i].eternal)
+                        destructable[destructable_count++] = i;
+                }
+                if (destructable_count > 0) {
+                    int target = destructable[game_util_rand(0, destructable_count - 1)];
+                    struct Joker *victim = &g_game_state.jokers.jokers[target];
+                    static const uint32_t s_madness_spray[] = {COLOR_BLIND_RED, COLOR_PLAY_ORANGE, COLOR_RGBA_BLACK};
+                    particles_spawn_chip_palette_burst(victim->draw.x + CARD_WIDTH / 2.0f,
+                                                       victim->draw.y + CARD_HEIGHT / 2.0f, 12, s_madness_spray, 3);
+                    audio_play_sfx(SFX_WHOOSH, 0.3f);
+                    audio_play_sfx(SFX_CRUMPLE, 0.4f);
+                    game_remove_joker(target);
+                    if (target < idx)
+                        AUTO_EVENT_DEC(SELECT_BLIND_CURRENT_JOKER);
+                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, MOVE_TIMESPAN);
+                }
+                AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, 30)
+                break;
+            }
             case JOKER_TYPE_RIFF_RAFF:
             {
                 int joker_types[100];
@@ -182,44 +222,33 @@ bool automated_event_select_blind(void) {
                 event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, 0, 0, 0, 10);
                 break;
             }
-            case JOKER_TYPE_CERTIFICATE:
-            {
-                // Add a random playing card with a random seal to hand
-                event_add_shake_joker(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER), 30);
-                struct Card *new_card = game_set_new_card();
-                if (new_card)
-                {
-                    new_card->edition = CARD_EDITION_BASE;
-                    new_card->enhancement = CARD_ENHANCEMENT_NONE;
-                    new_card->extra_chips = 0;
-                    new_card->rank = game_util_rand(0, 12);
-                    new_card->suit = game_util_rand(0, 3);
-                    // Random seal — only at Green Stake or above (stake >= 2)
-                    // 20% chance per card to get a seal (vanilla Balatro rate)
-                    if (g_game_state.setup.selected_stake >= STAKE_GREEN && game_util_rand(1, 5) == 1) {
-                        int seal = game_util_rand(0, 3);
-                        switch (seal)
-                        {
-                            case 0: new_card->seal = CARD_SEAL_RED; break;
-                            case 1: new_card->seal = CARD_SEAL_BLUE; break;
-                            case 2: new_card->seal = CARD_SEAL_GOLD; break;
-                            case 3: new_card->seal = CARD_SEAL_PURPLE; break;
-                        }
-                    } else {
-                        new_card->seal = CARD_SEAL_NONE;
+            case JOKER_TYPE_CARTOMANCER: {
+                // #2928: reference card.lua:2547 setting_blind — create a
+                // Tarot card when the blind is selected (not end of round).
+                if (game_util_has_room_in_consumables()) {
+                    int excluded_tarots[MAX_CONSUMABLES];
+                    int excluded_tarots_count = 0;
+                    for (int j = 0; j < g_game_state.consumables.item_count; j++) {
+                        if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT)
+                            excluded_tarots[excluded_tarots_count++] = g_game_state.consumables.items[j].tarot.type;
                     }
-                    game_add_card_to_full_deck(new_card);
-                    game_add_card_to_hand(new_card);
-                    new_card->draw.x = new_card->draw.initial_x = g_game_state.jokers.jokers[AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER)].draw.x;
-                    new_card->draw.y = new_card->draw.initial_y = g_game_state.jokers.jokers[AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER)].draw.y;
-                    game_sort_hand();
-                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_HAND, -1, 0, 0, 10);
+                    int tarot_type = game_util_get_new_tarot_type(excluded_tarots, excluded_tarots_count);
+                    int idx = g_game_state.consumables.item_count;
+                    g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
+                    game_init_tarot(&(g_game_state.consumables.items[idx].tarot), tarot_type, CARD_EDITION_BASE);
+                    game_set_object_off_screen(&(g_game_state.consumables.items[idx].tarot.draw));
+                    g_game_state.consumables.item_count++;
+                    event_add_pop_joker(AUTO_EVENT_VAL(SELECT_BLIND_CURRENT_JOKER), 30);
+                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
+                    AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, 30)
                 }
-                AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, 30)
                 break;
             }
+            // #2928: Certificate moved to the first-hand-drawn event
+            // (automated_event_draw_cards), matching card.lua:2465.
             default:
                 break;
+            }
         }
     }
 
@@ -263,8 +292,12 @@ bool automated_event_skip_blind(void) {
         if (bt >= 0)
             tag_add_tag(bt);
 
-        // Process immediate tags (Skip, Economy, Top-up, Orbital)
+        // Process immediate tags (Skip, Economy, Top-up, Handy, Garbage, Orbital)
         tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
+        // Reference skip_blind runs new_blind_choice right after immediate
+        // (button_callbacks.lua:2715-2720): booster tags open their pack and
+        // Boss Tag rerolls the boss.
+        tag_process_trigger(TAG_TRIGGER_NEW_BLIND);
 
         // Throwback: +0.25x Mult for each Blind skipped this run
         for (int tb = 0; tb < g_game_state.jokers.joker_count; tb++)
@@ -357,9 +390,13 @@ bool automated_event_open_booster(void) {
         bd->draw_spring.target = 1.0f;
         bd->draw_spring.tension = 4.0f;    // restore default tension
 
-        int bp = game_util_get_booster_price(&(g_game_state.shop.boosters[g_game_state.ui_anim.highlighted_item].booster));
+        int bp = g_game_state.shop.boosters[g_game_state.ui_anim.highlighted_item].booster.couponed
+                     ? 0
+                     : game_util_get_booster_price(
+                           &(g_game_state.shop.boosters[g_game_state.ui_anim.highlighted_item].booster));
         g_game_state.economy.wealth -= bp;
         g_game_state.stats.money_spent += bp;
+        game_profile_record_shop_spend(bp);
         audio_play_sfx(SFX_COIN, 0.3f);
         
         game_util_copy_deck(&g_game_state.full_deck, &g_game_state.current_deck);
@@ -410,24 +447,43 @@ bool automated_event_open_booster(void) {
         // #2886: the compaction is `game_util_consume_shop_booster` because it used
         // to decrement `total_boosters` — the shelf's CAPACITY — instead of the live
         // count, so every opened pack shrank every later shop until none generated.
+        //
+        // #2876: the explode event aimed at the opened pack's DrawObject is still
+        // active on this frame for one frame ordering (automated_event_run() runs
+        // before event_run(), and the wait ends on the explode event's final
+        // frame). Those DrawObjects live inside boosters[], so the compaction
+        // shifts the survivor onto the address the event still names — and
+        // event_run() then completes it on the survivor, setting alpha to 0 and
+        // making the remaining pack invisible. Cancel shelf-targeted events before
+        // the array moves, then re-run the shop layout so the survivor centres
+        // in the now-smaller row with fresh draw state.
+        event_cancel_draws_in_range(g_game_state.shop.boosters, sizeof(g_game_state.shop.boosters));
         game_util_consume_shop_booster(g_game_state.ui_anim.highlighted_item);
+        game_set_shop_card_positions();
 
-        // Hallucination: 1 in 2 chance to create a Tarot card when opening any Booster
-        if (game_util_has_joker_type(JOKER_TYPE_HALLUCINATION) && game_util_chance_occurs(1, 2) && game_util_has_room_in_consumables())
-        {
+        // Hallucination: each active copy independently has a 1-in-2 chance
+        // to create a Tarot card when a Booster Pack is opened (summary
+        // card.lua:2337-2352; reference loops every joker with open_booster).
+        for (int hj = 0; hj < g_game_state.jokers.joker_count; hj++) {
+            if (game_util_get_joker_type(hj) != JOKER_TYPE_HALLUCINATION ||
+                game_util_is_joker_debuffed(&g_game_state.boss, hj))
+                continue;
+            if (!game_util_has_room_in_consumables() || !game_util_chance_occurs(1, 2))
+                continue;
             int excluded_tarots[MAX_CONSUMABLES];
             int excluded_count = 0;
             for (int j = 0; j < g_game_state.consumables.item_count; j++)
                 if (g_game_state.consumables.items[j].type == ITEM_TYPE_TAROT)
                     excluded_tarots[excluded_count++] = g_game_state.consumables.items[j].tarot.type;
             int tarot_type = game_util_get_new_tarot_type(excluded_tarots, excluded_count);
-            g_game_state.consumables.items[g_game_state.consumables.item_count].type = ITEM_TYPE_TAROT;
-            game_init_tarot(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot), tarot_type, CARD_EDITION_BASE);
-            game_set_object_off_screen(&(g_game_state.consumables.items[g_game_state.consumables.item_count].tarot.draw));
+            int idx = g_game_state.consumables.item_count;
+            g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
+            game_init_tarot(&(g_game_state.consumables.items[idx].tarot), tarot_type, CARD_EDITION_BASE);
+            game_set_object_off_screen(&(g_game_state.consumables.items[idx].tarot.draw));
             g_game_state.consumables.item_count++;
             event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
         }
-        
+
         if (g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA ||
             g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL)
         {
@@ -559,6 +615,7 @@ bool automated_event_add_booster_card(void) {
             // #921: booster closed — clear the pack's ambient particles
             // (reference fades the emitter on close, §5.9 step 6).
             particles_reset();
+            game_profile_record_pack_completed(g_game_state.shop.opened_booster.type);
             // Tag booster: return to blinds; shop booster: return to shop main
             if (g_game_state.modifiers.tag_booster_return_to_blinds)
             {

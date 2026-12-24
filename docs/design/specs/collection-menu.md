@@ -259,9 +259,45 @@ See ../../input-matrix.md section 2 (Collection Menu) for standard button mappin
 | Enhanced Cards | — | — |
 | Seals | — | — |
 | Editions | (known edition count) | 5 |
-| Booster Packs | (known booster count) | 32 |
-| Tags | (known tag count) | 24 |
-| Blinds | (known blind count) | 30 |
+| Booster Packs | sum of `discovered_boosters` reference art variants | 32 |
+| Tags | sum of `discovered_tags` | 24 |
+| Blinds | sum of `discovered_blinds` | 30 |
+
+### Cell order and unknown/locked art (#2976)
+
+Collection cells are indexed by the reference `P_CENTER_POOLS` order fields
+(`game.lua:831-844`), not by C enum order. `game_collection_item_id()` in
+`src/game_util.c` is the single mapping used by art, popup text, discovery
+checks and the input detail guard:
+
+| Category | Reference order |
+|----------|-----------------|
+| Jokers / Tarots / Spectrals / Enhancements / Seals / Tags | enum order matches reference |
+| Planets | Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, Planet X, Ceres, Eris |
+| Vouchers | interleaved base/Plus pairs: Overstock, Overstock Plus, Clearance Sale, Liquidation, … |
+| Decks | unlocked first (`order - (unlocked and 100 or 0)`), then locked |
+| Editions | Base, Foil, Holographic, Polychrome, Negative (5 cells) |
+| Booster Packs | Arcana, Celestial, Standard, Buffoon, Spectral; 32 distinct reference art variants |
+| Blinds | Small, Big, then 28 bosses by `order` (Hook, Ox, House, Wall, …) |
+
+Undiscovered and locked cells use the reference placeholder art (`card.lua:168-182,4432-4439`):
+
+| Set | Placeholder |
+|-----|-------------|
+| Locked Joker | `j_locked` `{8,9}` (no shared `?`) |
+| Undiscovered unlocked Joker / Edition | `j_undiscovered` `{9,9}` + shared joker `?` |
+| Locked Voucher | `v_locked` `{8,3}` (no shared `?`) |
+| Undiscovered unlocked Voucher | `v_undiscovered` `{8,2}` + shared tarot `?` |
+| Tarot / Planet / Spectral | `t_undiscovered` `{6,2}` / `p_undiscovered` `{7,2}` / `s_undiscovered` `{5,2}` + shared tarot `?` |
+| Booster | `booster_undiscovered` `{0,5}` (no shared `?`) |
+| Tag | `tag_undiscovered` `{3,4}` (no shared `?`) |
+| Blind | `b_undiscovered` `{0,30}` (no shared `?`) |
+| Deck (locked) | locked card back centers `(4,0)` |
+
+Enhancements and seals are not discovery-gated in the reference collection and
+always show their own art. Booster discovery packs one bit per reference art
+variant into the existing `discovered_boosters[15]` profile bytes; opening a
+pack marks its exact `image` variant and the category counts 32 possible bits.
 
 ---
 

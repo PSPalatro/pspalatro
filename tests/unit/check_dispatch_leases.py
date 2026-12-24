@@ -110,7 +110,7 @@ EXPIRED = (
 # ref by name and not a lease by content.
 NOT_A_LEASE = (
     "test(#1694): host-side texture pipeline verification\n\n"
-    "Merge pull request #1695 from PSPalatro/feature/texture-pipeline-verification"
+    "Merge pull request #1695 from scotthawes/feature/texture-pipeline-verification"
 )
 
 # The prefix that shipped broken. If this case is ever deleted rather than

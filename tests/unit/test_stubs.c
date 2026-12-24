@@ -798,15 +798,17 @@ __attribute__((weak)) bool game_has_save_data(void) {
     return g_test_has_save;
 }
 
-// ── ui_strpool_fmt stub — non-static version for test (real impl is static in ui/ui.c) ──
-// The real ui_strpool_fmt is static in ui/ui.c and not visible to separately-compiled
-// translation units. This non-static version provides the same behavior for tests.
+// ── ui_strpool_fmt stub — non-static version for test (real impl lives in
+// ui/ui_builders.c, compiled into suites since #2809) ──
+// The real ui_strpool_fmt is defined in ui_builders.c; this weak copy keeps the
+// smaller test pool for suites that don't link that file. A suite that does link
+// it resolves the real implementation instead.
 #define TEST_POOL_SLOTS 4
 #define TEST_POOL_BUF_SIZE 128
 static char g_test_pool[TEST_POOL_SLOTS][TEST_POOL_BUF_SIZE];
 static int g_test_pool_idx = 0;
 
-char *ui_strpool_fmt(const char *fmt, ...) {
+__attribute__((weak)) char *ui_strpool_fmt(const char *fmt, ...) {
     int idx = g_test_pool_idx;
     g_test_pool_idx = (g_test_pool_idx + 1) % TEST_POOL_SLOTS;
     va_list args;
@@ -864,6 +866,30 @@ __attribute__((weak)) int game_util_get_planet_buy_price(struct Planet *planet) 
 }
 __attribute__((weak)) int game_util_get_spectral_buy_price(void) {
     return 0;
+}
+__attribute__((weak)) int game_util_get_card_buy_price(const struct Card *card) {
+    (void)card;
+    return 1;
+}
+__attribute__((weak)) bool game_voucher_unlocked(int vt) {
+    return vt >= 0 && vt < VOUCHER_TYPE_COUNT && vt < 16;
+}
+__attribute__((weak)) void game_check_voucher_unlocks(void) {
+}
+__attribute__((weak)) void game_profile_record_shop_spend(int amount) {
+    (void)amount;
+}
+__attribute__((weak)) void game_profile_record_shop_reroll(void) {
+}
+__attribute__((weak)) void game_profile_record_pack_completed(int pack_type) {
+    (void)pack_type;
+}
+__attribute__((weak)) void game_profile_record_playing_card_bought(void) {
+}
+__attribute__((weak)) void game_profile_record_blank_redeem(void) {
+}
+__attribute__((weak)) void game_profile_record_interest_cap(bool at_cap) {
+    (void)at_cap;
 }
 
 /* ── ui_tree_destroy stub — no-op for host tests (real impl in ui/ui.c) ── */
@@ -1328,12 +1354,21 @@ __attribute__((weak)) void card_draw_seal_dot_bl(float x, float y, float w, floa
     (void)h;
     (void)seal;
 }
-__attribute__((weak)) void card_draw_edition_overlay(float x, float y, float w, float h, int edition) {
+__attribute__((weak)) void card_draw_edition_begin(int edition) {
+    (void)edition;
+}
+__attribute__((weak)) void card_draw_edition_end(int edition) {
+    (void)edition;
+}
+__attribute__((weak)) void card_draw_edition_overlay(const struct DrawObject *draw, int edition, float x, float y,
+                                                     float w, float h, float angle) {
+    (void)draw;
+    (void)edition;
     (void)x;
     (void)y;
     (void)w;
     (void)h;
-    (void)edition;
+    (void)angle;
 }
 __attribute__((weak)) void card_draw_debuff_overlay(float x, float y, float w, float h) {
     (void)x;
@@ -1353,6 +1388,16 @@ __attribute__((weak)) bool card_is_in_played_hand(const struct Card *card) {
 }
 __attribute__((weak)) void joker_draw_stickers(const struct Joker *joker, float x, float y, float w, float h,
                                                float angle, float alpha) {
+    (void)joker;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)angle;
+    (void)alpha;
+}
+__attribute__((weak)) void joker_draw_win_sticker(const struct Joker *joker, float x, float y, float w, float h,
+                                                  float angle, float alpha) {
     (void)joker;
     (void)x;
     (void)y;
@@ -1551,6 +1596,12 @@ __attribute__((weak)) int game_util_get_new_joker_type(int *ex, int c, bool comm
     (void)commons;
     return 0;
 }
+__attribute__((weak)) int game_util_get_new_joker_type_of_rarity(int rarity, int *ex, int c) {
+    (void)rarity;
+    (void)ex;
+    (void)c;
+    return JOKER_TYPE_JOKER;
+}
 __attribute__((weak)) int game_util_get_new_planet_type(int *ex, int c) {
     (void)ex;
     (void)c;
@@ -1569,6 +1620,15 @@ __attribute__((weak)) int game_util_get_new_tarot_type(int excluded_tarot_types[
 __attribute__((weak)) bool game_util_can_tarot_be_used(int t) {
     (void)t;
     return true;
+}
+__attribute__((weak)) bool game_util_can_tarot_be_used_from(int t, bool owned) {
+    (void)t;
+    (void)owned;
+    return true;
+}
+__attribute__((weak)) void game_refresh_full_deck_counts(void) {
+}
+__attribute__((weak)) void game_refresh_used_masks(void) {
 }
 __attribute__((weak)) void game_util_played_hand_get_sorted(struct Card *out[5]) {
     (void)out;
@@ -1617,6 +1677,19 @@ __attribute__((weak)) bool game_util_is_joker_debuffed(struct BossState *b, int 
 __attribute__((weak)) int game_util_pick_boss_blind(int ante) {
     (void)ante;
     return 0;
+}
+__attribute__((weak)) void game_util_disable_boss(void) {
+}
+__attribute__((weak)) void game_util_update_most_played_poker_hand(void) {
+}
+__attribute__((weak)) void game_util_apply_hand_start_boss_effects(void) {
+}
+__attribute__((weak)) void game_util_apply_hand_modify_boss_effects(void) {
+}
+__attribute__((weak)) double game_util_get_effective_boss_mult(int t) {
+    return game_util_get_boss_mult(t);
+}
+__attribute__((weak)) void game_boss_round_defeated(void) {
 }
 __attribute__((weak)) const char *game_util_get_boss_name(int t) {
     (void)t;
@@ -1742,6 +1815,11 @@ __attribute__((weak)) void game_draw_tarot_hint(struct Tarot *tarot) {
 __attribute__((weak)) void game_draw_spectral_hint(struct Spectral *spectral) {
     (void)spectral;
 }
+__attribute__((weak)) void game_draw_tag_hint_at(float icon_x, float icon_y, int tag_type) {
+    (void)icon_x;
+    (void)icon_y;
+    (void)tag_type;
+}
 
 /* card_render.c / anim_track.c / draw_stage_bg.c / challenge.c / debug_log.c -
  * heavy leaves for the draw-gameplay smoke path; stubbed so only the
@@ -1833,6 +1911,10 @@ __attribute__((weak)) double random_double(double min, double max) {
     (void)max;
     return min;
 }
+__attribute__((weak)) int game_util_get_real_joker_type(int index) {
+    (void)index;
+    return -1;
+}
 __attribute__((weak)) bool game_util_has_joker_type(int type) {
     (void)type;
     return false;
@@ -1922,4 +2004,9 @@ __attribute__((weak)) void ui_sidebar_slot_bump(void) {
 }
 __attribute__((weak)) int ui_sidebar_slot_epoch(void) {
     return 0;
+}
+
+/* #2927: Perkeo ending-shop hook — weak no-op for suites that link
+ * input_shop.c without game_items.c; the real one wins in game suites. */
+__attribute__((weak)) void game_apply_ending_shop_jokers(void) {
 }

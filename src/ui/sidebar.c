@@ -131,7 +131,7 @@ static double sidebar_blind_target_score(void) {
     double base = game_get_ante_base_score();
     double mult;
     if (g_game_state.run.blind == GAME_BLIND_BOSS && g_game_state.boss.current_boss >= 0)
-        mult = game_util_get_boss_mult(g_game_state.boss.current_boss);
+        mult = game_util_get_effective_boss_mult(g_game_state.boss.current_boss);
     else
         mult = 1.0 + (double)g_game_state.run.blind * 0.5;
     return base * mult;
@@ -218,7 +218,7 @@ static int sidebar_blind_reward(void) {
     case GAME_BLIND_LARGE:
         return 4;
     case GAME_BLIND_BOSS:
-        return 5;
+        return game_util_get_boss_reward(g_game_state.boss.current_boss);
     default:
         return 0;
     }

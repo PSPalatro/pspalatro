@@ -7,7 +7,7 @@ tags: [pause,ui,focus]
 
 # CHG-2806-pause-focus-reset
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2806
+Issue: https://github.com/scotthawes/PSP-latro/issues/2806
 
 | Field | Value |
 |-------|-------|

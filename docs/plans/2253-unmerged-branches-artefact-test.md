@@ -1,7 +1,7 @@
 # Plan: #2253 — check-unmerged-branches asks whether work landed, not how many branches exist
 
 **Current** — the plan being implemented for #2253; once merged it is the record of the decision.
-**Issue:** https://github.com/PSPalatro/pspalatro/issues/2253
+**Issue:** https://github.com/scotthawes/PSP-latro/issues/2253
 
 ## Goal
 

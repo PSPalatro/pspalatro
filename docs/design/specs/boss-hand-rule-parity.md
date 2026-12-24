@@ -29,7 +29,10 @@ One function, `Blind:debuff_hand(cards, hand, handname, check)` (`blind.lua:519`
 two places:
 
 - `cardarea.lua:168` — while highlighting, with `check = true`;
-- `functions/state_events.lua:614` — at play time, with `check` nil.
+- `functions/state_events.lua:614` — at play time, with `check` nil. A truthy return does not
+  block the play: `evaluate_play` takes its `else` branch, sets the hand's score to 0
+  ("Not Allowed!"), consumes the hand, and evaluates Joker `debuffed_hand` (so Matador pays
+  $8). See the #2933 correction below.
 
 `check` is what keeps the highlight pass inert: The Eye and The Mouth record state
 (`self.hands[handname]`, `self.only_hand`) **only** when `check` is falsy, so hovering a hand
@@ -150,6 +153,16 @@ rule beside its data, or say why not.
   `h_size_ge = 5` — there is no `hand =` rule and no `h_size_le` anywhere. The first pass used a
   pattern that required exact spacing (`debuff = {hand`), which would have missed
   `{ hand = … }`; the count above is the version that cannot.
+
+## Correction (#2933)
+
+The port's refusal model is a deliberate deviation, not the reference's behaviour: the
+reference allows the play and scores the hand 0, while the port refuses before the play
+(with the pre-play warning) and therefore does not consume the hand or trigger Matador for a
+rejected hand. The data rules (Psychic `h_size_ge = 5`, Eye/Mouth state, disabled exemption)
+still match the reference. The deviation is registered in
+[`docs/feature-parity.md`](../../feature-parity.md#deliberate-deviations), and the state/timing
+fixes are pinned by `test_boss_effects.c` and `test_events_score.c` (#2933).
 
 ## Outcome
 

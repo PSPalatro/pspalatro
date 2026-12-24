@@ -70,6 +70,7 @@ fixture() {
 
     cp "$GATE" "$d/scripts/golden-gate.sh"
     cp "$STALE" "$d/scripts/check-golden-stale.py"
+    cp "$ROOT/scripts/golden-scope.sh" "$d/scripts/golden-scope.sh"
     cp "$CHECKER" "$d/tests/unit/check_golden_fixtures.py"
     cp "$MAINLINE" "$d/scripts/lib/mainline.sh"
     cp "$VERDICT" "$d/scripts/lib/verdict.sh"
@@ -281,14 +282,15 @@ contains "the un-run capture says it is not a pass" "$OUT" "not a pass"
 #
 # A diff whose every path is under docs/ cannot move a frame, so the probe must
 # take the zero-capture path: no runtime check, no capture, and an explicit
-# NOTHING TO COMPARE rather than a claim that screens matched.
+# NOTHING TO COMPARE rather than a claim that screens matched. Keep the docs edit
+# uncommitted so the commit-count build number is unchanged (#2567); a committed
+# docs change would move the build-number screens and is no longer docs-only.
 
 d=$(fixture gate-docs-only)
 cp "$ROOT/scripts/golden-fast.sh" "$d/scripts/"
 commit "$d" "fixture carries the scoping script"
 as_mainline "$d"
 printf 'more docs\n' >> "$d/docs/notes.md"
-commit "$d" "docs-only commit on the integration tip"
 OUT="$(cd "$d" && GOLDEN_RUNTIME="$d/no-such-runtime" bash scripts/golden-gate.sh 2>&1)"; RC=$?
 check "a docs-only diff with no runtime still exits 0 (nothing to compare)" "0" "$RC"
 contains "docs-only says NOTHING TO COMPARE" "$OUT" "NOTHING TO COMPARE"
@@ -416,14 +418,14 @@ not_contains "an absent record never claims a pass" "$OUT" "golden gate: PASS"
 # ── 14. #2617: docs-only still passes without a record ──────────────────────
 # A diff that touches nothing outside docs/ compares zero screens by construction, so
 # it needs no frame and must not be refused for want of one. This is the one arm that
-# runs the real scoping script, so the exemption is exercised end to end.
+# runs the real scoping script, so the exemption is exercised end to end. Keep the
+# docs edit uncommitted so the build number is unchanged (#2567).
 
 d=$(fixture gate-docs-only-no-record)
 cp "$ROOT/scripts/golden-fast.sh" "$d/scripts/"
 commit "$d" "fixture carries the scoping script"
 as_mainline "$d"
 printf 'more docs\n' >> "$d/docs/notes.md"
-commit "$d" "docs-only commit on the integration tip"
 OUT="$(cd "$d" && PSP_GOLDEN_RECORD_STATE=map-only GOLDEN_RUNTIME="$d/no-such-runtime" bash scripts/golden-gate.sh 2>&1)"; RC=$?
 check "docs-only with no record still exits 0 (nothing to compare)" "0" "$RC"
 contains "docs-only with no record says NOTHING TO COMPARE" "$OUT" "NOTHING TO COMPARE"

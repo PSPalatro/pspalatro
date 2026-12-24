@@ -7,7 +7,7 @@ tags: [shop,boosters,state]
 
 # CHG-2886-booster-count
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2886
+Issue: https://github.com/scotthawes/PSP-latro/issues/2886
 Plan: `docs/plans/2886-booster-count.md`
 
 | Field | Value |

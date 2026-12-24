@@ -1,4 +1,13 @@
 #include "global.h"
+#include "game_api.h"
+
+static void shop_exit_to_blinds(void) {
+    // #2927: reference G.FUNCS.toggle_shop runs ending_shop jokers (Perkeo)
+    // before the shop closes (button_callbacks.lua:2424-2430).
+    game_apply_ending_shop_jokers();
+    game_save_run();
+    game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+}
 
 // ── Shop next round zone ────────────────────────────────────────────────────
 
@@ -6,14 +15,12 @@ void game_input_update_shop_next_round(bool no_input) {
     if (!no_input) {
         // TRIANGLE shortcut: Next Round from any zone
         if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
             return;
         }
 
         if (input_was_button_pressed(INPUT_BUTTON_CROSS)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
         }
 
         // UP → JOKERS zone (if owned), DOWN → SHOP_REROLL
@@ -45,8 +52,7 @@ void game_input_update_shop_reroll(bool no_input) {
     if (!no_input) {
         // TRIANGLE shortcut: Next Round from any zone
         if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
             return;
         }
 
@@ -89,8 +95,7 @@ void game_input_update_shop_singles(bool no_input) {
     if (!no_input) {
         // TRIANGLE shortcut: Next Round from any zone
         if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
             return;
         }
 
@@ -166,8 +171,7 @@ void game_input_update_shop_boosters(bool no_input) {
     if (!no_input) {
         // TRIANGLE shortcut: Next Round from any zone
         if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
             return;
         }
 
@@ -254,8 +258,7 @@ void game_input_update_shop_voucher(bool no_input) {
     if (!no_input) {
         // TRIANGLE shortcut: Next Round from any zone
         if (input_was_button_pressed(INPUT_BUTTON_TRIANGLE)) {
-            game_save_run();
-            game_go_to_stage(GAME_STAGE_BLINDS, GAME_SUBSTAGE_BLINDS_DEFAULT);
+            shop_exit_to_blinds();
             return;
         }
 

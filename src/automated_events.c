@@ -153,6 +153,10 @@ struct DrawObject *aux_automated_event_get_card_draw(int card_index, int card_lo
         if (card_index >= g_game_state.jokers.joker_count)
             return NULL;
         return &(g_game_state.jokers.jokers[card_index].draw);
+    case EVENT_CARD_LOCATION_CONSUMABLES:
+        if (card_index >= g_game_state.consumables.item_count)
+            return NULL;
+        return game_consumable_draw(&g_game_state.consumables.items[card_index]);
     }
     return NULL;
 }

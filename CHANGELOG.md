@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Root README.md with build instructions, screenshot, and badges
 - Community standards: LICENSE (GPLv3), CODE_OF_CONDUCT, SECURITY.md, SUPPORT.md
 - Repository topics for discoverability (psp, homebrew, balatro, pspsdk, etc.)
+- `make golden-status`: runtime-free preflight that reports stale golden screens
+  before a sweep or re-record (#2585)
+- `landing-gate --no-pixels`: explicit handoff path that keeps cold-boot markers
+  and CI-state assertions while the committed pixel golden baseline is frozen
+  (#2585)
 
 ### Fixed
 - Golden failures keep their evidence: a mismatch now retains the captured frame

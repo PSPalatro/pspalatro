@@ -7,10 +7,11 @@ tags: [tags]
 
 # Tags — Specification
 
-**Current** — Tags — Specification.
-**Purpose:** Defines all 24 Tags, their effects, trigger contexts, ante restrictions, unlock requirements, stack behavior, and implementation status against the Balatro wiki.
+**Current** — Tags — Specification, reconciled with the reference in #2960.
+**Purpose:** Defines all 24 Tags, their effects, trigger contexts, ante restrictions, unlock requirements, stack behavior, and implementation against the Balatro reference.
 
-**Source:** `src/tag.c`, `src/tag_data.c`, `src/game_types.h`, `src/game_shop.c`, `src/events_actions.c`, `src/events_actions_blind_booster.c`, `src/screen/blinds.c`
+**Source:** `src/tag.c`, `src/tag_data.c`, `src/game.c`, `src/game_state.c`, `src/game_shop.c`, `src/game_types.h`, `src/events_score.c`, `src/events_actions.c`, `src/events_actions_blind_booster.c`, `src/events_actions_shop_buy.c`, `src/save.c`, `src/save_run.c`, `src/screen/blinds.c`, `src/screen/ingame.c`, `src/draw_gameplay.c`, `src/draw_hints.c`, `src/ui/ui_builders.c`, `src/input/input_game.c`
+**Reference:** `tag.lua`, `game.lua`, `functions/state_events.lua`, `functions/button_callbacks.lua`, `functions/UI_definitions.lua`, `functions/common_events.lua`
 **Wiki reference:** https://balatrowiki.org/w/Tags
 
 ---
@@ -19,17 +20,18 @@ tags: [tags]
 
 - **24 tags** total
 - **15 available in Ante 1** (9 restricted to Ante 2+)
-- **Equal probability** — all eligible tags have the same weight
-- **No avoidance** — same tag can repeat within a run
+- **Equal probability** — all eligible tags have the same weight, picked independently per slot
+- **No avoidance** — the same tag can repeat within a run or ante
+- **Assignment** — Small/Big/Boss tags are picked once per ante: at run start (`game_start_run()`) and when an ante wraps (`game_go_to_next_blind()`). Ordinary Small→Big→Boss advances keep the same blind tags.
 - **FIFO stack** — oldest tag triggers first
-- **Trigger dispatch** — tags fire at specific game events (shop enter, boss defeat, round end, immediate on skip)
-- **5 tags** have hidden unlock requirements (gated by discoveries)
+- **Trigger dispatch** — tags fire at skip, blind-select entry, round start, cashout, shop start/final, voucher creation, joker creation/edition generation, round start, and tag acquisition
+- **5 tags** have discovery-based unlock requirements (gated by `tag_requires_met()`)
 
 ---
 
 ## 2. Enum & Types
 
-### TagType (`src/game_types.h:556-580`)
+### TagType (`src/game_types.h`)
 
 ```c
 #define TAG_TYPE_UNCOMMON          0
@@ -59,50 +61,41 @@ tags: [tags]
 #define TAG_TYPE_COUNT            24
 ```
 
-### TagTrigger (`src/game_types.h:582-592`)
+### TagTrigger (`src/game_types.h`)
 
 ```c
-#define TAG_TRIGGER_IMMEDIATE      0  // fires right after skip
-#define TAG_TRIGGER_NEW_BLIND      1  // fires on entering blind select
-#define TAG_TRIGGER_EVAL           2  // fires at cashout (boss defeat)
-#define TAG_TRIGGER_SHOP_JOKER_C   3  // creates a shop joker (type override)
-#define TAG_TRIGGER_SHOP_JOKER_E   4  // modifies shop joker edition
-#define TAG_TRIGGER_SHOP_START     5
-#define TAG_TRIGGER_SHOP_FINAL     6
-#define TAG_TRIGGER_VOUCHER_ADD    7
-#define TAG_TRIGGER_ROUND_START    8
-#define TAG_TRIGGER_TAG_ADD        9  // Double Tag
+#define TAG_TRIGGER_IMMEDIATE      0  // claimed blind tags (also run on blind-select entry)
+#define TAG_TRIGGER_NEW_BLIND      1  // on entering blind select / after skip
+#define TAG_TRIGGER_EVAL           2  // cashout (boss defeat for Investment)
+#define TAG_TRIGGER_SHOP_JOKER_C   3  // creates a forced-rarity shop Joker
+#define TAG_TRIGGER_SHOP_JOKER_E   4  // adds an edition to a generated shop Joker
+#define TAG_TRIGGER_SHOP_START     5  // shop entry (D6)
+#define TAG_TRIGGER_SHOP_FINAL     6  // after shop stock is generated (Coupon)
+#define TAG_TRIGGER_VOUCHER_ADD    7  // queued second voucher
+#define TAG_TRIGGER_ROUND_START    8  // round start before drawing (Juggle)
+#define TAG_TRIGGER_TAG_ADD        9  // Double Tag duplicate on acquisition
 ```
 
 ---
 
-## 3. Data Structures (`src/game_types.h:594-612`)
-
-### TagConfig (registry table, one per type)
+## 3. Data Structures (`src/game_types.h`)
 
 ```c
 struct TagConfig {
     const char *name;
     int trigger;        // TAG_TRIGGER_*
     int min_ante;       // 0 = available from ante 1
-    int value;          // param for effect (booster pack type, edition, rarity, dollars, hand size)
+    int value;          // param for effect (booster type, edition, rarity, dollars, hand size)
+    int requires;       // #897 discovery gate (TAG_REQUIRES_*)
 };
-```
 
-### Tag (per-instance in player queue)
-
-```c
 struct Tag {
     uint8_t type;
     bool triggered;
-    uint8_t orbital_hand;     // for TAG_TYPE_ORBITAL
-    uint8_t booster_type;     // for booster pack tags
+    uint8_t orbital_hand;
+    uint8_t booster_type;
 };
-```
 
-### TagState (run-level state)
-
-```c
 struct TagState {
     struct Tag tags[8];       // tag queue (max 8)
     uint8_t tag_count;
@@ -110,11 +103,15 @@ struct TagState {
 };
 ```
 
+Run-scoped tag counters live on `GameState` and persist in SaveData v22
+(`#2960`): `run_hands_played_total` (Handy), `run_unused_discards` (Garbage),
+and `temp_hand_size` (Juggle, round-scoped).
+
 ---
 
-## 4. Ante 1 Restrictions
+## 4. Ante Restrictions
 
-These **9 tags** cannot appear in Ante 1 (enforced via `g_tag_configs[].min_ante == 2`):
+These **9 tags** cannot appear in Ante 1 (`g_tag_configs[].min_ante == 2`):
 
 | Tag | Restriction |
 |-----|-------------|
@@ -132,17 +129,19 @@ These **9 tags** cannot appear in Ante 1 (enforced via `g_tag_configs[].min_ante
 
 ## 5. Tags with Unlock Requirements
 
-These **5 tags** are gated behind discoveries:
+These **5 tags** are gated behind discoveries in `tag_requires_met()` (`#897`; reference
+`get_current_pool` culls tags whose `requires` center is undiscovered):
 
 | Tag | Unlock Condition |
 |-----|-----------------|
-| Rare Tag | Must have discovered **Blueprint** |
-| Foil Tag | Must have discovered **Foil edition** |
-| Holographic Tag | Must have discovered **Holographic edition** |
-| Polychrome Tag | Must have discovered **Polychrome edition** |
-| Negative Tag | Must have discovered **Negative edition** |
+| Rare Tag | `JOKER_TYPE_BLUEPRINT` discovered |
+| Foil Tag | Foil edition discovered |
+| Holographic Tag | Holographic edition discovered |
+| Polychrome Tag | Polychrome edition discovered |
+| Negative Tag | Negative edition discovered |
 
-*Note: Unlock gating is currently unimplemented — all tags are always available (see Gaps below).*
+`tag_assign_blind_tags()` filters by both `min_ante` and `tag_requires_met()` and has a
+deterministic eligible-tag fallback after 100 failed draws, so no slot is ever empty or gated.
 
 ---
 
@@ -150,63 +149,61 @@ These **5 tags** are gated behind discoveries:
 
 | Tag Name | Effect | Trigger | Ante Restriction | Unlock |
 |----------|--------|---------|-----------------|--------|
-| Boss Tag | Rerolls the Boss Blind | Immediate | None | None |
-| Buffoon Tag | Gives a free Mega Buffoon Pack | Immediate | Ante 2+ | None |
-| Charm Tag | Gives a free Mega Arcana Pack | Immediate | None | None |
-| Coupon Tag | Initial cards and booster packs in next shop are free | Next Shop | None | None |
-| D6 Tag | Rerolls in next shop start at $0 | Next Shop | None | None |
-| Double Tag | Gives a copy of the next selected Tag (Double Tag excluded) | On Next Tag | None | None |
-| Economy Tag | Doubles your money (Max of $40) | Immediate | None | None |
-| Ethereal Tag | Gives a free Spectral Pack | Immediate | Ante 2+ | None |
-| Foil Tag | Next base edition shop Joker is free and becomes Foil | Next Shop | None | Foil edition discovered |
-| Garbage Tag | Gives $1 per unused discard this run | End of Round | Ante 2+ | None |
-| Handy Tag | Gives $1 per played hand this run | End of Round | Ante 2+ | None |
-| Holographic Tag | Next base edition shop Joker is free and becomes Holographic | Next Shop | None | Holographic edition discovered |
-| Investment Tag | Gain $25 after defeating the next Boss Blind | On Boss Defeat | None | None |
-| Juggle Tag | +3 hand size next round | Immediate | None | None |
-| Meteor Tag | Gives a free Mega Celestial Pack | Immediate | Ante 2+ | None |
-| Negative Tag | Next base edition shop Joker is free and becomes Negative | Next Shop | Ante 2+ | Negative edition discovered |
-| Orbital Tag | Upgrade [poker hand] by 3 levels | Immediate | Ante 2+ | None |
-| Polychrome Tag | Next base edition shop Joker is free and becomes Polychrome | Next Shop | None | Polychrome edition discovered |
-| Rare Tag | Shop has a free Rare Joker | Next Shop | None | Blueprint discovered |
-| Speed Tag | Gives $5 per skipped Blind this run | End of Round | None | None |
-| Standard Tag | Gives a free Mega Standard Pack | Immediate | Ante 2+ | None |
-| Top-up Tag | Create up to 2 Common Jokers (Must have room) | Immediate | Ante 2+ | None |
-| Uncommon Tag | Shop has a free Uncommon Joker | Next Shop | None | None |
-| Voucher Tag | Adds one Voucher to the next shop | Next Shop | None | None |
+| Boss Tag | Rerolls the Boss Blind for this ante (works from any blind; boss blinds cannot be skipped) | `NEW_BLIND` | None | None |
+| Buffoon Tag | Gives a free Mega Buffoon Pack | `NEW_BLIND` | Ante 2+ | None |
+| Charm Tag | Gives a free Mega Arcana Pack | `NEW_BLIND` | None | None |
+| Coupon Tag | Current shop's singles and booster packs are free for the whole shop (vouchers stay full price) | `SHOP_FINAL` | None | None |
+| D6 Tag | Rerolls in this shop start at $0 and escalate from that base (0, 1, 2, …) | `SHOP_START` | None | None |
+| Double Tag | Duplicates the next acquired non-Double Tag | `TAG_ADD` | None | None |
+| Economy Tag | Doubles current money, capped at +$40; debt pays $0 | `IMMEDIATE` | None | None |
+| Ethereal Tag | Gives a free **normal** Spectral Pack | `NEW_BLIND` | Ante 2+ | None |
+| Foil Tag | Next generated base-edition shop Joker is free and becomes Foil | `SHOP_JOKER_E` | None | Foil edition discovered |
+| Garbage Tag | Gives $1 per unused discard accumulated across won rounds this run | `IMMEDIATE` | Ante 2+ | None |
+| Handy Tag | Gives $1 per played hand this run | `IMMEDIATE` | Ante 2+ | None |
+| Holographic Tag | Next generated base-edition shop Joker is free and becomes Holographic | `SHOP_JOKER_E` | None | Holographic edition discovered |
+| Investment Tag | Pays +$25 only when the next Boss Blind is defeated; remains queued through non-boss cashouts | `EVAL` | None | None |
+| Juggle Tag | +3 hand size for the next round only | `ROUND_START` | None | None |
+| Meteor Tag | Gives a free Mega Celestial Pack | `NEW_BLIND` | Ante 2+ | None |
+| Negative Tag | Next generated base-edition shop Joker is free and becomes Negative | `SHOP_JOKER_E` | Ante 2+ | Negative edition discovered |
+| Orbital Tag | Upgrade a random poker hand by 3 levels | `IMMEDIATE` | Ante 2+ | None |
+| Polychrome Tag | Next generated base-edition shop Joker is free and becomes Polychrome | `SHOP_JOKER_E` | None | Polychrome edition discovered |
+| Rare Tag | A shop slot generates a free Rare Joker | `SHOP_JOKER_C` | None | Blueprint discovered |
+| Skip Tag (Speed Tag) | Gives $5 per blind skipped this run | `IMMEDIATE` | None | None |
+| Standard Tag | Gives a free Mega Standard Pack | `NEW_BLIND` | Ante 2+ | None |
+| Top-up Tag | Creates up to 2 Common Jokers, respecting Joker slot capacity | `IMMEDIATE` | Ante 2+ | None |
+| Uncommon Tag | A shop slot generates a free Uncommon Joker | `SHOP_JOKER_C` | None | None |
+| Voucher Tag | Queues a second purchasable voucher for this shop (shown after the normal voucher is bought) | `VOUCHER_ADD` | None | None |
 
 ---
 
 ## 7. Configuration Table (`src/tag_data.c`)
 
-Indexed by `TAG_TYPE_*` enum value:
-
 ```c
 const struct TagConfig g_tag_configs[TAG_TYPE_COUNT] = {
-    [TAG_TYPE_UNCOMMON]   = { "Uncommon Tag",    TAG_TRIGGER_SHOP_JOKER_C, 0, JOKER_RARITY_UNCOMMON },
-    [TAG_TYPE_RARE]       = { "Rare Tag",        TAG_TRIGGER_SHOP_JOKER_C, 0, JOKER_RARITY_RARE },
-    [TAG_TYPE_NEGATIVE]   = { "Negative Tag",    TAG_TRIGGER_SHOP_JOKER_E, 2, CARD_EDITION_NEGATIVE },
-    [TAG_TYPE_FOIL]       = { "Foil Tag",        TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_FOIL },
-    [TAG_TYPE_HOLO]       = { "Holographic Tag", TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_HOLOGRAPHIC },
-    [TAG_TYPE_POLYCHROME] = { "Polychrome Tag",  TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_POLYCHROME },
-    [TAG_TYPE_INVESTMENT] = { "Investment Tag",  TAG_TRIGGER_EVAL,         0, 25 },
-    [TAG_TYPE_VOUCHER]    = { "Voucher Tag",     TAG_TRIGGER_VOUCHER_ADD,  0, 0 },
-    [TAG_TYPE_BOSS]       = { "Boss Tag",        TAG_TRIGGER_NEW_BLIND,    0, 0 },
-    [TAG_TYPE_STANDARD]   = { "Standard Tag",    TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_STANDARD },
-    [TAG_TYPE_CHARM]      = { "Charm Tag",       TAG_TRIGGER_NEW_BLIND,    0, BOOSTER_PACK_TYPE_ARCANA },
-    [TAG_TYPE_METEOR]     = { "Meteor Tag",      TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_CELESTIAL },
-    [TAG_TYPE_BUFFOON]    = { "Buffoon Tag",     TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_BUFFOON },
-    [TAG_TYPE_HANDY]      = { "Handy Tag",       TAG_TRIGGER_EVAL,         2, 0 },
-    [TAG_TYPE_GARBAGE]    = { "Garbage Tag",     TAG_TRIGGER_EVAL,         2, 0 },
-    [TAG_TYPE_ETHEREAL]   = { "Ethereal Tag",    TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_SPECTRAL },
-    [TAG_TYPE_COUPON]     = { "Coupon Tag",      TAG_TRIGGER_SHOP_FINAL,   0, 0 },
-    [TAG_TYPE_DOUBLE]     = { "Double Tag",      TAG_TRIGGER_TAG_ADD,      0, 0 },
-    [TAG_TYPE_JUGGLE]     = { "Juggle Tag",      TAG_TRIGGER_ROUND_START,  0, 3 },
-    [TAG_TYPE_D6]         = { "D6 Tag",          TAG_TRIGGER_SHOP_START,   0, 0 },
-    [TAG_TYPE_TOP_UP]     = { "Top-up Tag",      TAG_TRIGGER_IMMEDIATE,    2, 2 },
-    [TAG_TYPE_SKIP]       = { "Skip Tag",        TAG_TRIGGER_IMMEDIATE,    0, 0 },
-    [TAG_TYPE_ORBITAL]    = { "Orbital Tag",     TAG_TRIGGER_IMMEDIATE,    2, 1 },
-    [TAG_TYPE_ECONOMY]    = { "Economy Tag",     TAG_TRIGGER_IMMEDIATE,    0, 0 },
+    [TAG_TYPE_UNCOMMON]   = { "Uncommon Tag",    TAG_TRIGGER_SHOP_JOKER_C, 0, JOKER_RARITY_UNCOMMON, TAG_REQUIRES_NONE },
+    [TAG_TYPE_RARE]       = { "Rare Tag",        TAG_TRIGGER_SHOP_JOKER_C, 0, JOKER_RARITY_RARE,     TAG_REQUIRES_JOKER_BLUEPRINT },
+    [TAG_TYPE_NEGATIVE]   = { "Negative Tag",    TAG_TRIGGER_SHOP_JOKER_E, 2, CARD_EDITION_NEGATIVE, TAG_REQUIRES_EDITION_NEG },
+    [TAG_TYPE_FOIL]       = { "Foil Tag",        TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_FOIL,      TAG_REQUIRES_EDITION_FOIL },
+    [TAG_TYPE_HOLO]       = { "Holographic Tag", TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_HOLOGRAPHIC, TAG_REQUIRES_EDITION_HOLO },
+    [TAG_TYPE_POLYCHROME] = { "Polychrome Tag",  TAG_TRIGGER_SHOP_JOKER_E, 0, CARD_EDITION_POLYCHROME, TAG_REQUIRES_EDITION_POLY },
+    [TAG_TYPE_INVESTMENT] = { "Investment Tag",  TAG_TRIGGER_EVAL,         0, 25, TAG_REQUIRES_NONE },
+    [TAG_TYPE_VOUCHER]    = { "Voucher Tag",     TAG_TRIGGER_VOUCHER_ADD,  0, 0,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_BOSS]       = { "Boss Tag",        TAG_TRIGGER_NEW_BLIND,    0, 0,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_STANDARD]   = { "Standard Tag",    TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_STANDARD, TAG_REQUIRES_NONE },
+    [TAG_TYPE_CHARM]      = { "Charm Tag",       TAG_TRIGGER_NEW_BLIND,    0, BOOSTER_PACK_TYPE_ARCANA,   TAG_REQUIRES_NONE },
+    [TAG_TYPE_METEOR]     = { "Meteor Tag",      TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_CELESTIAL, TAG_REQUIRES_NONE },
+    [TAG_TYPE_BUFFOON]    = { "Buffoon Tag",     TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_BUFFOON,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_HANDY]      = { "Handy Tag",       TAG_TRIGGER_IMMEDIATE,    2, 1,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_GARBAGE]    = { "Garbage Tag",     TAG_TRIGGER_IMMEDIATE,    2, 1,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_ETHEREAL]   = { "Ethereal Tag",    TAG_TRIGGER_NEW_BLIND,    2, BOOSTER_PACK_TYPE_SPECTRAL, TAG_REQUIRES_NONE },
+    [TAG_TYPE_COUPON]     = { "Coupon Tag",      TAG_TRIGGER_SHOP_FINAL,   0, 0,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_DOUBLE]     = { "Double Tag",      TAG_TRIGGER_TAG_ADD,      0, 0,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_JUGGLE]     = { "Juggle Tag",      TAG_TRIGGER_ROUND_START,  0, 3,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_D6]         = { "D6 Tag",          TAG_TRIGGER_SHOP_START,   0, 0,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_TOP_UP]     = { "Top-up Tag",      TAG_TRIGGER_IMMEDIATE,    2, 2,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_SKIP]       = { "Skip Tag",        TAG_TRIGGER_IMMEDIATE,    0, 5,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_ORBITAL]    = { "Orbital Tag",     TAG_TRIGGER_IMMEDIATE,    2, 3,  TAG_REQUIRES_NONE },
+    [TAG_TYPE_ECONOMY]    = { "Economy Tag",     TAG_TRIGGER_IMMEDIATE,    0, 0,  TAG_REQUIRES_NONE },
 };
 ```
 
@@ -217,267 +214,215 @@ const struct TagConfig g_tag_configs[TAG_TYPE_COUNT] = {
 - Tags are **acquired in order** when skipping blinds
 - Stack is **FIFO**: oldest tag triggers first
 - **UI display**: newest tag on top of the stack
-- **Double Tag** duplicates the next tag to trigger (not itself, and not if the incoming tag is also Double Tag)
-- **Tags persist** until triggered — can carry across multiple rounds
+- **Double Tag** duplicates the next non-Double tag acquired (`tag_add_tag()` scans the queue, marks Double Tag triggered, and appends two copies; it does not duplicate itself)
+- **Tags persist** until their effect applies — can carry across multiple rounds
 - **Maximum queue size**: 8 tags (`TagState.tags[8]`)
-- **Compaction**: triggered tags are removed from the queue after each `tag_process_trigger()` call
-
-### Double Tag flow (`tag_add_tag()` in `src/tag.c:38-63`)
-
-```
-1. Scan queue for untriggered Double Tag
-2. If found and incoming tag is not TAG_TYPE_DOUBLE:
-   a. Mark Double Tag as triggered
-   b. Add original tag x2 to queue (original + duplicate)
-   c. Return
-3. If no Double Tag: normal add (single copy)
-```
-
-### Compaction (`tag_process_trigger()` in `src/tag.c:218-224`)
-
-After processing all matching triggers, the queue is compacted:
-```
-write = 0
-for each tag:
-    if !triggered → copy to write position, write++
-tag_count = write
-```
+- **Compaction**: triggered tags are removed from the queue after each `tag_process_trigger()` or `tag_take_pending()` call (`tag_compact()`)
+- **`NEW_BLIND` fan-out**: `tag_process_trigger(TAG_TRIGGER_NEW_BLIND)` stops after the first tag whose effect applies, matching the reference `new_blind_choice` loop (`button_callbacks.lua:2718-2720`, `game.lua:3279-3281`); remaining queued tags wait for the next trigger
 
 ---
 
 ## 9. Hook Points (Where Tags Fire)
 
-### 9a. Skip Acquisition (`automated_event_skip_blind()` in `events_actions_blind_booster.c:205-239`)
+### 9a. Run start and ante wrap (`game_state.c`, `game.c`)
 
-Called when player selects "Skip Blind" on a small, big, or boss blind.
+- `game_start_run()` calls `tag_assign_blind_tags()` so a fresh run has Small/Big/Boss tags immediately.
+- `game_go_to_next_blind()` advances the blind; only when it wraps Boss → next Ante does it re-assign blind tags. Small→Big and Big→Boss keep the ante's tags.
+
+### 9b. Skip acquisition (`automated_event_skip_blind()` in `events_actions_blind_booster.c`)
 
 ```
-1. Pay skip reward ($3 small, $4 big)
-2. g_game_state.run.skips++
-3. tag_get_blind_tag(blind_idx) → get tag for this blind slot
-4. tag_add_tag(bt) → add to player queue
-5. tag_process_trigger(TAG_TRIGGER_IMMEDIATE)
-   → Economy (double cash), Top-up (common jokers), Orbital (+3 level), Skip ($5/skip)
+1. Pay skip reward ($3 Small, $4 Big)
+2. run.skips++
+3. tag_get_blind_tag(blind_idx) → tag_add_tag(bt)
+4. tag_process_trigger(TAG_TRIGGER_IMMEDIATE)
+5. tag_process_trigger(TAG_TRIGGER_NEW_BLIND)
 6. Throwback joker update
+7. game_go_to_next_blind() — opens a pending tag booster instead of blind select
 ```
 
-### 9b. New Blind / Blind Select (`game_go_to_next_blind()` in `game.c`)
+`TAG_TRIGGER_IMMEDIATE` handles Economy, Top-up, Orbital, Skip (Speed), Handy and Garbage.
+`TAG_TRIGGER_NEW_BLIND` handles Standard/Charm/Meteor/Buffoon/Ethereal (pending booster) and
+Boss Tag (reroll the upcoming boss).
 
-`tag_assign_blind_tags()` is called at `game.c:682` and `game.c:691` when entering blind select (after booster pack handling).
+### 9c. Blind select entry (`game_go_to_next_blind()` in `game.c`)
 
-Tags with `TAG_TRIGGER_NEW_BLIND` (Standard, Charm, Meteor, Buffoon, Ethereal, Boss) are processed in `game_go_to_next_blind()` — they set `tag_booster_pending` flags to open a booster pack on the next blind entry.
+When blind select is entered, the game opens any already-pending tag booster, then fires
+`TAG_TRIGGER_IMMEDIATE` and `TAG_TRIGGER_NEW_BLIND` before opening a booster the second trigger
+queued. This matches the reference blind-select update (`button_callbacks.lua:2715-2720`,
+`game.lua:3276-3281`). A pending booster routes to `GAME_STAGE_SHOP` /
+`GAME_SUBSTAGE_SHOP_BOOSTER_*`; completing it returns to blind select through
+`tag_booster_return_to_blinds`.
 
-### 9c. Cashout / End of Round (`events_actions.c:620-636`)
+### 9d. Round start and end (`game.c`, `events_score.c`)
 
-`tag_process_trigger(TAG_TRIGGER_EVAL)` fires at the `END_ROUND` stage of the cashout coroutine.
+- `game_start_ingame()` fires `TAG_TRIGGER_ROUND_START` before drawing the opening hand:
+  **Juggle Tag** adds +3 to `temp_hand_size`, which `game_util_get_hand_size()` includes, so the
+  opening draw is 3 cards larger.
+- Each played hand increments `run_hands_played_total` (Handy).
+- At `SCORE_END_ROUND`, a won round (including a Mr. Bones save) adds remaining
+  `current_discards` to `run_unused_discards` (Garbage), and `temp_hand_size` resets to 0
+  (Juggle lasts one round only). Both match `state_events.lua:124,270`.
 
-Affected tags:
-- **Handy Tag**: `cash_out_value += current_hands`
-- **Garbage Tag**: `cash_out_value += current_discards`
-- **Investment Tag**: `cash_out_value += 25` (only if boss blind)
-- **Skip Tag (Speed Tag)**: `wealth += 5 * skips`
+### 9e. Cashout / End of Round (`events_actions.c`)
 
-### 9d. Shop Entry (`game_shop.c:555-605`)
+`tag_process_trigger(TAG_TRIGGER_EVAL)` fires during cashout. **Investment Tag** adds $25 only
+when the defeated blind was the Boss Blind; on a non-boss cashout it stays untriggered and
+persists to the next round.
 
-Called from `game_shop_enter()` when entering the shop screen.
+### 9f. Shop entry and generation (`game_shop.c`)
 
-Triggers processed on first entry only (when `init == true`):
+`game_start_shop(true)` resets per-shop tag flags (`d6_free_reroll`, `extra_voucher_slot`,
+`coupon_active`) and then:
 
-| Trigger | Tags | Line |
-|---------|------|------|
-| `TAG_TRIGGER_SHOP_START` | D6 (free reroll) | 565 |
-| `TAG_TRIGGER_VOUCHER_ADD` | Voucher (extra slot) | 568 |
-| `TAG_TRIGGER_ROUND_START` | Juggle (+3 hand size) | 571 |
-| `TAG_TRIGGER_SHOP_JOKER_C` | Uncommon, Rare (free joker with rarity) | 582-586 |
-| `TAG_TRIGGER_SHOP_JOKER_E` | Foil, Holographic, Polychrome, Negative (free edition joker) | 593-597 |
+| Stage | Trigger | Effect |
+|-------|---------|--------|
+| Shop start | `TAG_TRIGGER_SHOP_START` | **D6 Tag**: rerolls start at $0, escalating from that base (0, 1, 2, …). |
+| Singles | `TAG_TRIGGER_SHOP_JOKER_C` | **Uncommon / Rare Tag**: `tag_take_pending()` makes a shop slot a forced-rarity free Joker (`UI_definitions.lua:743-753`). |
+| Singles | `TAG_TRIGGER_SHOP_JOKER_E` | **Foil / Holographic / Polychrome / Negative Tag**: applied to the first generated base-edition Joker and marks it free. |
+| Voucher | `TAG_TRIGGER_VOUCHER_ADD` | **Voucher Tag**: after the normal voucher is picked, a second voucher is queued in `voucher_type2` / `voucher_available2`. Buying the first voucher promotes it into the slot (`events_actions_shop_buy.c`, `BUY_VOUCHER_RESTORE_FOCUS`). This is the port's sequential-slot implementation of the reference's side-by-side extra voucher. |
+| Shop final | `TAG_TRIGGER_SHOP_FINAL` | **Coupon Tag**: marks the current shop's singles and boosters `couponed`. Each stays $0 for the whole visit; vouchers are not discounted. |
 
-### 9e. Shop Final
+### 9g. Tag add
 
-`TAG_TRIGGER_SHOP_FINAL` — **Coupon Tag**: sets `coupon_active = true` (initial cards and boosters are free). Applied in the shop item pricing path.
+`TAG_TRIGGER_TAG_ADD` — **Double Tag** duplicates the next non-Double tag inside `tag_add_tag()`.
 
-### 9f. Tag Add
+### 9h. Deck-start tags (`game_state.c`)
 
-`TAG_TRIGGER_TAG_ADD` — **Double Tag**: duplicating logic handled in `tag_add_tag()` via queue scan.
-
-### 9g. Deck-start tags (`game_state.c:354-363`)
-
-- **Zodiac Deck** (back 10): starts with 3 Voucher Tags
-- **Anaglyph Deck** (back 12): starts with 1 Double Tag
+- **Zodiac Deck** (back 10): starts with 3 Voucher Tags queued
+- **Anaglyph Deck** (back 12): starts with 1 Double Tag queued (and gains a Double Tag after each Boss Blind)
 
 ---
 
 ## 10. Generation Algorithm
 
-File: `src/tag.c` — `tag_assign_blind_tags()`
-
-**Flow:**
+`tag_assign_blind_tags()` in `src/tag.c` picks each of the 3 blind slots independently:
 
 ```
-for each of 3 blind slots (small, big, boss):
+for each of 3 blind slots (Small, Big, Boss):
     attempts = 0
     loop:
         type = rand(0, TAG_TYPE_COUNT - 1)
         attempts++
-    while g_tag_configs[type].min_ante > current_ante AND attempts < 100
+    while (min_ante > ante OR not tag_requires_met(type)) AND attempts < 100
+    if still ineligible: pick first eligible tag by enum order
     blind_tags[slot] = type
 ```
 
-- Tags are picked **independently** per slot (can repeat across slots)
-- Uses `game_util_rand()` for uniform distribution
-- Falls back after 100 failed attempts (should never happen with proper ante filtering)
-- **No unlock gating** currently implemented (see Gap 1)
+- Uses `game_util_rand()` for uniform distribution; no avoidance across slots/antes
+- Filtered by `min_ante` and the discovery `requires` gate
+- Deterministic fallback guarantees a valid, eligible tag in every slot
 
 ---
 
-## 11. Deck Integration
-
-| Deck | Tag Interaction | Code |
-|------|----------------|------|
-| **Zodiac Deck** (back 10) | Starts run with 3 Voucher Tags | `game_state.c:356-357` |
-| **Anaglyph Deck** (back 12) | Starts run with 1 Double Tag | `game_state.c:362-363` |
-
----
-
-## 12. Implementation Status
-
-### ✅ Correct (matching wiki)
+## 11. Implementation Status
 
 | Attribute | Status |
 |-----------|--------|
-| All 24 tag names | ✓ Match wiki |
-| All trigger contexts | ✓ Implemented per trigger enum |
-| All ante restrictions | ✓ `min_ante` field in `g_tag_configs` |
-| FIFO stack behavior | ✓ `tag_process_trigger()` iterates in order |
-| Double Tag duplication | ✓ Correctly excludes self-duplication |
-| Compaction after trigger | ✓ Removes triggered tags post-process |
-| Queue size limit (8) | ✓ `TagState.tags[8]` with count check |
-| Zodiac/Anaglyph deck integration | ✓ Hardcoded `tag_add_tag()` calls |
-| Speedup / cashout integration | ✓ `TAG_TRIGGER_EVAL` in cashout coroutine |
-| Shop triggers (joker creation, edition) | ✓ `game_shop.c` tag scans |
+| 24 tag names, effects and trigger values | ✓ Match reference (`tag_data.c`, `tag.c`) |
+| Ante restrictions | ✓ `min_ante` |
+| Discovery unlock requirements | ✓ `#897` `tag_requires_met()`; tested with Blueprint/edition gates |
+| Blind tag assignment | ✓ Once per ante at run start and ante wrap; preserved across blind advances (`#2960`) |
+| FIFO queue, compaction, 8-tag cap | ✓ |
+| Double Tag duplication | ✓ Excludes self-duplication |
+| `NEW_BLIND` fan-out and booster packs | ✓ Skip and blind-select trigger; Ethereal normal Spectral, others Mega; opens on blind select and returns to blinds (`#2960`) |
+| Boss Tag | ✓ Rerolls upcoming boss regardless of current blind (`#2960`) |
+| Handy / Garbage / Investment / Skip | ✓ Immediate run-total payouts, boss-only Investment, $5/skip; v22 counters (`#2960`) |
+| Juggle | ✓ `ROUND_START` +3 temporary hand size, cleared at round end (`#2960`) |
+| Top-up / Orbital / Economy | ✓ Slot-capacity-aware Top-up, +3 random hand levels, $40-capped Economy with debt floor 0 (`#2960`) |
+| Shop Joker tags | ✓ Uncommon/Rare forced free Jokers and edition tags applied on Joker creation (`#2960`) |
+| Coupon / D6 / Voucher | ✓ Coupon marks all current singles/boosters free for the shop, D6 reroll cost starts at $0, Voucher queues a second purchasable voucher (`#2960`) |
+| Zodiac / Anaglyph decks | ✓ Queued tags |
+| Save/load | ✓ Tag queue/blind tags (v8) + run counters and second-voucher fields (v22) |
+| Tag UI (#2964) | ✓ `tag_atlas_cell()` maps all 24 `TAG_TYPE_*` to reference `tags.png` cells (Skip=18, Ethereal=21) at every draw site; one in-game display above the deck pile; 24 descriptions via `tag_get_description()` shown in the collection popup and focusable tag tooltips (blind select `BLIND_TAG` and in-game `TAG` zones) |
 
-### ❌ Gaps (not yet implemented)
+### Port notes / deliberate differences
 
-#### Gap 1: Unlock gating not implemented
-
-**Evidence:** `tag_assign_blind_tags()` picks from all 24 tags equally (filtered only by `min_ante`). There is no check for discovery unlocks.
-
-**Fix required:** Before assigning a tag to a blind slot, check the discovery state:
-- `TAG_TYPE_RARE` → check `g_game_state.collection.discovered_blueprint`
-- `TAG_TYPE_FOIL` → check `g_game_state.collection.discovered_foil`
-- `TAG_TYPE_HOLO` → check `g_game_state.collection.discovered_holographic`
-- `TAG_TYPE_POLYCHROME` → check `g_game_state.collection.discovered_polychrome`
-- `TAG_TYPE_NEGATIVE` → check `g_game_state.collection.discovered_negative`
-
-Add retry logic (similar to `min_ante` loop) if a tag is locked.
-
-#### Gap 2: Boss Tag triggers in wrong context
-
-**Evidence:** `g_tag_configs[TAG_TYPE_BOSS]` has `trigger = TAG_TRIGGER_NEW_BLIND`, but Boss Tag should reroll the boss *immediately* on skip (before entering the next blind). Currently it only fires when the player enters the blind select screen for the *next* round — the Boss Tag should reroll the boss that *follows* the skipped blind.
-
-**Fix:** Move Boss Tag to `TAG_TRIGGER_IMMEDIATE` and have it reroll the current boss before advancing. Or keep `TAG_TRIGGER_NEW_BLIND` but fire on the blind select after the skip, modifying the boss shown there.
-
-**Per wiki:** Boss Tag "Rerolls the Boss Blind" — this means the boss of the current ante if you skip the big blind before it. Should be immediate.
-
-#### Gap 3: Speed Tag triggers immediately, not at end of round
-
-**Evidence:** `g_tag_configs[TAG_TYPE_SKIP]` has `trigger = TAG_TRIGGER_IMMEDIATE`, meaning the $5/skip payout fires right when the blind is skipped. Per spec, this should trigger at End of Round.
-
-**Per wiki:** Speed Tag provides money at end of round based on total skips — allowing interest to apply to the skipped money before the shop. Currently fires immediately, skipping interest.
-
-**Fix:** Change `TAG_TYPE_SKIP` trigger from `TAG_TRIGGER_IMMEDIATE` to `TAG_TRIGGER_EVAL` and move the logic from `tag_process_trigger()` to the `TAG_TRIGGER_EVAL` handler path.
+- **Voucher Tag layout:** the reference places both vouchers side by side. The port keeps the
+  single voucher UI slot and surfaces the second voucher after the first is redeemed (#2960).
+- **Tag effects are synchronous:** reference tags animate through `yep()`/`nope()` events before
+  applying; the port applies the state change immediately and keeps the visual flow.
+- **Tag descriptions use the reference text** (`localization/en-us.lua:2612-2791`) with color
+  markup stripped to plain single-line strings; the tooltip wraps them to fit the PSP hint panel.
+- **Two focusable tag surfaces on controls:** blind-select awarded tag (`LEFT` from Skip Blind,
+  `INPUT_FOCUSED_ZONE_BLIND_TAG`) and collected tags (`UP` from the deck, `INPUT_FOCUSED_ZONE_TAG`,
+  `LEFT/RIGHT` cycles). The collection list also shows the description in its hover/selection
+  popup. This adapts the reference's pointer hover (`Tag:generate_UI` `h_popup`) to the PSP d-pad.
 
 ---
 
-## 13. Agent Notes
+## 12. Agent Notes
 
-### How tags are generated
+### Where to hook a new trigger
 
-`tag_assign_blind_tags()` in `src/tag.c:9` — called from `game_go_to_next_blind()` at `game.c:682/691`. Picks a random tag per blind slot, filtered by `min_ante`. No unlock filtering yet (Gap 1).
-
-### How tags trigger on game events
-
-| Event | Caller | Trigger | Tags Affected |
-|-------|--------|---------|---------------|
-| Skip blind | `events_actions_blind_booster.c:223` | `TAG_TRIGGER_IMMEDIATE` | Economy, Top-up, Orbital, Skip, Boss |
-| Enter blind select | `game.c` `go_to_next_blind` | `TAG_TRIGGER_NEW_BLIND` | Standard, Charm, Meteor, Buffoon, Ethereal |
-| Boss defeated | `events_actions.c:623` | `TAG_TRIGGER_EVAL` | Handy, Garbage, Investment |
-| Shop enter | `game_shop.c:565-571` | `TAG_TRIGGER_SHOP_START`, `VOUCHER_ADD`, `ROUND_START` | D6, Voucher, Juggle |
-| Shop joker creation | `game_shop.c:582-586` | `TAG_TRIGGER_SHOP_JOKER_C` | Uncommon, Rare |
-| Shop edition modifier | `game_shop.c:593-597` | `TAG_TRIGGER_SHOP_JOKER_E` | Foil, Holographic, Polychrome, Negative |
-| Shop items checkout | `game_shop.c` | `TAG_TRIGGER_SHOP_FINAL` | Coupon |
-| Tag acquisition | `tag.c:38-63` | `TAG_TRIGGER_TAG_ADD` | Double |
-| Round start | `game_shop.c:571` | `TAG_TRIGGER_ROUND_START` | Juggle |
-
-### Tag icon atlas
-
-Tag icons are rendered as part of the blind card UI in `src/screen/blinds.c`. Each blind card column shows a tag badge at `{rel_x: 0, rel_y: 0, w: 66, h: 22}` — a pill-shaped colored fill with tag name text.
-
-See `blind-select.md` spec section 1 for blind card layout coordinates.
+| Event | Caller | Trigger | Tags | Effect |
+|-------|--------|---------|------|--------|
+| Skip blind | `events_actions_blind_booster.c` | `TAG_TRIGGER_IMMEDIATE`, `NEW_BLIND` | Economy, Top-up, Orbital, Skip, Handy, Garbage; Standard/Charm/Meteor/Buffoon/Ethereal/Boss | Apply tag; queue booster or reroll boss |
+| Enter blind select | `game.c` `game_go_to_next_blind()` | `TAG_TRIGGER_IMMEDIATE`, `NEW_BLIND` | same | Process queued tags; open pending booster |
+| Round start | `game.c` `game_start_ingame()` | `TAG_TRIGGER_ROUND_START` | Juggle | +3 temp hand size before draw |
+| Cashout | `events_actions.c` | `TAG_TRIGGER_EVAL` | Investment | +$25 only on boss defeat |
+| Shop entry | `game_shop.c` | `TAG_TRIGGER_SHOP_START`, `SHOP_FINAL`, `VOUCHER_ADD` | D6; Coupon; Voucher | Per-shop state |
+| Shop Joker generation | `game_shop.c` | `TAG_TRIGGER_SHOP_JOKER_C`, `SHOP_JOKER_E` | Uncommon/Rare; Foil/Holo/Poly/Negative | Forced free Joker / edition |
+| Tag acquisition | `tag.c` `tag_add_tag()` | `TAG_TRIGGER_TAG_ADD` | Double | Duplicate next tag |
 
 ### Files to modify
 
 | Change | File |
 |--------|------|
-| Add new tag type | `game_types.h` (TAG_TYPE_*), `tag_data.c` (g_tag_configs entry), `tag.c` (effect case in `tag_process_trigger`) |
-| Add new trigger context | `game_types.h` (TAG_TRIGGER_*), calls to `tag_process_trigger()` at the hook point |
+| Add new tag type | `game_types.h` (`TAG_TYPE_*`), `tag_data.c` (`g_tag_configs` entry), `tag.c` (effect case in `tag_process_trigger`) |
+| Add new trigger context | `game_types.h` (`TAG_TRIGGER_*`), call `tag_process_trigger()` at the hook point |
 | Modify generation | `tag.c` `tag_assign_blind_tags()` |
-| Modify UI display | `src/screen/blinds.c` (tag badge on blind cards), `src/screen/ingame.c` (tag queue overlay, `game_draw_tag_queue()`) |
+| Modify UI display | `src/screen/blinds.c` (tag badge on blind cards), `src/draw_gameplay.c` (collected tags above deck), `src/draw_hints.c` (tag popup), `src/ui/ui_builders.c` (collection art/popup) |
+| Tag icon/description metadata | `src/tag_data.c` (`s_tag_atlas_cell`, `s_tag_descriptions`, `tag_atlas_cell()`, `tag_get_description()`) |
 | Deck integration | `game_state.c` (Zodiac/Anaglyph back setup) |
+| Save fields | `game_types.h` (`SaveData`), `save.c` (`save_struct_size` boundary), `save_run.c` |
+| Regressions | `test_tag_system.c`, `test_game_shop.c`, `test_events_actions_blind_booster.c`, `test_events_actions_shop_buy.c`, `test_game_state.c`, `test_save_load.c` |
+
+### Tag icon atlas
+
+All tag art comes from `tags.png` (34×34 cells in a 6×5 grid). **`TAG_TYPE_*` enum order is not
+the atlas order**: use `tag_atlas_cell(type)` to get the reference `pos` cell (for example
+`TAG_TYPE_SKIP=21` → cell 18 `(0,3)`, while `TAG_TYPE_ETHEREAL=15` → cell 21 `(3,3)`). The
+helper is used by blind-select cards, the in-game collected-tag row above the deck, and the
+collection grid. The blind-select tag icon is at `(9,160)` size `14×14`; collected tags are
+`14×14` above the deck count. See `blind-select.md` section 1 for blind card layout coordinates.
 
 ---
 
-## 14. Testing Notes
+## 13. Testing Notes
 
-### Verification checklist
+Host regressions (all in `tests/unit/`):
 
-#### Core mechanics
-- [ ] All 24 tags can appear across runs
-- [ ] Only 15 tags appear in Ante 1 (9 restricted)
-- [ ] Same tag can repeat within a run (no avoidance)
-- [ ] Tags fire at correct trigger points
-
-#### Tag-specific
-- [ ] Economy Tag doubles money (max $40)
-- [ ] Double Tag duplicates next non-Double tag
-- [ ] Double Tag does not duplicate itself
-- [ ] Top-up Tag creates 2 common jokers (if room)
-- [ ] Orbital Tag upgrades random poker hand by 3 levels
-- [ ] Investment Tag pays $25 only on boss blind
-- [ ] Handy Tag pays $1 per hand played
-- [ ] Garbage Tag pays $1 per unused discard
-- [ ] Speed Tag pays $5 per skipped blind
-- [ ] Coupon Tag makes next shop free
-- [ ] Voucher Tag adds voucher slot
-- [ ] D6 Tag makes rerolls start at $0
-- [ ] Rare Tag creates free Rare joker
-- [ ] Uncommon Tag creates free Uncommon joker
-- [ ] Foil/Holo/Poly/Negative tags make base-edition joker free with edition
-- [ ] Boss Tag rerolls the boss blind
-- [ ] Juggle Tag gives +3 hand size
-- [ ] Booster pack tags (Standard/Charm/Meteor/Buffoon/Ethereal) open mega packs
-
-#### Stack behavior
-- [ ] FIFO order: oldest tag triggers first
-- [ ] Queue maxes at 8 tags
-- [ ] Tags persist until triggered (can carry across rounds)
-- [ ] Triggered tags are compacted from queue
-
-#### Deck integration
-- [ ] Zodiac Deck starts with 3 Voucher Tags
-- [ ] Anaglyph Deck starts with 1 Double Tag
-
-#### Unlocks (when implemented)
-- [ ] Rare Tag requires Blueprint discovered
-- [ ] Foil Tag requires Foil edition discovered
-- [ ] Holographic Tag requires Holographic edition discovered
-- [ ] Polychrome Tag requires Polychrome edition discovered
-- [ ] Negative Tag requires Negative edition discovered
+- `test_tag_system.c` — config/trigger table, assignment + ante/discovery gates, queue/Double Tag,
+  every tag effect (Handy/Garbage immediate, Investment persistence, Skip payout, Economy debt,
+  Top-up capacity, Juggle temp size, Boss Tag from non-boss, booster sizes incl. Ethereal
+  normal, Coupon SHOP_FINAL).
+- `test_game_shop.c` — Coupon on shop singles/boosters, Uncommon/Rare forced free Joker,
+  edition tags, `game_start_shop(true)` D6/Voucher/Coupon integration, D6 reroll cost 0,1,2.
+- `test_events_actions_blind_booster.c` — Charm Tag skip opens Mega Arcana pack and routes to
+  booster stage; blind tags persist across Small→Big and re-roll at the new ante.
+- `test_events_actions_shop_buy.c` — Voucher Tag promotes the queued second voucher after the
+  first purchase and the promoted voucher redeems.
+- `test_game_state.c` — `game_start_run()` assigns blind tags.
+- `test_save_load.c` — v22 boundaries, Handy/Garbage counters and second-voucher fields
+  round-trip.
+- `test_tag_hint.c` (#2964) — real `game_draw_tag_hint_at()` records title/body/panel: Skip Tag
+  explains `$5` per skipped blind, Ethereal Tag explains the Spectral Pack, body wraps to the
+  panel, invalid tag draws nothing.
+- `test_tag_system.c` (#2964) — all 24 atlas cells match reference positions and are unique;
+  all 24 descriptions are non-empty and fit the collection popup.
+- `test_blinds_builder.c` (#2964) — awarded-tag token samples the mapped cell (Skip → `(0,3)`) and
+  the `BLIND_TAG` focus stop rings it.
+- `test_collection_runinfo_focus.c` (#2964) — collection tag cells sample mapped cells and the
+  popup shows the description.
+- `test_input_matrix.c` (#2964) — blind-select tag focus navigation and in-game tag cycle.
+- `test_events_actions_blind_booster.c` / `test_game_state.c` (#2964) — Ethereal Tag skip routes
+  to the real SHOP/BOOSTER_HAND transition and generates 2 spectral cards.
 
 ---
-
-*Generated 2026-07-27. Wiki reference: https://balatrowiki.org/w/Tags*
 
 ## See Also
 - [[docs/design/specs/_template|Spec Template]]
 - [[docs/architecture/game-systems|Game Systems]]
 - [[docs/feature-parity|Feature Parity]]
+- [[docs/changes/CHG-2960-tags-not-working|CHG-2960: tags reconciled with reference]]

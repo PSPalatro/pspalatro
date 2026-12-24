@@ -478,6 +478,38 @@ static void test_blind_row_is_47s_three_panels(void) {
     printf("OK\n");
 }
 
+/* #2964: the awarded-tag token must sample the reference cell for the tag
+ * type, and the tag focus stop must ring it. The old code indexed the atlas
+ * by TAG_TYPE_* directly, so Skip Tag drew Ethereal's spectral icon. */
+static void test_tag_icon_atlas_and_focus(void) {
+    printf("test_tag_icon_atlas_and_focus ... ");
+    for (int i = 0; i < 30; i++) {
+        g_tags_tex_coords[i].x = (float)((i % 6) * 34);
+        g_tags_tex_coords[i].y = (float)((i / 6) * 34);
+    }
+    reset_state();
+    g_settings.show_skip = true;
+    g_game_state.tags.blind_tags[GAME_BLIND_SMALL] = TAG_TYPE_SKIP;
+    g_game_state.tags.blind_tags[GAME_BLIND_LARGE] = TAG_TYPE_ETHEREAL;
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND_TAG;
+    build_all();
+    struct UINode *root = ui_screen_root(UI_SCREEN_BLINDS);
+    ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    ui_update_blind_select();
+
+    struct UINode *tag = node_for(UI_ID_BLIND_TAG_ICON(GAME_BLIND_SMALL));
+    check(tag != NULL, "awarded-tag token exists", GAME_BLIND_SMALL);
+    check(tag->visible, "awarded-tag token is visible on the skippable blind", GAME_BLIND_SMALL);
+    check(tag->uv[0] == g_tags_tex_coords[18].x && tag->uv[1] == g_tags_tex_coords[18].y,
+          "Skip Tag token samples reference cell (0,3) — not Ethereal (3,3)", GAME_BLIND_SMALL);
+    check(tag->focused, "tag focus stop rings the token", GAME_BLIND_SMALL);
+
+    g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_BLIND;
+    ui_update_blind_select();
+    check(!tag->focused, "leaving the tag stop clears its focus ring", GAME_BLIND_SMALL);
+    printf("OK\n");
+}
+
 int main(void) {
     printf("=== test_blinds_builder (real src/screen/blinds.c) ===\n");
 
@@ -490,6 +522,7 @@ int main(void) {
     test_layer_walk_orders_by_layer();
     test_sidebar_composition();
     test_blind_row_is_47s_three_panels();
+    test_tag_icon_atlas_and_focus();
 
     printf("All tests PASSED (%d checks)\n", g_checks);
     return 0;

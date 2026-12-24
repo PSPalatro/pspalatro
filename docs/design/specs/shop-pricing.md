@@ -84,9 +84,9 @@ Consumables can only have Negative edition (via Perkeo) — +$5.
 
 ## 4. Discounts
 
-- **Clearance Sale** voucher: ×0.75 (25% off)
-- **Liquidation** voucher: ×0.50 (50% off)
-- Banker's rounding: half-down (e.g., 8.5 → 8, 7.5 → 7, 4.0 → 4)
+- **Clearance Sale** voucher: `discount_percent = 25` (25% off)
+- **Liquidation** voucher: `discount_percent = 50` (50% off), replacing Clearance Sale
+- Reference `Card:set_cost` (`card.lua:369-384`): `max(1, floor((base_cost + extra_cost + 0.5) * (100 - discount_percent) / 100))`, where `extra_cost` is edition extra + challenge inflation. This is a half-up on the pre-discount total, not a post-discount half-down: $5 Joker → $4 (25%) / $2 (50%); $10 voucher → $7 / $5; $6 Jumbo pack → $4 / $3.
 - Discount applies after base cost + edition cost + inflation are summed
 - Minimum price after discount: $1
 
@@ -113,7 +113,7 @@ sell_value = floor(buy_cost / 2)
 |------|--------|
 | **Rental sticker** | Buy cost forced to $1, sell value calculated normally from $1 |
 | **Astronomer** joker | Planets and Celestial Packs set to $0 |
-| **Coupon Tag** | All items in next shop set to $0 (except Vouchers — they retain normal pricing) |
+| **Coupon Tag** | Current shop singles and boosters marked `couponed` and priced $0 for the whole visit (Vouchers retain normal pricing) |
 | **Inflation** challenge | +$1 per purchase, applied before discount calculation |
 | **Reroll Surplus** voucher | −$2 per reroll |
 | **Reroll Glut** voucher | Additional −$2 per reroll (stacks with Reroll Surplus) |
@@ -126,16 +126,15 @@ sell_value = floor(buy_cost / 2)
 
 ```
 base = item_base_cost + edition_cost + inflation_total
-discounted = base * discount_multiplier
-rounded = round_half_down(discounted)
+rounded = floor((base + 0.5) * (100 - discount_percent) / 100)
 if rounded < 1: rounded = 1
 final = apply_special_cases(rounded)  // Rental → $1, Astronomer → $0, Coupon Tag → $0
 ```
 
 **Where:**
-- `discount_multiplier` = 1.0 (normal), 0.75 (Clearance Sale), 0.50 (Liquidation)
+- `discount_percent` = 0 (normal), 25 (Clearance Sale), 50 (Liquidation)
 - `inflation_total` = number of prior purchases this shop × 1 (Inflation challenge only)
-- `round_half_down()`: 4.0 → 4, 4.25 → 4, 4.5 → 4, 4.75 → 5, 8.5 → 8
+- `rounded = max(1, floor((base + edition_cost + inflation_total + 0.5) * (100 - discount_percent) / 100))`
 
 ---
 
@@ -172,7 +171,7 @@ final = base_sell + egg_bonus + gift_card_bonus
 | Reroll Surplus voucher | −$2 per reroll |
 | Reroll Glut voucher | Additional −$2 per reroll |
 | Chaos the Clown joker | First reroll each shop free (cost set to $0) |
-| D6 Tag | Reroll base cost starts at $0 for next shop |
+| D6 Tag | Reroll base cost starts at $0 for this shop, then escalates from 0 (0, 1, 2, …) |
 
 **Stacking example** (Reroll Surplus + Reroll Glut):
 - Reroll 1: $5 − $2 − $2 = $1 (minimum $0 if Chaos also active)
@@ -198,27 +197,20 @@ final = base_sell + egg_bonus + gift_card_bonus
 
 ```c
 struct ShopState {
-    // Items
-    struct Item items[SHOP_MAX_ITEMS];     // card slots
-    struct Item boosters[SHOP_BOOSTER_SLOTS];
-    struct Item voucher_slot;
-    int item_count;                        // active card slot count
-    int booster_count;
-
-    // Reroll
-    int reroll_cost;
-    int rerolls;                           // rerolls performed this shop
-
-    // Pricing overrides
-    bool coupon_active;                    // Coupon Tag: items free
-    bool d6_active;                        // D6 Tag: rerolls start at $0
-    bool chaos_free_reroll_used;           // Chaos the Clown: first reroll consumed
-    int inflation_count;                   // Inflation challenge: purchases this shop
-
-    // Discount
-    float discount_multiplier;             // 1.0, 0.75, or 0.50
+    struct Item items[MAX_ITEM_TYPES];     // card slots (incl. playing cards)
+    struct ShopBoosterSlot boosters[MAX_BOOSTERS];
+    int total_items, item_count;           // shelf capacity / live count
+    int total_boosters, booster_count;
+    int reroll_cost, rerolls;
+    int voucher_type;                      // 0-15 base, 16-31 Plus, -1 none
+    bool voucher_available;
 };
 ```
+
+Pricing reads `g_game_state.modifiers` for the Clearance Sale / Liquidation
+flags (`discount_percent` derived from `voucher_flags` / `upgraded_voucher_flags`),
+Coupon (`coupon_active`), challenge inflation and D6 (`d6_free_reroll`); the
+reference formula is implemented in `src/util_shop.c` (`shop_card_cost`).
 
 ---
 
@@ -229,9 +221,9 @@ struct ShopState {
 | File | Role |
 |------|------|
 | `src/game_shop.c` | Shop state management, buy/sell/reroll handlers, item slot generation |
-| `src/game_items.c` | Item creation, pricing, base cost tables, edition cost lookup |
+| `src/util_shop.c` | Buy/sell pricing (`shop_card_cost`), voucher price, shop weights |
 | `src/game_types.h` | `ShopState` struct, `Item` struct, pricing-related enums |
-| `src/events_actions.c` | Cashout coroutine, sell value computation during sell events |
+| `src/events_actions_shop_buy.c` | Buy/sell coroutines and voucher effects |
 
 ### Key functions
 

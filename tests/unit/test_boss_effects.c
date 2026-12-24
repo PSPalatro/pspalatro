@@ -31,6 +31,11 @@ static void reset_state(void) {
     memset(&g_game_state, 0, sizeof(g_game_state));
     memset(g_test_cards, 0, sizeof(g_test_cards));
     g_game_state.boss.current_boss = BOSS_TYPE_NONE;
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.boss.boss_mouth_hand = -1;
+    g_game_state.boss.boss_crimson_debuffed_joker = -1;
+    g_game_state.boss.boss_eclipse_debuffed_1 = -1;
+    g_game_state.boss.boss_eclipse_debuffed_2 = -1;
     g_game_state.run.base_hand_size = 8; // default hand size
     // Re-seed RNG deterministically for reproducibility
     rng_seed(&g_game_rng, 12345);
@@ -172,14 +177,13 @@ static void test_apply_boss_verdant_leaf_debuffs_all(void) {
 
 static void test_apply_boss_verdant_disabled_no_debuff(void) {
     reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
     add_standard_deck_cards();
 
-    /* Set Verdant Leaf disabled (i.e., player sold a joker) */
-    g_game_state.boss.boss_verdant_disabled = true;
-
     game_apply_boss_effect(BOSS_TYPE_VERDANT_LEAF);
+    /* Selling a Joker disables Verdant Leaf (Blind:disable) and clears debuffs. */
+    game_util_disable_boss();
 
-    /* No cards should be debuffed when verdant is disabled */
     for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
         assert(g_game_state.full_deck.cards[i]->debuffed == false);
     }
@@ -629,58 +633,65 @@ static void test_boss_mult_range(void) {
  * Section 4: game_util_pick_boss_blind()
  * ========================================================================= */
 
+static bool is_regular_boss_type(int bt) {
+    return bt >= 0 && bt < BOSS_TYPE_ULTRA_WALL && !game_util_is_showdown_boss(bt);
+}
+
 static void test_pick_boss_ante1(void) {
     reset_state();
-
-    /* Ante 1 should only pick from bosses available at ante 1.
-     * These are: Hook(1-10), Club(1-10), Goad(1-10), Head(1-10),
-     * Window(1-10), Psychic(1-10), Manacle(1-10), Pillar(1-10). */
     int boss = game_util_pick_boss_blind(1);
-    assert(boss >= 0);
-    assert(boss < BOSS_TYPE_ULTRA_WALL); // Not a showdown boss
-
-    /* Verify that the chosen boss is valid for ante 1 by checking its name is not "Boss Blind" */
-    const char *name = game_util_get_boss_name(boss);
-    assert(name != NULL);
-    assert(strcmp(name, "Boss Blind") != 0);
-    printf("  PASS: Ante 1 picks regular boss (got %s)\n", name);
+    assert(is_regular_boss_type(boss));
+    /* Every min <= 1 boss is eligible; a min-2 boss must not appear. */
+    for (int i = 0; i < 40; i++) {
+        reset_state();
+        boss = game_util_pick_boss_blind(1);
+        assert(is_regular_boss_type(boss));
+        assert(boss != BOSS_TYPE_THE_WALL && boss != BOSS_TYPE_THE_WATER && boss != BOSS_TYPE_THE_ARM &&
+               boss != BOSS_TYPE_THE_HOUSE && boss != BOSS_TYPE_THE_FLINT && boss != BOSS_TYPE_THE_WHEEL &&
+               boss != BOSS_TYPE_THE_MARK && boss != BOSS_TYPE_THE_FISH && boss != BOSS_TYPE_THE_MOUTH &&
+               boss != BOSS_TYPE_THE_NEEDLE && boss != BOSS_TYPE_THE_TOOTH && boss != BOSS_TYPE_THE_EYE &&
+               boss != BOSS_TYPE_THE_PLANT && boss != BOSS_TYPE_THE_SERPENT && boss != BOSS_TYPE_THE_OX);
+    }
+    printf("  PASS: Ante 1 picks only regular bosses with min <= 1 (got %s)\n", game_util_get_boss_name(boss));
 }
 
 static void test_pick_boss_ante8_showdown(void) {
     reset_state();
-
-    /* Ante 8 should only pick from Showdown pool */
     for (int i = 0; i < 20; i++) {
         int boss = game_util_pick_boss_blind(8);
-        assert(boss >= BOSS_TYPE_ULTRA_WALL);
-        assert(boss <= BOSS_TYPE_GAUNTLET);
+        assert(game_util_is_showdown_boss(boss));
     }
-    printf("  PASS: Ante 8 always picks from Showdown pool\n");
+    reset_state();
+    for (int i = 0; i < 20; i++) {
+        int boss = game_util_pick_boss_blind(16);
+        assert(game_util_is_showdown_boss(boss));
+    }
+    printf("  PASS: Ante 8 and 16 pick only the 5 reference Showdown bosses\n");
 }
 
 static void test_pick_boss_ante7_not_showdown(void) {
     reset_state();
-
-    /* Ante 7 should never pick a Showdown boss */
     for (int i = 0; i < 30; i++) {
         int boss = game_util_pick_boss_blind(7);
-        assert(boss >= 0);
-        assert(boss < BOSS_TYPE_ULTRA_WALL);
+        assert(is_regular_boss_type(boss));
     }
-    printf("  PASS: Ante 7 never picks Showdown bosses\n");
+    for (int i = 0; i < 30; i++) {
+        int boss = game_util_pick_boss_blind(9);
+        assert(is_regular_boss_type(boss));
+    }
+    for (int i = 0; i < 30; i++) {
+        int boss = game_util_pick_boss_blind(11);
+        assert(is_regular_boss_type(boss));
+    }
+    printf("  PASS: Non-showdown antes never pick Showdown bosses (and endless regulars still appear)\n");
 }
 
 static void test_pick_boss_challenge_bans(void) {
     reset_state();
-
-    /* Set up challenge mode with The Wall banned */
     g_game_state.modifiers.challenge_active = true;
     g_game_state.modifiers.challenge_bans[0].type = 2; // ban type 2 = blind
     g_game_state.modifiers.challenge_bans[0].id = BOSS_TYPE_THE_WALL;
     g_game_state.modifiers.challenge_bans[1].type = -1; // terminator
-
-    /* Try many picks at ante 2 (Wall becomes available at ante 2) and
-     * verify Wall never appears */
     for (int i = 0; i < 50; i++) {
         int boss = game_util_pick_boss_blind(2);
         assert(boss != BOSS_TYPE_THE_WALL);
@@ -691,14 +702,10 @@ static void test_pick_boss_challenge_bans(void) {
 
 static void test_pick_boss_not_challenge_shows_banned(void) {
     reset_state();
-
-    /* Without challenge_active, bans are NOT checked */
     g_game_state.modifiers.challenge_active = false;
     g_game_state.modifiers.challenge_bans[0].type = 2;
     g_game_state.modifiers.challenge_bans[0].id = BOSS_TYPE_THE_WALL;
     g_game_state.modifiers.challenge_bans[1].type = -1;
-
-    /* Wall should appear — it's available at ante 2 */
     bool found_wall = false;
     for (int i = 0; i < 100; i++) {
         if (game_util_pick_boss_blind(2) == BOSS_TYPE_THE_WALL) {
@@ -712,102 +719,105 @@ static void test_pick_boss_not_challenge_shows_banned(void) {
 
 static void test_pick_boss_all_showdown_types_can_appear(void) {
     reset_state();
-
-    /* At ante 8, all 5 showdown bosses should be reachable */
-    bool found_ultra = false, found_black = false, found_eclipse = false;
-    bool found_abyss = false, found_gauntlet = false;
-
-    for (int i = 0; i < 100; i++) {
+    bool found[BOSS_TYPE_COUNT] = {false};
+    /* Reference avoidance picks every eligible boss before repeating. */
+    for (int i = 0; i < 5; i++) {
         int boss = game_util_pick_boss_blind(8);
-        if (boss == BOSS_TYPE_ULTRA_WALL)
-            found_ultra = true;
-        if (boss == BOSS_TYPE_BLACK_HOLE)
-            found_black = true;
-        if (boss == BOSS_TYPE_ECLIPSE)
-            found_eclipse = true;
-        if (boss == BOSS_TYPE_ABYSS)
-            found_abyss = true;
-        if (boss == BOSS_TYPE_GAUNTLET)
-            found_gauntlet = true;
+        assert(game_util_is_showdown_boss(boss));
+        assert(!found[boss]);
+        found[boss] = true;
+        assert(g_game_state.boss_uses[boss] == 1);
     }
-
-    assert(found_ultra);
-    assert(found_black);
-    assert(found_eclipse);
-    assert(found_abyss);
-    assert(found_gauntlet);
-    printf("  PASS: All 5 Showdown boss types appear at ante 8\n");
+    assert(found[BOSS_TYPE_VIOLET_VESSEL] && found[BOSS_TYPE_CERULEAN_BELL] && found[BOSS_TYPE_CRIMSON_HEART] &&
+           found[BOSS_TYPE_AMBER_ACORN] && found[BOSS_TYPE_VERDANT_LEAF]);
+    /* 6th pick may repeat any of the five; none is preferred until all
+     * count 1, and after one becomes 2 it is excluded from the next pick. */
+    int repeat = game_util_pick_boss_blind(8);
+    assert(found[repeat] && g_game_state.boss_uses[repeat] == 2);
+    for (int i = 0; i < 4; i++) {
+        int next = game_util_pick_boss_blind(8);
+        assert(next != repeat);
+        assert(g_game_state.boss_uses[next] == 2);
+    }
+    printf("  PASS: All 5 reference Showdown bosses appear at ante 8; fewest-used avoidance holds\n");
 }
 
 static void test_pick_boss_returns_fallback(void) {
     reset_state();
-
-    /* If no bosses are available for the ante, should return THE_WALL as fallback.
-     * Set up challenge with all early-game bosses banned. */
     g_game_state.modifiers.challenge_active = true;
     int ban_idx = 0;
-    /* Ban every boss available at ante 1 */
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_HOOK;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_CLUB;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_GOAD;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_HEAD;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_WINDOW;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_PSYCHIC;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_MANACLE;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_THE_PILLAR;
-    ban_idx++;
+    const int ante1_bosses[] = {BOSS_TYPE_THE_HOOK,    BOSS_TYPE_THE_CLUB,   BOSS_TYPE_THE_GOAD,
+                                BOSS_TYPE_THE_HEAD,    BOSS_TYPE_THE_WINDOW, BOSS_TYPE_THE_PSYCHIC,
+                                BOSS_TYPE_THE_MANACLE, BOSS_TYPE_THE_PILLAR};
+    for (int i = 0; i < (int)(sizeof(ante1_bosses) / sizeof(ante1_bosses[0])); i++) {
+        g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
+        g_game_state.modifiers.challenge_bans[ban_idx].id = ante1_bosses[i];
+        ban_idx++;
+    }
     g_game_state.modifiers.challenge_bans[ban_idx].type = -1;
-
     int boss = game_util_pick_boss_blind(1);
     assert(boss == BOSS_TYPE_THE_WALL);
     printf("  PASS: Boss pick returns The Wall as fallback when no bosses available\n");
 }
 
-/* #1250: challenge banning all 5 ante-8 showdowns must not reach
- * game_util_rand(0, -1) (modulo-by-zero) — expect THE_WALL fallback. */
 static void test_pick_boss_ante8_all_banned(void) {
     reset_state();
-
     g_game_state.modifiers.challenge_active = true;
+    const int showdowns[] = {BOSS_TYPE_VIOLET_VESSEL, BOSS_TYPE_CERULEAN_BELL, BOSS_TYPE_CRIMSON_HEART,
+                             BOSS_TYPE_AMBER_ACORN, BOSS_TYPE_VERDANT_LEAF};
     int ban_idx = 0;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_ULTRA_WALL;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_BLACK_HOLE;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_ECLIPSE;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_ABYSS;
-    ban_idx++;
-    g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
-    g_game_state.modifiers.challenge_bans[ban_idx].id = BOSS_TYPE_GAUNTLET;
-    ban_idx++;
+    for (int i = 0; i < 5; i++) {
+        g_game_state.modifiers.challenge_bans[ban_idx].type = 2;
+        g_game_state.modifiers.challenge_bans[ban_idx].id = showdowns[i];
+        ban_idx++;
+    }
     g_game_state.modifiers.challenge_bans[ban_idx].type = -1;
-
-    /* Exhaust the seen pool first so the reset path is exercised too. */
-    g_game_state.run.seen_bosses = (uint64_t)1 << BOSS_TYPE_ULTRA_WALL;
-
     int boss = game_util_pick_boss_blind(8);
     assert(boss == BOSS_TYPE_THE_WALL);
     printf("  PASS: Ante-8 all-showdowns-banned returns The Wall (no div-by-zero)\n");
+}
+
+static void test_pick_boss_custom_never_selected(void) {
+    reset_state();
+    for (int ante = 1; ante <= 32; ante++) {
+        for (int i = 0; i < 12; i++) {
+            int boss = game_util_pick_boss_blind(ante);
+            assert(!(boss >= BOSS_TYPE_ULTRA_WALL && boss <= BOSS_TYPE_GAUNTLET));
+        }
+    }
+    printf("  PASS: Port-only custom boss types 28-32 never enter the reference pool\n");
+}
+
+static void test_boss_rewards_and_effective_mult(void) {
+    reset_state();
+    const int showdowns[] = {BOSS_TYPE_VIOLET_VESSEL, BOSS_TYPE_CERULEAN_BELL, BOSS_TYPE_CRIMSON_HEART,
+                             BOSS_TYPE_AMBER_ACORN, BOSS_TYPE_VERDANT_LEAF};
+    for (int i = 0; i < 5; i++) {
+        assert(game_util_is_showdown_boss(showdowns[i]));
+        assert(game_util_get_boss_reward(showdowns[i]) == 8);
+    }
+    for (int b = 0; b < BOSS_TYPE_ULTRA_WALL; b++) {
+        if (game_util_is_showdown_boss(b))
+            continue;
+        assert(game_util_get_boss_reward(b) == 5);
+    }
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_WALL;
+    g_game_state.boss_disabled = false;
+    assert(game_util_get_effective_boss_mult(BOSS_TYPE_THE_WALL) == 4.0);
+    g_game_state.boss_disabled = true;
+    assert(game_util_get_effective_boss_mult(BOSS_TYPE_THE_WALL) == 2.0);
+    assert(game_util_get_effective_boss_mult(BOSS_TYPE_VIOLET_VESSEL) == 2.0);
+    assert(game_util_get_effective_boss_mult(BOSS_TYPE_THE_NEEDLE) == 1.0);
+    assert(game_util_get_effective_boss_mult(BOSS_TYPE_THE_CLUB) == 2.0);
+    g_game_state.boss_disabled = false;
+    g_game_state.boss.current_boss = BOSS_TYPE_VIOLET_VESSEL;
+    assert(game_get_current_blind_score() == game_get_ante_base_score() * 6.0);
+    g_game_state.boss_disabled = true;
+    assert(game_get_current_blind_score() == game_get_ante_base_score() * 2.0);
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_NEEDLE;
+    assert(game_get_current_blind_score() == game_get_ante_base_score() * 1.0);
+    printf("  PASS: Showdown rewards $8 vs $5 and disabled effective mults (Wall/Vessel 2x, Needle 1x)\n");
 }
 
 /* =========================================================================
@@ -1171,6 +1181,463 @@ static void test_reset_boss_round_state_prep_flags_cleared(void) {
 }
 
 /* =========================================================================
+ * #2933: reference boss parity regressions
+ * ========================================================================= */
+
+static void test_boss_needle_water_manacle_apply_and_disable(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.run.total_hands = 4;
+    g_game_state.scoring.current_hands = 4;
+    game_apply_boss_effect(BOSS_TYPE_THE_NEEDLE);
+    assert(g_game_state.scoring.current_hands == 1);
+    assert(g_game_state.boss_needle_hands_saved == 3);
+    game_util_disable_boss();
+    assert(g_game_state.scoring.current_hands == 4);
+    assert(g_game_state.boss_disabled);
+
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.scoring.current_discards = 4;
+    game_apply_boss_effect(BOSS_TYPE_THE_WATER);
+    assert(g_game_state.scoring.current_discards == 0);
+    assert(g_game_state.boss_water_discards_saved == 4);
+    game_util_disable_boss();
+    assert(g_game_state.scoring.current_discards == 4);
+
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    g_game_state.current_deck.card_count = 3;
+    for (int i = 0; i < 3; i++)
+        g_game_state.current_deck.cards[i] = &g_test_cards[i];
+    game_apply_boss_effect(BOSS_TYPE_THE_MANACLE);
+    assert(g_game_state.run.base_hand_size == 7);
+    game_util_disable_boss();
+    assert(g_game_state.run.base_hand_size == 8);
+    assert(g_game_state.hand.card_count == 1); /* draw 1 on Manacle disable */
+    assert(g_game_state.current_deck.card_count == 2);
+    printf("  PASS: Needle/Water/Manacle apply and Blind:disable restores (Manacle draws 1)\n");
+}
+
+static void test_boss_disable_clears_debuffs_and_flags(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    add_standard_deck_cards();
+    g_game_state.jokers.joker_count = 1;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+    g_game_state.jokers.jokers[0].draw.white_factor = 1.0f;
+    game_apply_boss_effect(BOSS_TYPE_THE_CLUB);
+    g_test_cards[0].facing = true;
+    game_util_disable_boss();
+    assert(g_game_state.boss_disabled);
+    assert(g_game_state.boss.current_boss == BOSS_TYPE_THE_CLUB);
+    assert(g_game_state.jokers.jokers[0].draw.white_factor == 0.0f);
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+        assert(!g_game_state.full_deck.cards[i]->debuffed);
+        assert(!g_game_state.full_deck.cards[i]->facing);
+    }
+    assert(!game_util_is_card_debuffed_by_boss(&g_test_cards[0], BOSS_TYPE_THE_CLUB));
+    printf("  PASS: Blind:disable clears debuffs, forced selection, face-down cards and Joker flip\n");
+}
+
+static void test_boss_amber_acorn_single_joker_flips(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.jokers.joker_count = 1;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+    g_game_state.jokers.jokers[0].draw.white_factor = 0.0f;
+    game_apply_boss_effect(BOSS_TYPE_AMBER_ACORN);
+    assert(g_game_state.jokers.jokers[0].draw.white_factor == 1.0f);
+    printf("  PASS: Amber Acorn flips a single Joker face down (no shuffle needed)\n");
+}
+
+static void test_boss_chicot_at_apply_disables_and_restores(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.run.base_hand_size = 8;
+    add_chicot_joker();
+    game_apply_boss_effect(BOSS_TYPE_THE_MANACLE);
+    assert(g_game_state.run.base_hand_size == 8); /* -1 then disable restores +1 */
+    assert(g_game_state.boss_disabled);
+    assert(game_util_boss_is_disabled());
+    assert(g_game_state.boss.current_boss == BOSS_TYPE_THE_MANACLE);
+
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_WALL;
+    add_chicot_joker();
+    assert(game_get_current_blind_score() == game_get_ante_base_score() * 2.0);
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_NEEDLE;
+    assert(game_get_current_blind_score() == game_get_ante_base_score() * 1.0);
+    printf("  PASS: Chicot at setting_blind disables (Manacle restored; Wall 2x, Needle 1x)\n");
+}
+
+static void test_boss_verdant_leaf_sell_disables(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    add_standard_deck_cards();
+    g_game_state.jokers.joker_count = 1;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+    g_game_state.ui_anim.highlighted_item = 0;
+    game_apply_boss_effect(BOSS_TYPE_VERDANT_LEAF);
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
+        assert(g_game_state.full_deck.cards[i]->debuffed);
+    game_sell_joker();
+    assert(g_game_state.boss_disabled);
+    assert(g_game_state.boss.boss_verdant_disabled);
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
+        assert(!g_game_state.full_deck.cards[i]->debuffed);
+    printf("  PASS: selling a Joker disables Verdant Leaf and releases all card debuffs\n");
+}
+
+static void test_boss_crimson_heart_selection_and_prep(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.jokers.joker_count = 2;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+    g_game_state.jokers.jokers[1].type = JOKER_TYPE_GREEDY_JOKER;
+    game_apply_boss_effect(BOSS_TYPE_CRIMSON_HEART);
+    assert(g_game_state.boss.boss_crimson_prepped);
+    game_util_drawn_to_hand_boss_effects();
+    int first = g_game_state.boss.boss_crimson_debuffed_joker;
+    assert(first == 0 || first == 1);
+    assert(!g_game_state.boss.boss_crimson_prepped);
+    assert(g_game_state.jokers.jokers[first].draw.white_factor == 1.0f);
+    assert(game_util_is_joker_debuffed(&g_game_state.boss, first));
+    assert(!game_util_is_joker_debuffed(&g_game_state.boss, 1 - first));
+
+    /* A second draw without press_play leaves the disabled Joker alone. */
+    game_util_drawn_to_hand_boss_effects();
+    assert(g_game_state.boss.boss_crimson_debuffed_joker == first);
+
+    /* After a played hand, the next draw disables a different Joker when >=2. */
+    game_util_press_play_boss_effects();
+    assert(g_game_state.boss.boss_crimson_prepped);
+    game_util_drawn_to_hand_boss_effects();
+    int second = g_game_state.boss.boss_crimson_debuffed_joker;
+    assert(second == 1 - first); /* excludes the currently debuffed Joker */
+    assert(g_game_state.jokers.jokers[first].draw.white_factor == 0.0f);
+    assert(g_game_state.jokers.jokers[second].draw.white_factor == 1.0f);
+
+    /* One Joker: always that Joker. */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.jokers.joker_count = 1;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+    game_apply_boss_effect(BOSS_TYPE_CRIMSON_HEART);
+    game_util_drawn_to_hand_boss_effects();
+    assert(g_game_state.boss.boss_crimson_debuffed_joker == 0);
+    game_util_press_play_boss_effects();
+    game_util_drawn_to_hand_boss_effects();
+    assert(g_game_state.boss.boss_crimson_debuffed_joker == 0);
+
+    /* Crimson-disabled Juggler loses its +1 hand size (set_debuff ->
+       remove_from_deck reverses add_to_deck's static modifier). */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.jokers.joker_count = 2;
+    g_game_state.jokers.jokers[0].type = JOKER_TYPE_JUGGLER;
+    g_game_state.jokers.jokers[1].type = JOKER_TYPE_JOKER;
+    g_game_state.run.base_hand_size = 8;
+    g_game_state.boss.current_boss = BOSS_TYPE_CRIMSON_HEART;
+    g_game_state.boss.boss_crimson_debuffed_joker = 0;
+    assert(game_util_get_hand_size() == 8); /* Juggler disabled */
+    g_game_state.boss.boss_crimson_debuffed_joker = 1;
+    assert(game_util_get_hand_size() == 9); /* Juggler active */
+    printf("  PASS: Crimson Heart preps first hand, excludes prior Joker, and disables static Joker modifiers\n");
+}
+
+static void test_boss_cerulean_bell_forced_card(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_CERULEAN_BELL;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    g_game_state.hand.card_count = 4;
+    for (int i = 0; i < 4; i++) {
+        g_test_cards[i].rank = (uint8_t)(CARD_RANK_2 + i);
+        g_test_cards[i].suit = CARD_SUIT_CLUBS;
+        g_game_state.hand.cards[i] = &g_test_cards[i];
+    }
+    g_test_cards[0].selected = true;
+    g_game_state.scoring.selected_cards_count = 1;
+
+    game_util_drawn_to_hand_boss_effects();
+    int forced_count = 0, forced_idx = -1, selected = 0;
+    for (int i = 0; i < 4; i++) {
+        if (g_test_cards[i].forced_selection) {
+            forced_count++;
+            forced_idx = i;
+        }
+        if (g_test_cards[i].selected)
+            selected++;
+    }
+    assert(forced_count == 1);
+    assert(selected == 1);
+    assert(g_test_cards[forced_idx].selected);
+    assert(g_game_state.scoring.selected_cards_count == 1);
+    assert(g_game_state.scoring.current_poker_hand == GAME_POKER_HAND_HIGH_CARD);
+
+    /* Already forced: a later draw does not re-pick. */
+    game_util_drawn_to_hand_boss_effects();
+    for (int i = 0; i < 4; i++)
+        assert(g_test_cards[i].forced_selection == (i == forced_idx));
+
+    /* Blind:disable clears forced_selection. */
+    game_util_disable_boss();
+    for (int i = 0; i < 4; i++)
+        assert(!g_test_cards[i].forced_selection);
+    printf("  PASS: Cerulean Bell force-selects one random card, unhighlights, and disable clears it\n");
+}
+
+static void test_boss_hook_discards_two_unselected(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_HOOK;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    g_game_state.hand.card_count = 5;
+    for (int i = 0; i < 5; i++) {
+        g_test_cards[i].rank = (uint8_t)(CARD_RANK_2 + i);
+        g_test_cards[i].suit = CARD_SUIT_HEARTS;
+        g_game_state.hand.cards[i] = &g_test_cards[i];
+    }
+    g_test_cards[0].selected = true;
+    g_test_cards[1].selected = true;
+    g_game_state.scoring.selected_cards_count = 2;
+    g_game_state.scoring.current_discards = 3;
+
+    game_util_press_play_boss_effects();
+    assert(g_game_state.hand.card_count == 3);
+    assert(g_test_cards[0].selected && g_test_cards[1].selected);
+    int selected_present = 0, held = 0;
+    for (int i = 0; i < g_game_state.hand.card_count; i++) {
+        struct Card *c = g_game_state.hand.cards[i];
+        if (c == &g_test_cards[0] || c == &g_test_cards[1])
+            selected_present++;
+        else
+            held++;
+    }
+    assert(selected_present == 2); /* played cards stay in hand until moved */
+    assert(held == 1);             /* 3 unselected - 2 discarded */
+    assert(g_game_state.stats.cards_discarded == 2);
+    assert(g_game_state.scoring.current_discards == 3); /* hook discard spends none */
+    printf("  PASS: The Hook discards 2 random held cards, leaves played cards and discard count\n");
+}
+
+static void test_boss_tooth_charges_played_cards_and_debt(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_TOOTH;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    g_game_state.hand.card_count = 3;
+    for (int i = 0; i < 3; i++) {
+        g_game_state.hand.cards[i] = &g_test_cards[i];
+        g_test_cards[i].selected = true;
+    }
+    g_game_state.economy.wealth = 2;
+    game_util_press_play_boss_effects();
+    assert(g_game_state.economy.wealth == -1); /* $1 per played card, no $0 floor */
+
+    g_game_state.economy.wealth = 10;
+    g_game_state.hand.cards[0]->selected = false;
+    game_util_press_play_boss_effects();
+    assert(g_game_state.economy.wealth == 8); /* 2 played cards */
+    printf("  PASS: The Tooth charges $1 per played card with no $0 floor\n");
+}
+
+static void test_boss_arm_ox_eye_mouth_score_start(void) {
+    /* The Eye records the played hand when the hand is played, not END_ROUND. */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_EYE;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.boss.boss_eyes_used[GAME_POKER_HAND_PAIR]);
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    g_game_state.scoring.selected_cards_count = 2;
+    assert(!game_util_can_play_hand());
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_FLUSH;
+    assert(game_util_can_play_hand());
+
+    /* The Mouth locks the first played hand type after play. */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_MOUTH;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.boss.boss_mouth_hand == GAME_POKER_HAND_PAIR);
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_FLUSH;
+    g_game_state.scoring.selected_cards_count = 5;
+    assert(!game_util_can_play_hand());
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    assert(game_util_can_play_hand());
+
+    /* The Arm: level 2 Pair (25 chips/3 mult) drops to level 1 (10/2)
+       before scoring and arms Matador; level 1 does not trigger. */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_ARM;
+    g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] = 1;
+    game_util_level_up_hand(GAME_POKER_HAND_PAIR, 1);
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 2);
+    assert(g_game_state.poker_hands.poker_hand_base_chips[GAME_POKER_HAND_PAIR] == 25);
+    assert(g_game_state.poker_hands.poker_hand_base_mult[GAME_POKER_HAND_PAIR] == 3);
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    g_game_state.scoring.current_base_chips = 25;
+    g_game_state.scoring.current_base_mult = 3;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 1);
+    assert(g_game_state.scoring.current_base_chips == 10);
+    assert(g_game_state.scoring.current_base_mult == 2);
+    assert(g_game_state.boss.boss_triggered == true);
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.poker_hands.poker_hand_level[GAME_POKER_HAND_PAIR] == 1);
+    assert(g_game_state.boss.boss_triggered == false);
+
+    /* The Ox uses the round's most_played_poker_hand (not live stats). */
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_OX;
+    g_game_state.boss.boss_most_played_hand = GAME_POKER_HAND_HIGH_CARD;
+    g_game_state.stats.most_played_poker_hand = GAME_POKER_HAND_PAIR;
+    g_game_state.economy.wealth = 17;
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_PAIR;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.economy.wealth == 17);
+    assert(!g_game_state.boss.boss_triggered);
+    g_game_state.scoring.current_poker_hand = GAME_POKER_HAND_HIGH_CARD;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.economy.wealth == 0);
+    assert(g_game_state.boss.boss_triggered);
+    printf("  PASS: Eye/Mouth record at play; Arm levels down before scoring; Ox uses round most-played\n");
+}
+
+static void test_boss_serpent_draw_three_ignoring_hand_size(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_SERPENT;
+    g_game_state.run.base_hand_size = 8;
+    g_game_state.current_deck.card_count = 20;
+    g_game_state.hand.card_count = 6;        /* ordinary space = 2 */
+    assert(game_util_get_draw_count() == 2); /* initial deal: normal space */
+    g_game_state.run.hands_played_in_round = 1;
+    assert(game_util_get_draw_count() == 3); /* after play: 3 ignoring hand size */
+    g_game_state.run.hands_played_in_round = 0;
+    g_game_state.run.discards_used_in_round = 1;
+    assert(game_util_get_draw_count() == 3); /* after discard: 3 */
+    g_game_state.current_deck.card_count = 2;
+    assert(game_util_get_draw_count() == 2); /* capped by draw pile */
+    g_game_state.current_deck.card_count = 20;
+    g_game_state.boss_disabled = true;
+    assert(game_util_get_draw_count() == 2); /* disabled Serpent: normal space */
+    printf("  PASS: Serpent draws min(3, deck) after play/discard, not before, and not when disabled\n");
+}
+
+static void test_boss_wheel_oops_probability(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_WHEEL;
+    struct Card card;
+    memset(&card, 0, sizeof(card));
+    g_game_state.jokers.joker_count = 3;
+    for (int i = 0; i < 3; i++)
+        g_game_state.jokers.jokers[i].type = JOKER_TYPE_OOPS_ALL_6S;
+    int flipped = 0;
+    for (int i = 0; i < 20; i++)
+        if (game_util_stay_flipped(&card))
+            flipped++;
+    assert(flipped == 20); /* 1/7 doubled 3x -> 8/7, always true */
+    /* A Crimson-debuffed Oops (index 0 disabled) drops back to 4/7. */
+    g_game_state.boss.current_boss = BOSS_TYPE_CRIMSON_HEART;
+    g_game_state.boss.boss_crimson_debuffed_joker = 0;
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    assert(game_util_get_joker_type_count(JOKER_TYPE_OOPS_ALL_6S) == 2);
+    printf("  PASS: Wheel chance uses Oops! All 6s copies and excludes debuffed copies\n");
+}
+
+static void test_boss_most_played_update_tie_order(void) {
+    reset_state();
+    g_game_state.stats.poker_hands_played[GAME_POKER_HAND_HIGH_CARD] = 0;
+    g_game_state.stats.poker_hands_played[GAME_POKER_HAND_PAIR] = 3;
+    g_game_state.stats.poker_hands_played[GAME_POKER_HAND_FLUSH] = 2;
+    game_util_update_most_played_poker_hand();
+    assert(g_game_state.boss.boss_most_played_hand == GAME_POKER_HAND_PAIR);
+    /* Same count: the higher-tier hand wins (Flush order 7 < Pair order 11). */
+    g_game_state.stats.poker_hands_played[GAME_POKER_HAND_FLUSH] = 3;
+    game_util_update_most_played_poker_hand();
+    assert(g_game_state.boss.boss_most_played_hand == GAME_POKER_HAND_FLUSH);
+    g_game_state.stats.poker_hands_played[GAME_POKER_HAND_STRAIGHT] = 4;
+    game_util_update_most_played_poker_hand();
+    assert(g_game_state.boss.boss_most_played_hand == GAME_POKER_HAND_STRAIGHT);
+    printf("  PASS: most_played_poker_hand scans counts with higher-tier tie order\n");
+}
+
+static void test_boss_flint_modify_hand_rounding_and_trigger(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_FLINT;
+    g_game_state.scoring.current_base_chips = 15;
+    g_game_state.scoring.current_base_mult = 5;
+    game_util_apply_hand_modify_boss_effects();
+    assert(g_game_state.scoring.current_base_chips == 8); /* floor(15*0.5+0.5) */
+    assert(g_game_state.scoring.current_base_mult == 3);  /* floor(5*0.5+0.5) */
+    assert(g_game_state.boss.boss_triggered);
+    g_game_state.scoring.current_base_chips = 0;
+    g_game_state.scoring.current_base_mult = 1;
+    game_util_apply_hand_modify_boss_effects();
+    assert(g_game_state.scoring.current_base_chips == 0);
+    assert(g_game_state.scoring.current_base_mult == 1);
+    g_game_state.boss.boss_triggered = false;
+    g_game_state.boss_disabled = true;
+    g_game_state.scoring.current_base_chips = 15;
+    g_game_state.scoring.current_base_mult = 5;
+    game_util_apply_hand_modify_boss_effects();
+    assert(g_game_state.scoring.current_base_chips == 15 && g_game_state.scoring.current_base_mult == 5);
+    assert(!g_game_state.boss.boss_triggered);
+    printf("  PASS: Flint modify_hand floor(x*0.5+0.5) with minimums and Matador trigger; disabled skips\n");
+}
+
+static void test_boss_fish_prepped_draw(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_FISH;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    game_apply_boss_effect(BOSS_TYPE_THE_FISH);
+    assert(!g_game_state.boss.boss_fish_prepped);
+    assert(!game_util_stay_flipped(&g_test_cards[0]));
+    game_util_press_play_boss_effects();
+    assert(g_game_state.boss.boss_fish_prepped);
+    assert(game_util_stay_flipped(&g_test_cards[0]));
+    game_util_drawn_to_hand_boss_effects();
+    assert(!g_game_state.boss.boss_fish_prepped);
+    assert(!game_util_stay_flipped(&g_test_cards[0]));
+    printf("  PASS: Fish arms on play, keeps drawn cards face down, clears after the draw\n");
+}
+
+static void test_boss_debuffed_scoring_card_triggers_matador_flag(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    g_game_state.boss.current_boss = BOSS_TYPE_THE_CLUB;
+    memset(g_test_cards, 0, sizeof(g_test_cards));
+    g_game_state.played_hand.card_count = 1;
+    g_game_state.played_hand.cards[0] = &g_test_cards[0];
+    g_test_cards[0].selected = true;
+    g_test_cards[0].debuffed = true;
+    game_util_apply_hand_start_boss_effects();
+    assert(g_game_state.boss.boss_triggered);
+    /* A debuffed non-scoring card does not trigger the blind. */
+    g_test_cards[0].selected = false;
+    game_util_apply_hand_start_boss_effects();
+    assert(!g_game_state.boss.boss_triggered);
+    /* No debuffed scoring card -> no trigger. */
+    g_test_cards[0].selected = true;
+    g_test_cards[0].debuffed = false;
+    game_util_apply_hand_start_boss_effects();
+    assert(!g_game_state.boss.boss_triggered);
+    printf("  PASS: Matador trigger is armed by a debuffed scoring card, not held cards\n");
+}
+
+/* =========================================================================
  * #1853: a consumed consumable must not be usable again
  *
  * game_use_consumable() indexed consumables.items[] with no range check. The
@@ -1295,10 +1762,12 @@ static void test_1855_spent_pack_tarot_is_spent(void) {
     g_game_state.shop.booster_items[0].available = true;
     g_game_state.ui_anim.highlighted_item = 0;
 
-    /* HANGED_MAN needs cards selected, and g_tarot_types is uninitialised in the
-     * host harness, so game_util_can_tarot_be_used() cannot judge it. Use
-     * THE_FOOL, which that function gates on last_used_consumable_item_type
-     * alone -- deterministic without the table. */
+    /* #2929: a pack tarot now follows the reference room-or-owned gate, so
+     * give the pack user a free consumable slot and a valid prior card for
+     * the Fool; the guard under test is the spent-pack slot, not that gate. */
+    g_game_state.economy.consumable_slots = 2;
+    g_game_state.misc.last_used_consumable_item_type = ITEM_TYPE_TAROT;
+    g_game_state.last_used_consumable_tarot_planet_type = TAROT_TYPE_MAGICIAN;
     g_game_state.shop.booster_items[0].info.tarot.type = TAROT_TYPE_FOOL;
     bool first = game_use_booster_item();
     printf("  first use: started=%d (expect 1)\n", (int)first);
@@ -1445,6 +1914,8 @@ int main(void) {
     test_pick_boss_all_showdown_types_can_appear();
     test_pick_boss_returns_fallback();
     test_pick_boss_ante8_all_banned();
+    test_pick_boss_custom_never_selected();
+    test_boss_rewards_and_effective_mult();
 
     printf("\n--- Section 5: Chicot interaction ---\n");
     test_chicot_disables_card_debuff();
@@ -1467,6 +1938,24 @@ int main(void) {
     test_reset_boss_round_state_crimson_restores_joker();
     test_reset_boss_round_state_eclipse_restores_jokers();
     test_reset_boss_round_state_prep_flags_cleared();
+
+    printf("\n--- Section 7: #2933 boss parity ---\n");
+    test_boss_needle_water_manacle_apply_and_disable();
+    test_boss_disable_clears_debuffs_and_flags();
+    test_boss_amber_acorn_single_joker_flips();
+    test_boss_chicot_at_apply_disables_and_restores();
+    test_boss_verdant_leaf_sell_disables();
+    test_boss_crimson_heart_selection_and_prep();
+    test_boss_cerulean_bell_forced_card();
+    test_boss_hook_discards_two_unselected();
+    test_boss_tooth_charges_played_cards_and_debt();
+    test_boss_arm_ox_eye_mouth_score_start();
+    test_boss_most_played_update_tie_order();
+    test_boss_serpent_draw_three_ignoring_hand_size();
+    test_boss_wheel_oops_probability();
+    test_boss_flint_modify_hand_rounding_and_trigger();
+    test_boss_fish_prepped_draw();
+    test_boss_debuffed_scoring_card_triggers_matador_flag();
 
     test_consumed_consumable_is_not_reusable();
     test_1855_spent_pack_tarot_is_spent();

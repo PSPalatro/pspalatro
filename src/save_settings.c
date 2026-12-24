@@ -12,6 +12,9 @@
 // ============================================================================
 
 bool game_save_settings() {
+#ifdef SAVE_WRITES_DISABLED
+    return true; // #2961: diagnostic/capture builds never persist settings/collection
+#endif
     if (!save_ensure_dir())
         return false;
     char buf[4096];

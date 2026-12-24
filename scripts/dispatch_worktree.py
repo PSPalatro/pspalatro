@@ -1,6 +1,6 @@
 """Adds owning-repo resolution and an in-flight gate to scripts/dispatch.py.
 
-The fleet spans two checkouts of the same remote ($HOME/PSP-latro-1 and
+The fleet spans two checkouts of the same remote (/Users/Scott/PSP-latro-1 and
 ~/projects/psp-latro). Every git question the dispatcher asked was answered
 against ONE assumed root, so a branch that lives in the other checkout read as
 unknown, and `rev-list --count` against a ref the local repo does not have

@@ -7,7 +7,7 @@ tags: [cleanup,release,deps]
 
 # CHG-2911-deprecate-unused
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2911
+Issue: https://github.com/scotthawes/PSP-latro/issues/2911
 
 | Field | Value |
 |-------|-------|

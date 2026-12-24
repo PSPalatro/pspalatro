@@ -46,7 +46,7 @@ tags: [context]
 - **Pre-commit hook**: runs the fast lane only (`scripts/pre-commit-checks.sh` — change
   record, conflict markers, context references, semgrep hard rules, staged
   `clang-format`, asset constraints, texture manifest, and the docs corpus). The clean
-  build + unit tests are **not** in the commit path: run `make pre-merge-check` before
+  build + unit tests are **not** in the commit path: run `make release-gate` before
   pushing
 - **Pre-push hook**: runs `scripts/pre-push-checks.sh` — the seconds-scale corpus
   invariants (the docs corpus, and committed conflict markers) at the last local moment
@@ -54,7 +54,7 @@ tags: [context]
   account-wide (#1532). Documented escape: `PSP_LATRO_SKIP_PRE_PUSH=1`
 - **Integration line**: `github/main` only. It carries no server-side protection (the repo's
   plan cannot enforce rulesets, so `required_status_checks` is empty) — the local
-  `make pre-merge-check` plus the change-record gate are the real gates
+  `make release-gate` plus the change-record gate are the real gates
 - **Test style**: custom assertion-based, host-side with `-DHOST_TEST`
 
 ## Key Files

@@ -16,9 +16,9 @@ for ROOT in "$HOME/.config/ppsspp/PSP" "$HOME/.config/ppsspp/PSP/PSP"; do
     mkdir -p "$DST"
     # Deployed game dir: EBOOT + Balatro.exe (.love runtime) + flat assets
     cp -f "$EBOOT" "$DST/EBOOT.PBP"
-    DEPLOYED="$HOME/.config/ppsspp/PSP/GAME/PSPalatro-PSPalatro"
+    DEPLOYED="/Users/Scott/.config/ppsspp/PSP/GAME/PSPalatro-PSPalatro"
     cp -f "$DEPLOYED/Balatro.exe" "$DST/Balatro.exe" 2>/dev/null || \
-        cp -f "$HOME/Library/Application Support/PPSSPP/PSP/GAME/PSPALATRO/Balatro.exe" "$DST/Balatro.exe"
+        cp -f "/Users/Scott/Library/Application Support/PPSSPP/PSP/GAME/PSPALATRO/Balatro.exe" "$DST/Balatro.exe"
     cp -f "$DEPLOYED/settings.ini" "$DST/settings.ini" 2>/dev/null || true
     for f in "$DEPLOYED"/*.fnt "$DEPLOYED"/*.png; do
         [ -e "$f" ] && cp -f "$f" "$DST/"

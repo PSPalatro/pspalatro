@@ -10,6 +10,16 @@ tags: [workflows]
 **Current** — Build, test, deploy and asset commands.
 ## Build
 
+Host tools require Python 3.11+ with Pillow (the local environment uses Python 3.12).
+Verify the active interpreter before building or running a gate:
+
+```bash
+bash scripts/check-python-env.sh
+```
+
+If it reports an older interpreter, put Python 3.12 first on `PATH` for the shell
+and re-run the check.
+
 ```bash
 # Full build (EBOOT.PBP)
 make clean && make
@@ -82,6 +92,10 @@ plus the svg-out textures. Full details in `docs/project/RUNTIME_PNG_RELOAD.md`.
 
 ## Test
 
+Known pre-existing full-suite failure on `main`: `test_subpage_chrome` aborts at
+`headers == 5` (`test_subpage_chrome.c:272`). Treat it as known debt, not a new
+regression; every other suite is expected to pass.
+
 ```bash
 # Build + run the host test suites
 make test
@@ -136,16 +150,27 @@ PSP_LATRO_CHECK_PROGRESS=1 make -C tests/unit run            # progress on stder
 #   make landing-gate   on handoff, minutes: diff-scoped pixels, cold-boot
 #                       markers, and the CI state (Actions is off by decision,
 #                       #2577 — an empty check list is expected, not pending).
+#                       Captures use 4 workers by default (LANDING_GATE_JOBS);
+#                       a src/main.c edit only escalates to the full sweep when
+#                       it touches unity includes or draw/text code. The pixel
+#                       golden baseline is frozen (#2585): pass
+#                       LANDING_GATE_ARGS=--no-pixels while frozen; default runs
+#                       the diff-scoped pixels when live.
 #                       This is what `make verify` runs.
+#   make golden-status  runtime-free preflight: reports the stale golden screens
+#                       before any sweep/re-record (#2585).
 #   make release-gate   per distributed PBP only: clean build + unit tests +
-#                       cppcheck + golden baseline. Was `make pre-merge-check`
+#                       cppcheck + golden baseline. Was the retired pre-merge gate
 #                       until #2573; that name now fails loudly.
 make edit-gate
 
 # Step 2c compares the rendered frames for the screens this branch can move
 # (scripts/golden-fast.sh: the branch diff intersected with each screen's
 # declared `sources`, plus its shared-infra deny-list and core set) and reports
-# stale anchors from the same source map. It is NOT a full 25-screen sweep — that
+# stale anchors from the same source map. The committed baseline is currently
+# frozen/known-red (#2585): run `make golden-status` first and use
+# `LANDING_GATE_ARGS=--no-pixels` for handoff until a deliberate all-25 refresh.
+# It is NOT a full 25-screen sweep — that
 # is still `make golden-sweep`. The pixel half needs both a deployed runtime
 # (`GOLDEN_RUNTIME`/`PSP_GAME_DIR`, default ~/.config/ppsspp/PSP/GAME/PSPalatro)
 # and the golden frames in the tree. Missing the runtime is COULD NOT AUDIT
@@ -267,7 +292,10 @@ PSP_LATRO_ALLOW_MAIN_C=1 git commit -m "..."
 
 Do not use `PSP_LATRO_FORCE_COMMIT=1` or `--no-verify` for a main.c change: those skip the whole lane
 rather than the one rule. The rule's implementation and exit codes live in
-`scripts/semgrep-check.sh`; `tests/unit/check_main_c_protection.sh` covers it.
+`scripts/semgrep-check.sh`; `tests/unit/check_main_c_protection.sh` covers it. When `semgrep` is
+not installed locally, the commit lane skips the semgrep rule step with a warning and still runs
+`scripts/semgrep-check.sh --main-c-only` (the `src/main.c` coordination gate); the full script
+still fails closed (exit 2) when semgrep is missing.
 
 One further rule is unconditional and costs milliseconds: `scripts/check-conflict-markers.sh` refuses a
 commit whose index or working tree carries `<<<<<<< ` or `>>>>>>> ` at the start of a line in a tracked
@@ -336,6 +364,11 @@ bash scripts/repack_love.sh
 make assets-from-game
 make assets-from-game LOVE_ARCHIVE=/path/to/game.love
 
+# In a fresh linked worktree the derived set is gitignored and therefore absent.
+# Copy it from the primary checkout when present, or derive from the usual local
+# archive (~/.balatro-ref/game.love), then verify the pinned hashes:
+make worktree-assets
+
 # Proof, not description: re-derive into a temp dir and compare every file with
 # assets/originals/expected.sha256 and the bytes it derives. Skips cleanly (exit 0,
 # with a message) when no archive is present — absence is not a passed check.
@@ -401,7 +434,8 @@ Actions is disabled, so `gh pr checks` returns nothing and always will.
 
 ```bash
 gh pr view <N> --json mergeable
-make landing-gate        # on the branch: diff-scoped pixels + boot markers
+make landing-gate LANDING_GATE_ARGS=--no-pixels  # while #2585 freezes pixels: boot + CI state
+make landing-gate        # once the golden baseline is refreshed: pixels + boot
 make release-gate        # only when cutting a PBP
 ```
 
@@ -670,7 +704,10 @@ commits behind (#2315). So:
 - Clean PSP toolchain build
 - Host-side unit tests (15 suites)
 - The golden baseline for the screens this branch can move, when a runtime is
-  deployed (step 2c: scoped pixel comparison + stale-anchor report)
+  deployed and the pixel baseline is live (step 2c: scoped pixel comparison +
+  stale-anchor report). While the baseline is frozen (#2585), use
+  `make golden-status` and `LANDING_GATE_ARGS=--no-pixels`; the pixel comparison
+  is known-red until a deliberate all-25 refresh.
 
 It does NOT validate:
 - Screens this branch cannot move (the scope is deliberate; `make golden-sweep`

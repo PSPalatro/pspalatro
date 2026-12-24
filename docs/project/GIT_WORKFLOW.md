@@ -9,12 +9,12 @@ tags: [git_workflow]
 
 **Current** — Branch, PR and merge flow.
 
-One integration branch: `main`, on the remote that points at `PSPalatro/pspalatro`.
+One integration branch: `main`, on the remote that points at `scotthawes/PSP-latro`.
 There is no `develop`, no `master`, and no `release/*` branch.
 
 **The remote's *name* is not what makes it the line — its URL is.** The canonical repo has
 appeared under both names here: some checkouts call it `github`, others `origin` (the
-`PSP-latro-clean` checkout has both, pointing at `github.com/PSPalatro/pspalatro.git`).
+`PSP-latro-clean` checkout has both, pointing at `github.com/scotthawes/PSP-latro.git`).
 Resolve the remote by URL, and never read a stale `main` as current.
 
 ## Which `main` am I reading? (#1559)
@@ -196,7 +196,7 @@ git commit --no-verify -F <msg-file>    # --no-verify is fine when a hook needs 
 
 # 3. Push and open the PR against main
 git push github issue/<issue>-<slug>
-gh pr create --repo PSPalatro/pspalatro --base main --head issue/<issue>-<slug> \
+gh pr create --repo scotthawes/PSP-latro --base main --head issue/<issue>-<slug> \
   --title "<type>: <summary> (GH #<issue>)" --body-file <body-file> < /dev/null
 ```
 
@@ -205,7 +205,7 @@ Merge with `--merge`. A GitHub call that reads a body from stdin must have stdin
 
 ## The last local moment: the pre-push gate (#1639)
 
-Every hygiene gate here runs at a **local** moment — the commit lane, and `make pre-merge-check`
+Every hygiene gate here runs at a **local** moment — the commit lane, and `make landing-gate`
 before a push — and the agent that created a state is in a position to skip the one that would
 catch it. CI cannot backstop them (every job is refused account-wide, #1532), so the seconds
 before a ref leaves the machine are the last chance there is. `.githooks/pre-push` →
@@ -221,13 +221,13 @@ before a ref leaves the machine are the last chance there is. `.githooks/pre-pus
   a docs-only push. `tests/unit/check_pre_push_hook.sh` drives real pushes in a throwaway
   repository, refuses to let the hook exceed a second, and asserts the refusal itself.
 - **A non-feature ref is not refused on a corpus row.** A push of `main` or of a tag skips the
-  corpus check and says so: `main` carries merges `make pre-merge-check` already gated, and a tag
+  corpus check and says so: `main` carries merges `make release-gate` already gated, and a tag
   names a tree already reviewed. The marker check still runs — it is about content, not about a
   branch's own record.
 - **`check-chg-record.sh` is deliberately not in the lane.** Measured, it was the most expensive of
   the three (0.5–1.0 s against 0.4 s and 0.3 s) and, advisory, could never refuse anything; the
   coverage half of its class is the corpus check's, and it is already a hard step 0 of
-  `make pre-merge-check` and a hard commit-lane check. CHG-1639 carries the numbers.
+  `make release-gate` and a hard commit-lane check. CHG-1639 carries the numbers.
 - **Install both hooks together:** `bash scripts/install-hooks.sh` sets `core.hooksPath=.githooks`
   and installs `pre-commit` and `pre-push`. A checkout carrying one moment of a two-moment lane is
   a checkout these docs misdescribe.
@@ -305,7 +305,7 @@ Worktrees are the sandbox; an agent never needs a shared checkout:
 
 ```bash
 git worktree add -b agent/<task-id> <local>/tmp/<task-id> github/main
-cd <local>/tmp/<task-id> && make pre-merge-check
+cd <local>/tmp/<task-id> && make release-gate
 git push github agent/<task-id>
 git worktree remove <local>/tmp/<task-id>
 ```

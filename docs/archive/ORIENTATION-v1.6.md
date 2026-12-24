@@ -156,7 +156,7 @@ Both audits use the same convention, stated explicitly in the v1.6 research audi
 4. If a finding has no issue number in any commit but the code clearly changed, check whether the change actually addresses the root cause (the v1.6 audit does this for Ceremonial Dagger bounds, collection count, save-slot polling, audio silence gate, bg_swirl).
 5. When in doubt, re-read the current code at the cited file:line — if the bug is gone, it's resolved even if no issue was formally closed.
 
-**Issue references in commit messages:** recent commits use `Fix #<N>:` / `Perf #<N>:` / `Review #<N>:` prefixes. The PR merges (e.g. `Merge pull request #1268 from PSPalatro/issue/1255-stale-docs`) map to GitHub issue numbers. Board cards (PSP-XX) are separate from GitHub issues (#XXXX) — the v1.6 audit maps both (e.g. #1056→PSP-31).
+**Issue references in commit messages:** recent commits use `Fix #<N>:` / `Perf #<N>:` / `Review #<N>:` prefixes. The PR merges (e.g. `Merge pull request #1268 from scotthawes/issue/1255-stale-docs`) map to GitHub issue numbers. Board cards (PSP-XX) are separate from GitHub issues (#XXXX) — the v1.6 audit maps both (e.g. #1056→PSP-31).
 
 ---
 

@@ -75,6 +75,7 @@ struct UINode {
     uint32_t color; // ABGR bg/button color
     uint32_t text_color;
     float text_size;
+    float text_offset_y; // vertical nudge on a button's label (0 = the historical centre+1) — #2744 rail
     // §5.8 opt-in per-letter motion (TEXT_EFFECT_* bits, src/text_effect.h).
     // 0 = static, which is every label except the HUD values the reference
     // animates; ui_draw_leaf is the only reader.
@@ -87,6 +88,7 @@ struct UINode {
     double text_pulse_start_sec;
     bool vert;                        // true = draw text vertically (rotated 90°)
     float corner_r;                   // corner radius (0 = use defaults)
+    bool solid_round;                 // #2744: button fill/shadow use corner_r on the solid-quad path, not 9-slice
     int border;                       // 0=none, 1=double border (inner white)
     uint32_t border_color;            // border tint (default COLOR_WHITE when border=1)
     int texture;                      // texture handle for UI_IMAGE
@@ -532,6 +534,7 @@ struct UINode *ui_create_overlay_backdrop(void);
 // ── Standard subpage template helpers ──
 struct UINode *ui_create_subpage_root(void);
 struct UINode *ui_create_subpage_panel(float min_w, float min_h);
+void ui_layout_center_modal(struct UINode *root, struct UINode *modal);
 struct UINode *ui_create_subpage_title(const char *text);
 struct UINode *ui_create_subpage_back_button(int userdata);
 struct UINode *ui_create_subpage_label(const char *text, uint32_t color, float text_size);

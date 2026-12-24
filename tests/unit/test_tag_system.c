@@ -31,6 +31,7 @@ static int g_fail_count = 0;
 static void reset_state(void)
 {
     memset(&g_game_state, 0, sizeof(g_game_state));
+    g_game_state.economy.joker_slots = 5;
 }
 
 static void reseed_rng(uint32_t seed)
@@ -101,9 +102,9 @@ void test_tag_config_data(void)
     /* EVAL tags */
     assert(g_tag_configs[TAG_TYPE_INVESTMENT].trigger == TAG_TRIGGER_EVAL);
     assert(g_tag_configs[TAG_TYPE_INVESTMENT].value == 25);
-    assert(g_tag_configs[TAG_TYPE_HANDY].trigger == TAG_TRIGGER_EVAL);
-    assert(g_tag_configs[TAG_TYPE_GARBAGE].trigger == TAG_TRIGGER_EVAL);
-    TEST_PASS("EVAL tags: Investment ($25), Handy, Garbage");
+    assert(g_tag_configs[TAG_TYPE_HANDY].trigger == TAG_TRIGGER_IMMEDIATE);
+    assert(g_tag_configs[TAG_TYPE_GARBAGE].trigger == TAG_TRIGGER_IMMEDIATE);
+    TEST_PASS("EVAL Investment ($25); Handy/Garbage are immediate");
 
     /* TAG_ADD trigger */
     assert(g_tag_configs[TAG_TYPE_DOUBLE].trigger == TAG_TRIGGER_TAG_ADD);
@@ -407,7 +408,7 @@ void test_trigger_immediate_top_up(void)
     tag_add_tag(TAG_TYPE_TOP_UP);
     tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
 
-    /* Top-up: 2 common jokers */
+    /* Top-up: 2 common jokers, respecting slot capacity */
     assert(g_game_state.jokers.joker_count == 2);
     TEST_PASS("Top-up Tag: 2 jokers added");
 
@@ -419,6 +420,14 @@ void test_trigger_immediate_top_up(void)
     /* Queue compacted */
     assert(g_game_state.tags.tag_count == 0);
     TEST_PASS("Top-up Tag removed from queue");
+
+    /* Slot capacity: only fill available room */
+    reset_state();
+    g_game_state.economy.joker_slots = 1;
+    tag_add_tag(TAG_TYPE_TOP_UP);
+    tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
+    assert(g_game_state.jokers.joker_count == 1);
+    TEST_PASS("Top-up Tag respects Joker slot capacity (1 free slot → 1 Joker)");
 }
 
 /* =========================================================================
@@ -427,32 +436,35 @@ void test_trigger_immediate_top_up(void)
 
 void test_trigger_eval_handy(void)
 {
-    printf("\n--- tag_process_trigger(EVAL) — Handy Tag ---\n");
+    printf("\n--- tag_process_trigger(IMMEDIATE) — Handy Tag ---\n");
 
     reset_state();
-    g_game_state.scoring.current_hands = 4;
+    g_game_state.run_hands_played_total = 4;
 
     tag_add_tag(TAG_TYPE_HANDY);
-    tag_process_trigger(TAG_TRIGGER_EVAL);
+    tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
 
-    /* Handy: +$1 per hand played = $4 */
-    assert(g_game_state.cashout.cash_out_value == 4);
-    TEST_PASS("Handy Tag: +$4 (4 hands played)");
+    /* Handy: +$1 per hand played this run = $4 (immediate, not cashout row) */
+    assert(g_game_state.economy.wealth == 4);
+    assert(g_game_state.cashout.cash_out_value == 0);
+    assert(g_game_state.tags.tag_count == 0);
+    TEST_PASS("Handy Tag: +$4 immediate (4 hands played this run)");
 }
 
 void test_trigger_eval_garbage(void)
 {
-    printf("\n--- tag_process_trigger(EVAL) — Garbage Tag ---\n");
+    printf("\n--- tag_process_trigger(IMMEDIATE) — Garbage Tag ---\n");
 
     reset_state();
-    g_game_state.scoring.current_discards = 3;
+    g_game_state.run_unused_discards = 3;
 
     tag_add_tag(TAG_TYPE_GARBAGE);
-    tag_process_trigger(TAG_TRIGGER_EVAL);
+    tag_process_trigger(TAG_TRIGGER_IMMEDIATE);
 
-    /* Garbage: +$1 per unused discard = $3 */
-    assert(g_game_state.cashout.cash_out_value == 3);
-    TEST_PASS("Garbage Tag: +$3 (3 unused discards)");
+    /* Garbage: +$1 per unused discard accumulated this run = $3 */
+    assert(g_game_state.economy.wealth == 3);
+    assert(g_game_state.tags.tag_count == 0);
+    TEST_PASS("Garbage Tag: +$3 immediate (3 unused discards this run)");
 }
 
 void test_trigger_eval_investment(void)
@@ -470,7 +482,7 @@ void test_trigger_eval_investment(void)
     assert(g_game_state.cashout.cash_out_jokers == 25);
     TEST_PASS("Investment Tag: +$25 on boss blind");
 
-    /* NOT on boss blind — should not pay */
+    /* NOT on boss blind — stays queued until a boss is defeated */
     reset_state();
     g_game_state.run.blind = GAME_BLIND_SMALL;
 
@@ -479,7 +491,12 @@ void test_trigger_eval_investment(void)
 
     assert(g_game_state.cashout.cash_out_value == 0);
     assert(g_game_state.cashout.cash_out_jokers == 0);
-    TEST_PASS("Investment Tag: $0 on non-boss blind");
+    assert(g_game_state.tags.tag_count == 1);
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    tag_process_trigger(TAG_TRIGGER_EVAL);
+    assert(g_game_state.cashout.cash_out_value == 25);
+    assert(g_game_state.tags.tag_count == 0);
+    TEST_PASS("Investment Tag: persists on non-boss, pays $25 when boss defeated");
 }
 
 /* =========================================================================
@@ -514,8 +531,11 @@ void test_trigger_new_blind_booster(void)
         assert(g_game_state.modifiers.tag_booster_pending == true);
         assert(g_game_state.modifiers.tag_booster_return_to_blinds == true);
         assert(g_game_state.modifiers.tag_booster_type == booster_tests[i].expected_booster);
-        assert(g_game_state.modifiers.tag_booster_size == BOOSTER_PACK_SIZE_MEGA);
-        TEST_PASS("%s Tag: sets pending, type=%d, size=MEGA", booster_tests[i].name, booster_tests[i].expected_booster);
+        int expected_size =
+            (booster_tests[i].tag_type == TAG_TYPE_ETHEREAL) ? BOOSTER_PACK_SIZE_NORMAL : BOOSTER_PACK_SIZE_MEGA;
+        assert(g_game_state.modifiers.tag_booster_size == expected_size);
+        TEST_PASS("%s Tag: sets pending, type=%d, size=%s", booster_tests[i].name, booster_tests[i].expected_booster,
+                  expected_size == BOOSTER_PACK_SIZE_MEGA ? "MEGA" : "NORMAL");
 
         assert(g_game_state.tags.tag_count == 0);
     }
@@ -531,11 +551,12 @@ void test_trigger_new_blind_booster(void)
 
     tag_process_trigger(TAG_TRIGGER_NEW_BLIND);
 
-    /* After processing, last one's booster type wins (Standard→Charm→Meteor→Buffoon→Ethereal) */
+    /* Reference new_blind_choice breaks after the first tag that applies:
+       Standard opens its pack now; the other four stay queued. */
     assert(g_game_state.modifiers.tag_booster_pending == true);
-    assert(g_game_state.modifiers.tag_booster_type == BOOSTER_PACK_TYPE_SPECTRAL);
-    assert(g_game_state.tags.tag_count == 0);
-    TEST_PASS("All 5 booster tags in batch: only last effect visible, queue compacted");
+    assert(g_game_state.modifiers.tag_booster_type == BOOSTER_PACK_TYPE_STANDARD);
+    assert(g_game_state.tags.tag_count == 4);
+    TEST_PASS("Batch of 5 booster tags: first (Standard) fires, 4 remain queued");
 }
 
 void test_trigger_new_blind_boss(void)
@@ -553,15 +574,18 @@ void test_trigger_new_blind_boss(void)
     assert(g_game_state.tags.tag_count == 0);
     TEST_PASS("Boss Tag: processed (reroll effect via stubs)");
 
-    /* NOT on boss blind — should not fire */
+    /* Boss Tag also works while on a non-boss blind (it rerolls the
+       upcoming boss after a skip; boss blinds cannot be skipped). */
     reset_state();
+    g_game_state.run.ante = 1;
     g_game_state.run.blind = GAME_BLIND_SMALL;
+    g_game_state.boss.current_boss = 0;
 
     tag_add_tag(TAG_TYPE_BOSS);
     tag_process_trigger(TAG_TRIGGER_NEW_BLIND);
 
     assert(g_game_state.tags.tag_count == 0);
-    TEST_PASS("Boss Tag: processed but no-op on non-boss blind");
+    TEST_PASS("Boss Tag: processed from non-boss blind (rerolls upcoming boss)");
 }
 
 /* =========================================================================
@@ -593,8 +617,9 @@ void test_trigger_round_start_juggle(void)
     tag_add_tag(TAG_TYPE_JUGGLE);
     tag_process_trigger(TAG_TRIGGER_ROUND_START);
 
-    assert(g_game_state.run.base_hand_size == 3);
-    TEST_PASS("Juggle Tag: +3 base hand size");
+    assert(g_game_state.temp_hand_size == 3);
+    assert(g_game_state.run.base_hand_size == 0);
+    TEST_PASS("Juggle Tag: +3 temporary hand size for the round (not permanent)");
 }
 
 /* =========================================================================
@@ -688,6 +713,59 @@ void test_trigger_noop_contexts(void)
 /* =========================================================================
  *  Test 11: tag_get_name()
  * ========================================================================= */
+
+/* =========================================================================
+ *  #2964: tag atlas mapping and descriptions
+ * ========================================================================= */
+void test_tag_atlas_cells(void) {
+    printf("\n--- tag_atlas_cell(): reference tags.png cells ---\n");
+
+    /* Reference game.lua:230-253 `pos`, row-major 6x5 atlas. */
+    static const struct {
+        int type;
+        int cell;
+    } expect[] = {
+        {TAG_TYPE_UNCOMMON, 0}, {TAG_TYPE_RARE, 1},       {TAG_TYPE_NEGATIVE, 2},   {TAG_TYPE_FOIL, 3},
+        {TAG_TYPE_HOLO, 6},     {TAG_TYPE_POLYCHROME, 7}, {TAG_TYPE_INVESTMENT, 8}, {TAG_TYPE_VOUCHER, 9},
+        {TAG_TYPE_BOSS, 12},    {TAG_TYPE_STANDARD, 13},  {TAG_TYPE_CHARM, 14},     {TAG_TYPE_METEOR, 15},
+        {TAG_TYPE_BUFFOON, 16}, {TAG_TYPE_HANDY, 19},     {TAG_TYPE_GARBAGE, 20},   {TAG_TYPE_ETHEREAL, 21},
+        {TAG_TYPE_COUPON, 4},   {TAG_TYPE_DOUBLE, 5},     {TAG_TYPE_JUGGLE, 11},    {TAG_TYPE_D6, 23},
+        {TAG_TYPE_TOP_UP, 10},  {TAG_TYPE_SKIP, 18},      {TAG_TYPE_ORBITAL, 17},   {TAG_TYPE_ECONOMY, 22},
+    };
+    int seen[24] = {0};
+    for (size_t i = 0; i < sizeof(expect) / sizeof(expect[0]); i++) {
+        int cell = tag_atlas_cell(expect[i].type);
+        assert(cell == expect[i].cell);
+        assert(cell >= 0 && cell < 24);
+        assert(!seen[cell]);
+        seen[cell] = 1;
+    }
+    for (int i = 0; i < 24; i++)
+        assert(seen[i]);
+    assert(tag_atlas_cell(-1) == -1);
+    assert(tag_atlas_cell(TAG_TYPE_COUNT) == -1);
+    /* The reported bug: Skip Tag must not render the Ethereal (spectral) cell. */
+    assert(tag_atlas_cell(TAG_TYPE_SKIP) != tag_atlas_cell(TAG_TYPE_ETHEREAL));
+    assert(tag_atlas_cell(TAG_TYPE_SKIP) == 18);
+    assert(tag_atlas_cell(TAG_TYPE_ETHEREAL) == 21);
+    TEST_PASS("all 24 TAG_TYPE_* map to unique reference atlas cells (Skip=18, Ethereal=21)");
+}
+
+void test_tag_descriptions(void) {
+    printf("\n--- tag_get_description() ---\n");
+    for (int i = 0; i < TAG_TYPE_COUNT; i++) {
+        const char *d = tag_get_description(i);
+        assert(d != NULL);
+        assert(d[0] != '\0');
+        assert(strlen(d) < 96); /* collection popup desc[96] */
+    }
+    assert(strstr(tag_get_description(TAG_TYPE_ETHEREAL), "Spectral Pack") != NULL);
+    assert(strstr(tag_get_description(TAG_TYPE_SKIP), "$5") != NULL);
+    assert(strstr(tag_get_description(TAG_TYPE_COUPON), "shop") != NULL);
+    assert(strcmp(tag_get_description(-1), "") == 0);
+    assert(strcmp(tag_get_description(TAG_TYPE_COUNT), "") == 0);
+    TEST_PASS("all 24 tags have a non-empty explanation (<96 chars); invalid -> empty");
+}
 
 void test_tag_get_name(void)
 {
@@ -963,6 +1041,8 @@ int main(void)
     /* Group 11: Names */
     printf("\n── Group 11: tag_get_name() ──\n");
     test_tag_get_name();
+    test_tag_atlas_cells();
+    test_tag_descriptions();
 
     /* Group 12: #897 requires discovery gate */
     printf("\n── Group 12: Requires Discovery Gate (#897) ──\n");

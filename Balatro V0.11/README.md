@@ -1,7 +1,7 @@
 # Balatro V0.11 assets
 
 This directory used to be a git symlink to a developer-machine path
-(`$HOME/PSP-latro-1/Balatro V0.11`), which was broken on every other
+(`/Users/Scott/PSP-latro-1/Balatro V0.11`), which was broken on every other
 clone. The Balatro game assets are **not** part of this repository — provide
 them locally when you need them:
 

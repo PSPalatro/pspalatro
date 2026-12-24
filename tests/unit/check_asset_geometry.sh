@@ -66,10 +66,16 @@ OUT="$(run 2>&1)"; RC=$?
 [ "$RC" -eq 2 ] || { problem "an unreadable manifest did not exit 2 (rc=$RC)"; show "$OUT"; }
 
 # ── case E: the real manifest in this repo carries geometry and agrees ──────
-OUT="$(python3 "$TOOL" 2>&1)"; RC=$?
-[ "$RC" -eq 0 ] || { problem "the repo's own manifest does not agree with its PNGs (rc=$RC)"; show "$OUT"; }
-printf '%s\n' "$OUT" | grep -qE 'asset geometry: [0-9]+ entries' \
-  || { problem "the pass line does not report how many entries it checked"; show "$OUT"; }
+# A public tree carries no game-derived art; the manifest's derived entries
+# cannot be read there. The fixture cases above still prove the checker bites.
+if [ ! -f "$ROOT/assets/originals/atlases/Jokers_0_0.png" ]; then
+    echo "  SKIP: repo manifest geometry — game-derived art is absent (run make assets-from-game)"
+else
+    OUT="$(python3 "$TOOL" 2>&1)"; RC=$?
+    [ "$RC" -eq 0 ] || { problem "the repo's own manifest does not agree with its PNGs (rc=$RC)"; show "$OUT"; }
+    printf '%s\n' "$OUT" | grep -qE 'asset geometry: [0-9]+ entries' \
+      || { problem "the pass line does not report how many entries it checked"; show "$OUT"; }
+fi
 
 if [ "$fail" -ne 0 ]; then
   echo "❌ check-asset-geometry: FAILED"

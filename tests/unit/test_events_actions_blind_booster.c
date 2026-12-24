@@ -52,6 +52,14 @@ void game_go_to_stage(enum GameStage stage, enum GameSubstage sub_stage)
     g_last_sub_stage = sub_stage;
 }
 
+/* The real layout lives in game_shop.c, which this link set does not carry;
+ * weakly stubbed in test_stubs.c. Record the recompute so #2876 can assert the
+ * survivor is re-laid out after the shelf compacts. */
+static int g_shop_card_positions_calls = 0;
+void game_set_shop_card_positions(void) {
+    g_shop_card_positions_calls++;
+}
+
 /* ── Test card pool ──────────────────────────────────────────────────── */
 #define MAX_TEST_CARDS 8
 static struct Card g_test_cards[MAX_TEST_CARDS];
@@ -127,6 +135,57 @@ static void run_event(int event_id)
         automated_event_run();
     }
     assert(guard < 5000); /* coroutine must terminate */
+}
+
+/* #2876: the real frame order is automated_event_run() then event_run()
+ * (game_loop.c). With reduced_motion off, the explode event aimed at the
+ * opened pack is still active on the frame the wait ends and the shelf
+ * compacts. The survivor's DrawObject shifts onto that event's stale address,
+ * so the same frame's event_run() burns the survivor's alpha to 0 and the
+ * remaining pack is invisible when the shop returns. */
+static void test_open_booster_explode_does_not_burn_the_survivor(void) {
+    reset_state();
+    event_init();
+    g_shop_card_positions_calls = 0;
+    g_settings.reduced_motion = false;
+    g_game_state.ui_anim.highlighted_item = 0;
+    g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_BUFFOON;
+    g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+    g_game_state.shop.boosters[0].available = true;
+    g_game_state.shop.boosters[0].booster.draw.alpha = 1.0f;
+    g_game_state.shop.boosters[1].booster.type = BOOSTER_PACK_TYPE_ARCANA;
+    g_game_state.shop.boosters[1].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+    g_game_state.shop.boosters[1].available = true;
+    g_game_state.shop.boosters[1].booster.draw.alpha = 1.0f;
+    g_game_state.shop.total_boosters = 2;
+    g_game_state.shop.booster_count = 2;
+    g_game_state.economy.wealth = 20;
+
+    automated_event_push(AUTOMATED_EVENT_OPEN_BOOSTER, 0);
+    int guard = 0;
+    while (g_automated_event_stack_pos >= 0 && guard++ < 5000) {
+        automated_event_run();
+        event_run();
+    }
+    assert(guard < 5000);
+
+    assert(g_game_state.shop.booster_count == 1);
+    assert(g_game_state.shop.boosters[0].available == true);
+    assert(g_game_state.shop.boosters[0].booster.type == BOOSTER_PACK_TYPE_ARCANA);
+    assert(g_game_state.shop.boosters[0].booster.draw.alpha == 1.0f);
+    assert(g_game_state.shop.boosters[0].booster.draw.dissolve == 0.0f);
+    assert(g_shop_card_positions_calls > 0);
+
+    /* No live event may still name a DrawObject inside the shelf array. */
+    uintptr_t shelf_lo = (uintptr_t)g_game_state.shop.boosters;
+    uintptr_t shelf_hi = shelf_lo + sizeof(g_game_state.shop.boosters);
+    for (int i = 0; i < MAX_EVENTS; i++) {
+        if (g_events[i].active && g_events[i].draw != NULL) {
+            uintptr_t addr = (uintptr_t)g_events[i].draw;
+            assert(addr < shelf_lo || addr >= shelf_hi);
+        }
+    }
+    printf("PASS: non-reduced-motion explode keeps the surviving pack visible and re-lays out\n");
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -221,6 +280,73 @@ static void test_skip_blind_large(void)
     printf("PASS: skip LARGE → +$4, skips=1, blind=BOSS, BLINDS select\n");
 }
 
+/* #2960: skipping a blind with a booster tag fires new_blind_choice and
+ * routes to the free Mega pack (stage SHOP/BOOSTER_*) instead of BLINDS. */
+static void test_skip_blind_tag_booster(void) {
+    reset_state();
+    g_game_state.run.blind = GAME_BLIND_SMALL;
+    g_game_state.economy.wealth = 10;
+    g_game_state.tags.blind_tags[GAME_BLIND_SMALL] = TAG_TYPE_CHARM;
+
+    run_event(AUTOMATED_EVENT_SKIP_BLIND);
+
+    assert(g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_ARCANA);
+    assert(g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_MEGA);
+    assert(g_game_state.modifiers.tag_booster_return_to_blinds == true);
+    assert(g_last_stage == GAME_STAGE_SHOP);
+    assert(g_last_sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
+    assert(g_game_state.tags.tag_count == 0);
+    assert(g_game_state.run.blind == GAME_BLIND_LARGE);
+    printf("PASS: skip SMALL with Charm Tag → free Mega Arcana pack, queue compacted\n");
+
+    // #2964: Ethereal opens a normal Spectral pack, not Mega.
+    reset_state();
+    g_game_state.run.ante = 2;
+    g_game_state.run.blind = GAME_BLIND_LARGE;
+    g_game_state.economy.wealth = 10;
+    g_game_state.tags.blind_tags[GAME_BLIND_LARGE] = TAG_TYPE_ETHEREAL;
+
+    run_event(AUTOMATED_EVENT_SKIP_BLIND);
+
+    assert(g_game_state.shop.opened_booster.type == BOOSTER_PACK_TYPE_SPECTRAL);
+    assert(g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_NORMAL);
+    assert(g_game_state.modifiers.tag_booster_return_to_blinds == true);
+    assert(g_last_stage == GAME_STAGE_SHOP);
+    assert(g_last_sub_stage == GAME_SUBSTAGE_SHOP_BOOSTER_HAND);
+    assert(g_game_state.tags.tag_count == 0);
+    printf("PASS: skip LARGE with Ethereal Tag → free normal Spectral pack\n");
+}
+
+/* #2960: blind tags are assigned once per ante at run start and on the
+ * ante wrap; ordinary blind advances keep the ante's Small/Big tags. */
+static void test_blind_tags_keep_across_advance(void) {
+    reset_state();
+    g_game_state.run.ante = 1;
+    g_game_state.run.blind = GAME_BLIND_SMALL;
+    g_game_state.boss.current_boss = 0;
+    g_game_state.tags.blind_tags[0] = TAG_TYPE_INVESTMENT;
+    g_game_state.tags.blind_tags[1] = TAG_TYPE_VOUCHER;
+    g_game_state.tags.blind_tags[2] = TAG_TYPE_COUPON;
+
+    game_go_to_next_blind();
+
+    assert(g_game_state.run.blind == GAME_BLIND_LARGE);
+    assert(g_game_state.tags.blind_tags[0] == TAG_TYPE_INVESTMENT);
+    assert(g_game_state.tags.blind_tags[1] == TAG_TYPE_VOUCHER);
+    assert(g_game_state.tags.blind_tags[2] == TAG_TYPE_COUPON);
+    printf("PASS: blind tags persist across Small→Big advance\n");
+
+    g_game_state.run.blind = GAME_BLIND_BOSS;
+    game_util_rng_seed(7);
+    game_go_to_next_blind();
+    assert(g_game_state.run.ante == 2);
+    assert(g_game_state.run.blind == GAME_BLIND_SMALL);
+    int changed =
+        (g_game_state.tags.blind_tags[0] != TAG_TYPE_INVESTMENT || g_game_state.tags.blind_tags[1] != TAG_TYPE_VOUCHER);
+    assert(changed);
+    printf("PASS: a new ante re-rolls Small/Big tags\n");
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
  *  open_booster (no-hand pack — BUFFOON/NORMAL, price $4)
  * ═══════════════════════════════════════════════════════════════════════ */
@@ -249,6 +375,51 @@ static void test_open_booster_buffoon(void)
     printf("PASS: open BUFFOON/NORMAL → -$4, pack consumed, NO_HAND substage\n");
 }
 
+/* #2927: each active Hallucination copy independently has a 1-in-2 chance to
+ * create a Tarot when a Booster Pack opens (card.lua:2337-2352; reference
+ * loops every joker with open_booster and a room check). Debuffed copies do
+ * nothing. */
+static void test_hallucination_open_booster_copies(void) {
+    unsigned trigger_seed = 0;
+    for (unsigned seed = 1; seed <= 128 && !trigger_seed; seed++) {
+        reset_state();
+        g_settings.reduced_motion = true;
+        g_game_state.ui_anim.highlighted_item = 0;
+        g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_BUFFOON;
+        g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+        g_game_state.shop.boosters[0].available = true;
+        g_game_state.shop.booster_count = 1;
+        g_game_state.economy.wealth = 20;
+        add_joker(JOKER_TYPE_HALLUCINATION);
+        add_joker(JOKER_TYPE_HALLUCINATION);
+        game_util_rng_seed(seed);
+        run_event(AUTOMATED_EVENT_OPEN_BOOSTER);
+        if (g_game_state.consumables.item_count == 2)
+            trigger_seed = seed;
+    }
+    assert(trigger_seed != 0);
+    /* Both created cards are Tarots (the only consumable type Hallucination makes). */
+    assert(g_game_state.consumables.items[0].type == ITEM_TYPE_TAROT);
+    assert(g_game_state.consumables.items[1].type == ITEM_TYPE_TAROT);
+
+    /* Debuffed copies: the same seed creates nothing. */
+    reset_state();
+    g_settings.reduced_motion = true;
+    g_game_state.ui_anim.highlighted_item = 0;
+    g_game_state.shop.boosters[0].booster.type = BOOSTER_PACK_TYPE_BUFFOON;
+    g_game_state.shop.boosters[0].booster.size = BOOSTER_PACK_SIZE_NORMAL;
+    g_game_state.shop.boosters[0].available = true;
+    g_game_state.shop.booster_count = 1;
+    g_game_state.economy.wealth = 20;
+    add_joker(JOKER_TYPE_HALLUCINATION);
+    add_joker(JOKER_TYPE_HALLUCINATION);
+    g_game_state.jokers.jokers[0].debuffed = true; /* only copy 1 can roll */
+    game_util_rng_seed(trigger_seed);
+    run_event(AUTOMATED_EVENT_OPEN_BOOSTER);
+    assert(g_game_state.consumables.item_count == 1);
+    printf("PASS: Hallucination two active copies -> 2 Tarots; debuffed copy silent (seed %u)\n", trigger_seed);
+}
+
 int main(void)
 {
     printf("test_events_actions_blind_booster (#1272)\n");
@@ -257,7 +428,11 @@ int main(void)
     test_select_blind_marble_full_pool();
     test_skip_blind_small();
     test_skip_blind_large();
+    test_skip_blind_tag_booster();
+    test_blind_tags_keep_across_advance();
     test_open_booster_buffoon();
+    test_open_booster_explode_does_not_burn_the_survivor();
+    test_hallucination_open_booster_copies();
     remove("profile1.dat");
     printf("OK: blind/booster application paths\n");
     test_open_booster_keeps_the_rest_of_the_shelf();

@@ -12,7 +12,7 @@ PR_NUMBER="${1:?Usage: integrate.sh <pr-number>}"
 # Resolve the remote that points at the repository by URL, not by name: `origin` and
 # `github` have both been used for the canonical repo, so the name alone does not say which
 # reaches GitHub. Fall back to `github` if no remote URL matches.
-REMOTE="$(git remote -v | awk '/github\.com[:\/]PSPalatro\/PSPalatro/ {print $1; exit}')"
+REMOTE="$(git remote -v | awk '/github\.com[:\/]scotthawes\/PSPalatro/ {print $1; exit}')"
 REMOTE="${REMOTE:-github}"
 
 echo "=== PSPalatro Integration ==="

@@ -10,7 +10,11 @@ tags: [wireframe]
 **Current** — every wireframe, with its approval status. A row marked **agreed** is a target the
 build follows; **for approval** is not. These are design artefacts, not implementation — nothing in
 `src/` follows a row that is still for approval. Open the HTML files in a browser; each is a 480×272
-screen drawn at 1–3× and self-contained.
+screen drawn at 1–3× and **self-contained by default**. The one declared exception is
+`collections-d1.html`, which loads its generated data (`tools/prototype/collections-data.js`) and
+game-derived sprite sheets (`tools/prototype/assets/`); keep those alongside it or regenerate the
+data with `tools/prototype/gen-collections-data.py`. Any future artefact that needs an external file
+must name that dependency in its table row here.
 
 | file | shows | status |
 |---|---|---|
@@ -22,7 +26,7 @@ screen drawn at 1–3× and self-contained.
 | [menu.html](menu.html) | the main menu in four button-row variants — **D agreed**: title-width tray, square profile, compact language | **agreed** |
 | [runinfo-d1.html](runinfo-d1.html) | the run info page — labelled columns, alternating bands, a scroll bar for the 10-row window, and Close focused on entry | **agreed** |
 | [deck-preview-d1.html](deck-preview-d1.html) | the deck preview — four suit rows ordered A→2, 30×40 cards with real art, a header carrying the total and per-suit counts | **for approval** |
-| [collections-d1.html](collections-d1.html) | the collection hub, the twelve category pages and the detail overlay — fanned rows, tags grid, blind pinwall, compact panels and tooltips | **agreed** |
+| [collections-d1.html](collections-d1.html) | the collection hub, the twelve category pages and the detail overlay — fanned rows, tags grid, blind pinwall, compact panels and tooltips; declared exception: loads `tools/prototype/collections-data.js` + `tools/prototype/assets/` | **agreed** |
 
 **Citing it.** The change that follows an artefact names it on an `Artefact:` line in its issue
 (or a comment):
@@ -79,6 +83,6 @@ Nothing in the drawings is a guess any more.
 
 ## Making these reproducible
 
-[#2530](https://github.com/PSPalatro/pspalatro/issues/2530) — generate the wireframes from one model and
+[#2530](https://github.com/scotthawes/PSP-latro/issues/2530) — generate the wireframes from one model and
 check them. The files above were hand-patched and broke five different ways in one evening; that spec is
 about the artefacts, not the design.

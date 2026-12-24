@@ -172,8 +172,8 @@ Two findings are worth carrying forward independently of either review:
 
 ## See Also
 
-- [Sidebar spec #2463](https://github.com/PSPalatro/pspalatro/issues/2463)
-- [Card movement spec #2472](https://github.com/PSPalatro/pspalatro/issues/2472)
+- [Sidebar spec #2463](https://github.com/scotthawes/PSP-latro/issues/2463)
+- [Card movement spec #2472](https://github.com/scotthawes/PSP-latro/issues/2472)
 - [[docs/design/specs/sidebar|Sidebar spec (document)]]
 - [[docs/design/specs/ingame|In-Game Playfield]]
 - [[docs/design/animation-timing|Animation Timing]]

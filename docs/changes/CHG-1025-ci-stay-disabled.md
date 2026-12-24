@@ -15,7 +15,7 @@ created: |
 | Owner | <agent> |
 ## Context
 
-Owner decision: GitHub Actions CI on PSPalatro/pspalatro stays
+Owner decision: GitHub Actions CI on scotthawes/PSP-latro stays
 `disabled_manually`. All 6 jobs fail on dispatch (Aug 13 env breakage, logs
 expired); semgrep is red on main itself. CI is not a reliable signal.
 

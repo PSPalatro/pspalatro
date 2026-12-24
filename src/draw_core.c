@@ -248,32 +248,62 @@ void graphics_draw_rounded_solid_quad_true(float x, float y, float w, float h, f
 }
 
 void game_init_draw_load_fonts() {
-    // Load all BMFont roles from shared config table.
-    // SMALL and BODY both load font_6x11 (see graphics.c config).
-    for (int i = 0; i < FONT_ROLE_COUNT; i++) {
-        g_font_slots[i] = graphics_load_bmfont_from_file(g_font_config[i].fnt_file, g_font_config[i].png_file);
-    }
-    // BODY falls back to SMALL (both 6x11 — same effective size)
-    if (g_font_slots[FONT_ROLE_BODY] < 0)
-        g_font_slots[FONT_ROLE_BODY] = g_font_slots[FONT_ROLE_SMALL];
-    // TITLE falls back to LARGE (still big, never small)
-    if (g_font_slots[FONT_ROLE_TITLE] < 0)
-        g_font_slots[FONT_ROLE_TITLE] = g_font_slots[FONT_ROLE_LARGE];
-    // TINY falls back to SMALL (both small, TINY just narrower)
-    if (g_font_slots[FONT_ROLE_TINY] < 0)
-        g_font_slots[FONT_ROLE_TINY] = g_font_slots[FONT_ROLE_SMALL];
-    // MED (5x7) falls back to SMALL
-    if (g_font_slots[FONT_ROLE_MED] < 0)
-        g_font_slots[FONT_ROLE_MED] = g_font_slots[FONT_ROLE_SMALL];
-    // LARGE safety net: loading-screen bitmap
-    if (g_font_slots[FONT_ROLE_LARGE] < 0)
-        g_font_slots[FONT_ROLE_LARGE] = graphics_load_big_font();
+    // Runtime TTF faces from the game archive (#2951). m6x11plus.ttf is a
+    // 64-unit-grid pixel font; each face is rasterised once as a 1-bit atlas:
+    //   8px  cut96  ASCII        (TINY)
+    //   11px cut144 full cmap    (SMALL / BODY / MED)
+    //   16px native ASCII        (LARGE small sizes)
+    //   21px cut144 full cmap    (LARGE)
+    //   32px native ASCII        (TITLE)
+    // graphics_draw_text() quantises a requested size to the nearest loaded
+    // face, so no fractional glyph scaling happens.
+    const char *ttf = "resources/fonts/m6x11plus.ttf";
+    int f8 = graphics_load_ttf_font_from_archive(ttf, 8, 96, 0);
+    int f11 = graphics_load_ttf_font_from_archive(ttf, 11, 144, 1);
+    int f16 = graphics_load_ttf_font_from_archive(ttf, 16, 0, 0);
+    int f21 = graphics_load_ttf_font_from_archive(ttf, 21, 144, 1);
+    int f32 = graphics_load_ttf_font_from_archive(ttf, 32, 0, 0);
+    (void)f16; // reached by nearest-face quantisation from LARGE at 0.65-0.85
+    g_font_slots[FONT_ROLE_TINY] = f8;
+    g_font_slots[FONT_ROLE_SMALL] = f11;
+    g_font_slots[FONT_ROLE_BODY] = f11;
+    g_font_slots[FONT_ROLE_MED] = f11;
+    g_font_slots[FONT_ROLE_LARGE] = f21;
+    g_font_slots[FONT_ROLE_TITLE] = f32;
 }
 
-static float g_loading_text_y = 0.0f;
+// #2739: the boot screen keeps an inset on every edge, and the progress log stops
+// above the credit block instead of scrolling under it. 8 px is the loading font's
+// row height at size 1.0; 8/16 is the repo default pad (visual-style-guide.md:522).
+#define LOADING_MARGIN_X 16.0f
+#define LOADING_MARGIN_Y 8.0f
+#define LOADING_LINE_H 8.0f
+// Sentinel: the first row of a log cycle. Reaching it again re-clears the screen,
+// which is also when the footer is repainted.
+#define LOADING_TEXT_FIRST LOADING_MARGIN_Y
+
+// #2739: replaces the upstream fork's credit with the port's own story and link.
+// One macro per row keeps each line whole — a brace-initialised string array gets
+// packed two rows per line by clang-format, and this copy is meant to be edited by hand.
+#define LOADING_ROW_MESSAGE_1 "We wanted Balatro on the PSP; it did not exist."
+#define LOADING_ROW_MESSAGE_2 "So we built this port, with AI's help."
+#define LOADING_ROW_MESSAGE_3 "Made with a copy of Balatro we purchased."
+#define LOADING_ROW_REPO "https://github.com/scotthawes/PSP-latro"
+#define LOADING_ROW_THANKS "Thanks: LocalThunk, Playstack, Sergio Vieira"
+
+static const char *const LOADING_FOOTER[] = {
+    LOADING_ROW_MESSAGE_1, LOADING_ROW_MESSAGE_2, LOADING_ROW_MESSAGE_3, LOADING_ROW_REPO, LOADING_ROW_THANKS,
+};
+#define LOADING_FOOTER_COUNT ((int)(sizeof(LOADING_FOOTER) / sizeof(LOADING_FOOTER[0])))
+
+// Top row of the footer band, measured up from the bottom margin. The log wraps
+// one margin above it so its last line never paints over the credits.
+#define LOADING_FOOTER_TOP (SCREEN_HEIGHT - LOADING_MARGIN_Y - (float)LOADING_FOOTER_COUNT * LOADING_LINE_H)
+
+static float g_loading_text_y = LOADING_TEXT_FIRST;
 
 bool game_init_draw() {
-    g_loading_text_y = 0.0f; // reset loading text position for re-init
+    g_loading_text_y = LOADING_TEXT_FIRST; // reset loading text position for re-init
 
     // Generate universal fallback texture FIRST — always available, no archive deps
     g_tex_handles[TEX_GEN_MISSING] = graphics_create_missing_texture();
@@ -560,23 +590,37 @@ bool game_init_draw() {
     return true;
 }
 
+// #2739: the boot screen keeps an inset on every edge, and the progress log stops
+// above the credit block instead of scrolling under it. Margins, the footer copy and
+// the wrap point live next to g_loading_text_y, above game_init_draw().
 void game_draw_clear_loading(uint32_t color) {
     graphics_clear_loading_text(color);
 
-    graphics_show_loading_text(g_font_slots[FONT_ROLE_BODY], "Port by Sergio Vieira", SCREEN_WIDTH - 126.0f,
-                               SCREEN_HEIGHT - 16.0f, 1.0f, COLOR_LIGHT_GREY, false, COLOR_BLACK);
-    graphics_show_loading_text(g_font_slots[FONT_ROLE_BODY], "https://github.com/internalregister",
-                               SCREEN_WIDTH - 210.0f, SCREEN_HEIGHT - 8.0f, 1.0f, COLOR_LIGHT_GREY, false, COLOR_BLACK);
+    // Centred by measured advance rather than by hardcoded offsets, so a longer
+    // URL or thanks line moves inward instead of off the edge (#2739).
+    float y = LOADING_FOOTER_TOP;
+    for (int i = 0; i < LOADING_FOOTER_COUNT; i++) {
+        const char *line = LOADING_FOOTER[i];
+        float w = graphics_get_text_advance(g_font_slots[FONT_ROLE_BODY], line, 1.0f);
+        float x = (SCREEN_WIDTH - w) / 2.0f;
+        if (x < LOADING_MARGIN_X)
+            x = LOADING_MARGIN_X;
+        graphics_show_loading_text(g_font_slots[FONT_ROLE_BODY], line, x, y, 1.0f, COLOR_LIGHT_GREY, false,
+                                   COLOR_BLACK);
+        y += LOADING_LINE_H;
+    }
 }
 
 void game_draw_loading_text(const char *text, uint32_t color, uint32_t back_color) {
-    if (g_loading_text_y == 0.0f)
+    if (g_loading_text_y == LOADING_TEXT_FIRST)
         game_draw_clear_loading(back_color);
-    graphics_show_loading_text(g_font_slots[FONT_ROLE_BODY], text, 0, g_loading_text_y, 1.0f, color, false,
-                               COLOR_BLACK);
-    g_loading_text_y += 8.0f;
-    if (g_loading_text_y >= SCREEN_HEIGHT)
-        g_loading_text_y = 0.0f;
+    graphics_show_loading_text(g_font_slots[FONT_ROLE_BODY], text, LOADING_MARGIN_X, g_loading_text_y, 1.0f, color,
+                               false, COLOR_BLACK);
+    g_loading_text_y += LOADING_LINE_H;
+    // Wrap above the footer band, not at the screen edge, or the log paints over
+    // the credits as it scrolls (#2739).
+    if (g_loading_text_y >= LOADING_FOOTER_TOP - LOADING_MARGIN_Y)
+        g_loading_text_y = LOADING_TEXT_FIRST;
 }
 
 void game_draw_drop_shadow(float x, float y, float w, float h, float depth, uint32_t color) {
@@ -613,36 +657,40 @@ bool g_freeze_cards = false;
 #define SHAKE_PX_PER_TILE 200.0f // tile-unit ROOM.T offset → pixels (~1px sway at default slider)
 #define SHAKE_VIBRATION_PX 1.0f  // CURR_VIBRATION (0..1) → pixels
 
-static float g_jiggle = 0.0f;          // G.ROOM.jiggle — decaying shake energy
-static float g_vibration = 0.0f;       // G.VIBRATION — queued impulses, consumed per tick
-static float g_curr_vibration = 0.0f;  // G.CURR_VIBRATION — rumble accumulator
+static float g_jiggle = 0.0f;                    // G.ROOM.jiggle — decaying shake energy
+static float g_vibration = 0.0f;                 // G.VIBRATION — queued impulses, consumed per tick
+static float g_curr_vibration = 0.0f;            // G.CURR_VIBRATION — rumble accumulator
 static float g_shake_x = 0.0f, g_shake_y = 0.0f; // pixel offset, applied via sceGuOffset
 
-void screen_shake_add_jiggle(float amt)     { g_jiggle += amt; }        // G.ROOM.jiggle += amt
-void screen_shake_add_vibration(float amt)  { g_vibration += amt; }     // G.VIBRATION += amt
-void screen_shake_get_offset(float *x, float *y) { *x = g_shake_x; *y = g_shake_y; }
+void screen_shake_add_jiggle(float amt) {
+    g_jiggle += amt;
+} // G.ROOM.jiggle += amt
+void screen_shake_add_vibration(float amt) {
+    g_vibration += amt;
+} // G.VIBRATION += amt
+void screen_shake_get_offset(float *x, float *y) {
+    *x = g_shake_x;
+    *y = g_shake_y;
+}
 
-void screen_shake_reset(void)
-{
+void screen_shake_reset(void) {
     g_jiggle = 0.0f;
     g_vibration = 0.0f;
     g_curr_vibration = 0.0f;
     g_shake_x = g_shake_y = 0.0f;
 }
 
-void screen_shake_tick(void)
-{
+void screen_shake_tick(void) {
     const float dt = 1.0f / 60.0f; // vblank-locked; reference dt from the main loop
     const float shake_amt = shake_amt_from_settings(g_settings.screen_shake, g_settings.reduced_motion);
     const bool active = shake_amt > SHAKE_AMT_FLOOR;
 
-    const float jiggle_snapshot = g_jiggle; // JIGGLE_VIBRATION snapshot (:1128)
+    const float jiggle_snapshot = g_jiggle;                      // JIGGLE_VIBRATION snapshot (:1128)
     g_jiggle = active ? shake_jiggle_decay(g_jiggle, dt) : 0.0f; // (:1142)
 
     // Rumble accumulator (:1147-1153). reduced_motion / slider 0 also discard
     // queued impulses so the screen stays perfectly still.
-    g_curr_vibration = shake_vibration_next(g_curr_vibration, active ? g_vibration : 0.0f,
-                                            jiggle_snapshot, dt);
+    g_curr_vibration = shake_vibration_next(g_curr_vibration, active ? g_vibration : 0.0f, jiggle_snapshot, dt);
     g_vibration = 0.0f;
 
     // ROOM.T.x/y in tile units → pixels (:1144-1145). The cursor term is
@@ -836,7 +884,9 @@ void game_draw_debug_info() {
     // FPS line — green if ≥30, yellow if ≥15, red below
     // Colours are ABGR (0xAABBGGRR, see colors.h). The mid-tier was written as
     // RGBA_TO_PSP(0, 255, 255, 255) which is cyan in ABGR — swap R/B to get true yellow (PSP-191).
-    uint32_t fps_color = (curr_fps >= 30.0f) ? RGBA_TO_PSP(0, 255, 0, 255) : (curr_fps >= 15.0f) ? RGBA_TO_PSP(255, 255, 0, 255) : RGBA_TO_PSP(255, 0, 0, 255);
+    uint32_t fps_color = (curr_fps >= 30.0f)   ? RGBA_TO_PSP(0, 255, 0, 255)
+                         : (curr_fps >= 15.0f) ? RGBA_TO_PSP(255, 255, 0, 255)
+                                               : RGBA_TO_PSP(255, 0, 0, 255);
     snprintf(str, sizeof(str), "FPS: %4.1f", curr_fps);
     graphics_draw_text(g_font_slots[FONT_ROLE_BODY], str, 340, line_y, 0.9f, fps_color);
     line_y += 10;
@@ -844,7 +894,8 @@ void game_draw_debug_info() {
     // Memory line — warn if free memory drops below threshold
     int free_kb = PSP_TOTAL_RAM_KB - g_mem_peak_used;
     int free_now = hal_kernel_total_free_mem_size() / 1024;
-    uint32_t mem_color = (free_now < MEM_WARN_THRESHOLD_KB) ? RGBA_TO_PSP(255, 0, 0, 255) : RGBA_TO_PSP(170, 170, 170, 255);
+    uint32_t mem_color =
+        (free_now < MEM_WARN_THRESHOLD_KB) ? RGBA_TO_PSP(255, 0, 0, 255) : RGBA_TO_PSP(170, 170, 170, 255);
     snprintf(str, sizeof(str), "MEM: %d/%dMB free", free_kb / 1024, PSP_TOTAL_RAM_KB / 1024);
     graphics_draw_text(g_font_slots[FONT_ROLE_BODY], str, 340, line_y, 0.9f, mem_color);
     line_y += 10;
@@ -867,7 +918,9 @@ void game_draw_debug_info() {
             double res = (double)tick_res;
             double total_ms = (double)total_ticks / res * 1000.0;
             const char *labels[] = {"AUDIO", "INPUT", "UPDATE", "DRAW", "IDLE"};
-            uint32_t colors[] = {RGBA_TO_PSP(255, 170, 68, 255), RGBA_TO_PSP(170, 255, 68, 255), RGBA_TO_PSP(68, 170, 255, 255), RGBA_TO_PSP(170, 68, 255, 255), RGBA_TO_PSP(136, 136, 136, 255)};
+            uint32_t colors[] = {RGBA_TO_PSP(255, 170, 68, 255), RGBA_TO_PSP(170, 255, 68, 255),
+                                 RGBA_TO_PSP(68, 170, 255, 255), RGBA_TO_PSP(170, 68, 255, 255),
+                                 RGBA_TO_PSP(136, 136, 136, 255)};
 
             for (int i = 0; i < DBG_PHASE_COUNT; i++) {
                 if (g_dbgtick_phase[i] == 0)
@@ -928,8 +981,7 @@ void game_draw_debug_info() {
         uint32_t raw_btns;
         hal_pad_get_raw(&raw_lx, &raw_ly, &raw_btns);
         line_y += 12;
-        snprintf(str, sizeof(str), "PAD: Lx %+4d Ly %+4d BTN %08X",
-                 raw_lx - 128, raw_ly - 128, raw_btns);
+        snprintf(str, sizeof(str), "PAD: Lx %+4d Ly %+4d BTN %08X", raw_lx - 128, raw_ly - 128, raw_btns);
         graphics_draw_text(g_font_slots[FONT_ROLE_BODY], str, 340, line_y, 0.9f, COLOR_WHITE);
         line_y += 10;
     }
@@ -1033,8 +1085,7 @@ void game_draw() {
     float g_shake_bg_sx = 0.0f, g_shake_bg_sy = 0.0f;
     bool g_shake_bg_active = false;
 #ifndef HOST_TEST
-    if (g_game_state.stage_state.stage != GAME_STAGE_MENU &&
-        g_game_state.stage_state.stage != GAME_STAGE_SHOP &&
+    if (g_game_state.stage_state.stage != GAME_STAGE_MENU && g_game_state.stage_state.stage != GAME_STAGE_SHOP &&
         g_game_state.stage_state.stage != GAME_STAGE_GAME_OVER &&
         g_game_state.stage_state.stage != GAME_STAGE_YOU_WIN) {
         screen_shake_tick();
@@ -1059,8 +1110,7 @@ void game_draw() {
     // shift makes the animated background jitter while keeping UI stable.
 #ifndef HOST_TEST
     if (g_shake_bg_active) {
-        sceGuOffset(2048 - (SCREEN_WIDTH / 2) + (int)g_shake_bg_sx,
-                     2048 - (SCREEN_HEIGHT / 2) + (int)g_shake_bg_sy);
+        sceGuOffset(2048 - (SCREEN_WIDTH / 2) + (int)g_shake_bg_sx, 2048 - (SCREEN_HEIGHT / 2) + (int)g_shake_bg_sy);
         sceGuViewport(2048, 2048, SCREEN_WIDTH, SCREEN_HEIGHT);
     }
 #endif
@@ -1164,9 +1214,8 @@ void game_draw() {
     // The log's fps field = 1e6/total_us, so total_us must be the true period.
     uint64_t now_tick;
     hal_rtc_get_tick(&now_tick);
-    uint64_t dbg_total_us = (tick_res && now_tick > g_dbgtick_frame)
-                                ? (now_tick - g_dbgtick_frame) * 1000000ULL / tick_res
-                                : 0;
+    uint64_t dbg_total_us =
+        (tick_res && now_tick > g_dbgtick_frame) ? (now_tick - g_dbgtick_frame) * 1000000ULL / tick_res : 0;
 #else
     uint64_t dbg_audio_us = 0, dbg_input_us = 0, dbg_update_us = 0, dbg_draw_us = 0, dbg_total_us = 0;
 #endif
@@ -1180,7 +1229,9 @@ void game_draw() {
     if (g_show_fps) {
         char fps_str[16];
         snprintf(fps_str, sizeof(fps_str), "FPS: %4.1f", curr_fps);
-        uint32_t col = curr_fps >= 30.0f ? RGBA_TO_PSP(0, 255, 0, 255) : curr_fps >= 15.0f ? RGBA_TO_PSP(0, 255, 255, 255) : RGBA_TO_PSP(255, 0, 0, 255);
+        uint32_t col = curr_fps >= 30.0f   ? RGBA_TO_PSP(0, 255, 0, 255)
+                       : curr_fps >= 15.0f ? RGBA_TO_PSP(0, 255, 255, 255)
+                                           : RGBA_TO_PSP(255, 0, 0, 255);
         graphics_draw_text(g_font_slots[FONT_ROLE_BODY], fps_str, SCREEN_WIDTH - 80, 4, 0.8f, col);
     }
 

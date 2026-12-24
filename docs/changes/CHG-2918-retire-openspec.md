@@ -7,7 +7,7 @@ tags: [cleanup,release,docs]
 
 # CHG-2918-retire-openspec
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2918
+Issue: https://github.com/scotthawes/PSP-latro/issues/2918
 
 | Field | Value |
 |-------|-------|

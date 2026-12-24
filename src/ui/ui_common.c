@@ -105,6 +105,27 @@ struct UINode *ui_create_subpage_panel(float min_w, float min_h) {
     return panel;
 }
 
+// #2809: centre a modal whose height is its content's, not a declared min_h.
+// A ZSTACK gives a min_h=0 child the full screen height before the child's VBOX
+// pass has measured the content, so valign CENTER has no slack to subtract and
+// the panel lands flush with the top. Lay out once to resolve the panel height,
+// then place it by the remaining slack and lay out again. Panels that declare a
+// min_h already centre in the first pass and need no call.
+void ui_layout_center_modal(struct UINode *root, struct UINode *modal) {
+    if (!root || !modal)
+        return;
+    ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    float slack = SCREEN_HEIGHT - modal->h;
+    if (slack > 0.0f) {
+        // The modal's own valign=CENTER already contributed a first centring pass;
+        // off_y is added to it, so switch the child to START before placing it by
+        // the measured slack or a fixed-height panel is centred twice (#2809).
+        modal->valign = UI_ALIGN_START;
+        modal->off_y = slack * 0.5f;
+        ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    }
+}
+
 // Creates a standardized subpage title label.
 struct UINode *ui_create_subpage_title(const char *text) {
     struct UINode *title = ui_label(text, COLOR_WHITE, 1.0f);

@@ -74,7 +74,7 @@ as three closed tiles.
 | Score glyph | `1220+i` | left of the number | 116 | **12** | 12 | **the stake sprite** (`TEX_CHIPS`), not the blind's chip |
 | Target | `1060+i` | 8 | 114 | w−16 | 14 | `300` / `450` / `600`, commas |
 | Reward | `1050+i` | 8 | 129 | w−16 | 9 | `Reward: $N+` |
-| Tag icon | `1110+i` | 9 | 160 | 14 | 14 | `TEX_TAGS`, the tag the skip awards (non-boss) |
+| Tag icon | `1110+i` | 9 | 160 | 14 | 14 | `TEX_TAGS`, the tag the skip awards (non-boss); cell via `tag_atlas_cell()` (#2964) |
 | Skip Blind | `1080+i` | 26 | 159 | w−35 | 16 | non-boss only |
 | Ante lines ×3 | `1130+t` | 9 | 154 + 10t | w−18 | 10 | boss only: "Up the Ante" / "Raise all Blinds" / "Refresh Blinds" |
 
@@ -211,8 +211,9 @@ would change height between frames and the slots around it would drift.
 
 | Button | Action |
 |--------|--------|
-| LEFT/RIGHT | Switch between blind columns (wraps) |
-| CROSS/A | SELECT on focused blind → `game_start_blind()` |
+| LEFT/RIGHT | Switch between blind columns (wraps); on Skip Blind, LEFT focuses the awarded-tag icon and RIGHT returns to Skip Blind |
+| CROSS/A | SELECT on focused blind → `game_start_blind()`; on the tag icon, inspects only (no skip) |
+| UP (on tag) | Returns to the current blind card |
 | Y/TRIANGLE | SKIP BLIND → tag selection overlay |
 | CIRCLE/B | Back to Run Configuration |
 
@@ -222,6 +223,7 @@ would change height between frames and the slots around it would drift.
 |------|-------------|
 | `INPUT_FOCUSED_ZONE_BLIND` | Blind cards (left/right) — also hits SELECT when CROSS |
 | `INPUT_FOCUSED_ZONE_BLIND_SKIP` | SKIP button on current blind |
+| `INPUT_FOCUSED_ZONE_BLIND_TAG` | Awarded-tag icon on the current non-boss blind (reachable with LEFT from Skip Blind) — rings the icon and draws `game_draw_tag_hint_at()` with its name and description (#2964) |
 | `INPUT_FOCUSED_ZONE_BLIND_REROLL` | Boss reroll button (when visible) |
 
 ---
@@ -282,7 +284,7 @@ target, `G.C.MONEY` reward, inactive skip). The constants live in `src/colors.h`
 | `g_game_state.tags.blind_tags[3]` | int | Tag type per blind slot |
 | `g_game_state.ui_anim.menu_ticks` | int | Frame counter for chip animation |
 | `g_game_state.ui_anim.highlighted_item` | int | Currently focused column (0-2) |
-| `g_game_state.input_state.input_focused_zone` | enum | `BLIND`, `BLIND_SKIP`, `BLIND_REROLL` |
+| `g_game_state.input_state.input_focused_zone` | enum | `BLIND`, `BLIND_SKIP`, `BLIND_TAG`, `BLIND_REROLL` |
 
 ---
 

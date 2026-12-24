@@ -7,7 +7,7 @@ tags: [shop,boosters,state]
 
 # CHG-2897-pack-total
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2897
+Issue: https://github.com/scotthawes/PSP-latro/issues/2897
 Found while fixing #2891; audit: `docs/audit/SHOP-ODDS-2026-12-12.md`
 
 | Field | Value |

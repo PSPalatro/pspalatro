@@ -60,6 +60,108 @@ static struct Spectral *spectral_source_card(void) {
     return NULL;
 }
 
+// #2931: reference removal hooks (card.lua:1370-1373, 2674-2722): every
+// destroyed playing card that is Glass feeds Glass Joker (+0.75x, stored x100)
+// even when debuffed, and every destroyed non-debuffed face card feeds Canio
+// (+1x). Debuffed/disabled jokers do nothing.
+static void spectral_trigger_removal_hooks(struct Card *const *destroyed, int count) {
+    for (int i = 0; i < count; i++) {
+        struct Card *d = destroyed[i];
+        if (!d)
+            continue;
+        bool is_glass = d->enhancement == CARD_ENHANCEMENT_GLASS;
+        bool is_face = !d->debuffed && game_util_is_card_face(d);
+        if (!is_glass && !is_face)
+            continue;
+        for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+            if (game_util_is_joker_debuffed(&g_game_state.boss, j))
+                continue;
+            int type = game_util_get_real_joker_type(j);
+            if (type == JOKER_TYPE_GLASS_JOKER && is_glass) {
+                game_util_set_joker_param(j, game_util_get_joker_param(j) + 75);
+                event_add_pop_joker(j, 30);
+            } else if (type == JOKER_TYPE_CANIO && is_face) {
+                game_util_set_joker_param(j, game_util_get_joker_param(j) + 100);
+                event_add_pop_joker(j, 30);
+            }
+        }
+    }
+}
+
+// Remove one hand card from both the hand and the full deck, keeping the
+// selected-card counter consistent if the destroyed card was highlighted.
+static void spectral_remove_hand_card_at(int index) {
+    if (index < 0 || index >= g_game_state.hand.card_count)
+        return;
+    struct Card *victim = g_game_state.hand.cards[index];
+    if (victim->selected && g_game_state.scoring.selected_cards_count > 0)
+        g_game_state.scoring.selected_cards_count--;
+    game_remove_card_from_full_deck(victim);
+    game_discard_card(index);
+}
+
+// #2931: create a playing card directly into the hand and full deck with the
+// chosen enhancement (Familiar/Grim/Incantation). Reference create_playing_card
+// (common_events.lua:1927-1941) adds to G.playing_cards + G.hand; game_add_card_to_full_deck
+// also triggers the playing_card_added Hologram hook (playing_card_joker_effects).
+static void spectral_create_hand_card(int rank, int suit, int enhancement) {
+    struct Card *new_card = game_set_new_card();
+    if (!new_card)
+        return;
+    memset(new_card, 0, sizeof(*new_card));
+    new_card->rank = (uint8_t)rank;
+    new_card->suit = (uint8_t)suit;
+    new_card->enhancement = (uint8_t)enhancement;
+    new_card->edition = CARD_EDITION_BASE;
+    new_card->seal = CARD_SEAL_NONE;
+    new_card->debuffed = false;
+    game_init_draw_object(&new_card->draw);
+    game_add_card_to_full_deck(new_card);
+    game_add_card_to_hand(new_card);
+}
+
+// Uniformly pick one joker with no edition (reference eligible_editionless_jokers).
+static int spectral_pick_editionless_joker(void) {
+    int eligible = 0;
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++)
+        if (g_game_state.jokers.jokers[i].edition == CARD_EDITION_BASE)
+            eligible++;
+    if (eligible <= 0)
+        return -1;
+    int pick = game_util_rand(0, eligible - 1);
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        if (g_game_state.jokers.jokers[i].edition == CARD_EDITION_BASE) {
+            if (pick == 0)
+                return i;
+            pick--;
+        }
+    }
+    return -1;
+}
+
+// Reference Ankh/Hex destroy every OTHER non-eternal Joker (card.lua:1433-1445,
+// 1490-1495): eternal Jokers always survive, and the chosen Joker keeps its
+// original slot. Returns the chosen Joker's index after compaction.
+static int spectral_keep_joker_and_remove_others(int keep) {
+    int write = 0;
+    int kept = -1;
+    for (int read = 0; read < g_game_state.jokers.joker_count; read++) {
+        struct Joker *j = &g_game_state.jokers.jokers[read];
+        if (read != keep && !j->eternal) {
+            if (j->edition == CARD_EDITION_NEGATIVE && g_game_state.jokers.negative_count > 0)
+                g_game_state.jokers.negative_count--;
+            continue;
+        }
+        if (write != read)
+            g_game_state.jokers.jokers[write] = *j;
+        if (read == keep)
+            kept = write;
+        write++;
+    }
+    g_game_state.jokers.joker_count = (uint16_t)write;
+    return kept;
+}
+
 bool automated_event_use_spectral(void) {
     AUTO_EVENT_START()
 
@@ -120,127 +222,124 @@ bool automated_event_use_spectral(void) {
         {
             case SPECTRAL_TYPE_BLACK_HOLE:
             {
-                for (int h = 0; h < GAME_POKER_HAND_COUNT; h++)
-                {
-                    g_game_state.poker_hands.poker_hand_base_chips[h] += 5;
-                    g_game_state.poker_hands.poker_hand_base_mult[h] += 2;
-                    g_game_state.poker_hands.poker_hand_level[h]++;
-                }
+                // card.lua:1175-1177: level_up_hand(self, k, true) for every
+                // hand in G.GAME.hands (all 12 real hands; none index skipped).
+                for (int h = GAME_POKER_HAND_HIGH_CARD; h < GAME_POKER_HAND_COUNT; h++)
+                    game_util_level_up_hand(h, 1);
                 break;
             }
             case SPECTRAL_TYPE_IMMOLATE:
             {
-                int removed = 0;
-                for (int i = g_game_state.full_deck.card_count - 1; i >= 0 && removed < 5; i--)
-                {
-                    if (!g_game_state.full_deck.cards[i]->debuffed)
-                    {
-                        game_remove_card_from_full_deck(g_game_state.full_deck.cards[i]);
-                        removed++;
+                // card.lua:1342-1373: pseudoshuffle the whole hand and destroy
+                // the first 5 cards (all hand cards, including debuffed ones),
+                // then gain $20. Destroyed cards leave hand + full deck and
+                // feed Glass Joker / Canio.
+                if (g_game_state.hand.card_count > 0) {
+                    int order[MAX_CARDS];
+                    int n = g_game_state.hand.card_count;
+                    if (n > MAX_CARDS)
+                        n = MAX_CARDS;
+                    for (int i = 0; i < n; i++)
+                        order[i] = i;
+                    for (int i = n - 1; i > 0; i--) {
+                        int j = game_util_rand(0, i);
+                        int tmp = order[i];
+                        order[i] = order[j];
+                        order[j] = tmp;
                     }
+                    int destroy = MIN(5, n);
+                    struct Card *victims[5];
+                    for (int k = 0; k < destroy; k++)
+                        victims[k] = g_game_state.hand.cards[order[k]];
+                    spectral_trigger_removal_hooks(victims, destroy);
+                    for (int i = g_game_state.hand.card_count - 1; i >= 0; i--) {
+                        for (int k = 0; k < destroy; k++) {
+                            if (g_game_state.hand.cards[i] == victims[k]) {
+                                spectral_remove_hand_card_at(i);
+                                break;
+                            }
+                        }
+                    }
+                    game_refresh_full_deck_counts();
                 }
                 g_game_state.economy.wealth += 20;
+                g_game_state.stats.money_earned += 20;
                 audio_play_sfx(SFX_COIN, 0.4f);
                 break;
             }
             case SPECTRAL_TYPE_ECTOPLASM:
             {
-                if (g_game_state.jokers.joker_count > 0)
-                {
-                    // Prefer targeting a joker without an edition (matching original Balatro behavior)
-                    int target = -1;
-                    int attempts = 0;
-                    while (attempts < g_game_state.jokers.joker_count)
-                    {
-                        int idx = game_util_rand(0, g_game_state.jokers.joker_count - 1);
-                        if (g_game_state.jokers.jokers[idx].edition == CARD_EDITION_BASE)
-                        {
-                            target = idx;
-                            break;
-                        }
-                        attempts++;
-                    }
-                    if (target < 0)
-                        target = game_util_rand(0, g_game_state.jokers.joker_count - 1);
- 
-                    if (g_game_state.jokers.jokers[target].edition != CARD_EDITION_NEGATIVE)
-                    {
-                        g_game_state.jokers.jokers[target].edition = CARD_EDITION_NEGATIVE;
-                        g_game_state.jokers.negative_count++;
-                        // #897: seeing a joker with an edition marks it discovered
-                        game_mark_edition_discovered(CARD_EDITION_NEGATIVE);
-                        // #920: acquisition pulse — reference juice_up(1.0, 0.5)
-                        // + negative sound (1.5, 0.4), card.lua:430-441 §3 row 6
-                        event_add_juice(&(g_game_state.jokers.jokers[target].draw), 1.0f, 0.5f);
-                        audio_play_sfx_pitched(SFX_NEGATIVE, 0.4f, 1.5f); // negative (1.5, 0.4)
-                    }
+                // card.lua:1469-1502, 1549-1551, 4219-4225: random editionless
+                // Joker becomes Negative; hand size is reduced by the run's
+                // cumulative ecto_minus (1, then 2, then 3, ...).
+                int target = spectral_pick_editionless_joker();
+                if (target >= 0) {
+                    g_game_state.jokers.jokers[target].edition = CARD_EDITION_NEGATIVE;
+                    g_game_state.jokers.negative_count++;
+                    // #897: seeing a joker with an edition marks it discovered
+                    game_mark_edition_discovered(CARD_EDITION_NEGATIVE);
+                    // #920: acquisition pulse — reference juice_up(1.0, 0.5)
+                    // + negative sound (1.5, 0.4), card.lua:430-441
+                    event_add_juice(&(g_game_state.jokers.jokers[target].draw), 1.0f, 0.5f);
+                    audio_play_sfx_pitched(SFX_NEGATIVE, 0.4f, 1.5f);
+                    int minus = g_game_state.ecto_minus;
+                    if (minus < 1)
+                        minus = 1;
+                    g_game_state.run.base_hand_size = MAX(g_game_state.run.base_hand_size - minus, 1);
+                    g_game_state.ecto_minus = minus + 1;
                 }
-                g_game_state.run.base_hand_size = MAX(g_game_state.run.base_hand_size - 1, 1);
                 break;
             }
             case SPECTRAL_TYPE_ANKH:
             {
-                if (g_game_state.jokers.joker_count > 0)
-                {
+                // card.lua:1428-1455: choose ANY joker (including eternal),
+                // destroy all other non-eternal jokers, keep chosen and add a
+                // copy. copy_card strips Negative from the copy; other
+                // editions are preserved.
+                if (g_game_state.jokers.joker_count > 0) {
                     int target = game_util_rand(0, g_game_state.jokers.joker_count - 1);
-                    struct Joker copy;
-                    memcpy(&copy, &g_game_state.jokers.jokers[target], sizeof(struct Joker));
-                    g_game_state.jokers.joker_count = 0;
-                    g_game_state.jokers.negative_count = 0;
-                    for (int i = 0; i < MAX_JOKERS; i++)
-                    {
-                        memset(&g_game_state.jokers.jokers[i], 0, sizeof(struct Joker));
+                    struct Joker copy = g_game_state.jokers.jokers[target];
+                    if (copy.edition == CARD_EDITION_NEGATIVE)
+                        copy.edition = CARD_EDITION_BASE;
+                    spectral_keep_joker_and_remove_others(target);
+                    if (g_game_state.jokers.joker_count < MAX_JOKERS) {
+                        game_init_draw_object(&copy.draw);
+                        game_add_joker(&copy);
+                        game_set_joker_position();
+                        spectral_materialize_new_joker(); // #918: materialize burn-in
                     }
-                    game_add_joker(&copy);
-                    game_set_joker_position();
-                    spectral_materialize_new_joker(); // #918: materialize burn-in
                 }
                 break;
             }
             case SPECTRAL_TYPE_HEX:
             {
-                if (g_game_state.jokers.joker_count > 0)
-                {
-                    int target = game_util_rand(0, g_game_state.jokers.joker_count - 1);
+                // card.lua:1469-1495, 1549-1551: random editionless Joker gets
+                // Polychrome; all other non-eternal Jokers are destroyed while
+                // the chosen original and all eternal Jokers survive.
+                int target = spectral_pick_editionless_joker();
+                if (target >= 0) {
                     g_game_state.jokers.jokers[target].edition = CARD_EDITION_POLYCHROME;
-                    // #897: seeing a joker with an edition marks it discovered
                     game_mark_edition_discovered(CARD_EDITION_POLYCHROME);
-                    struct Joker saved;
-                    memcpy(&saved, &g_game_state.jokers.jokers[target], sizeof(struct Joker));
-                    g_game_state.jokers.joker_count = 0;
-                    g_game_state.jokers.negative_count = 0;
-                    for (int i = 0; i < MAX_JOKERS; i++)
-                    {
-                        memset(&g_game_state.jokers.jokers[i], 0, sizeof(struct Joker));
-                    }
-                    game_add_joker(&saved);
+                    int kept = spectral_keep_joker_and_remove_others(target);
                     game_set_joker_position();
-                    spectral_materialize_new_joker(); // #918: materialize burn-in
-                    // #920: acquisition pulse on the re-added joker (the draw
-                    // object was memset with the rest of the array). Reference
-                    // juice_up(1.0, 0.5) + polychrome1 (1.2, 0.7).
-                    event_add_juice(&(g_game_state.jokers.jokers[g_game_state.jokers.joker_count - 1].draw),
-                                    1.0f, 0.5f);
-                    audio_play_sfx(SFX_POLYCHROME, 0.7f); // #990: polychrome1
+                    if (kept >= 0) {
+                        event_add_juice(&(g_game_state.jokers.jokers[kept].draw), 1.0f, 0.5f);
+                        audio_play_sfx(SFX_POLYCHROME, 0.7f);
+                    }
                 }
                 break;
             }
             case SPECTRAL_TYPE_WRAITH:
             {
-                int rare_type;
-                int attempts = 0;
-                do {
-                    rare_type = game_util_rand(0, JOKER_TYPE_COUNT - 1);
-                    attempts++;
-                } while ((g_joker_types[rare_type].rarity != JOKER_RARITY_RARE) && attempts < 500);
-                if (attempts < 500)
-                {
+                // card.lua:1456-1467, create_card: rare pool, used/enabled/
+                // unlocked/challenge/enhancement rules, edition poll, fallback
+                // j_joker. Non-shop creation never rolls stickers.
+                int rare_type = game_util_get_new_joker_type_of_rarity(JOKER_RARITY_RARE, NULL, 0);
+                if (g_game_state.jokers.joker_count < MAX_JOKERS) {
                     struct Joker new_joker;
                     memset(&new_joker, 0, sizeof(struct Joker));
-                    new_joker.type = rare_type;
-                    new_joker.edition = CARD_EDITION_BASE;
-                    // #1009: non-shop creation — no sticker poll (create_card
-                    // with area G.jokers never polls, game.lua:412-478)
+                    new_joker.type = (uint8_t)rare_type;
+                    new_joker.edition = (uint8_t)game_util_get_shop_joker_edition();
                     game_init_joker(&new_joker, false);
                     game_add_joker(&new_joker);
                     game_set_joker_position();
@@ -251,13 +350,14 @@ bool automated_event_use_spectral(void) {
             }
             case SPECTRAL_TYPE_AURA:
             {
-                int editions[] = { CARD_EDITION_FOIL, CARD_EDITION_HOLOGRAPHIC, CARD_EDITION_POLYCHROME };
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
+                // card.lua:1194-1202, poll_edition guaranteed no-negative:
+                // Foil 50%, Holographic 35%, Polychrome 15%.
+                if (g_game_state.scoring.selected_cards_count > 0) {
                     for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
-                            g_game_state.hand.cards[i]->edition = editions[game_util_rand(0, 2)];
-                            // #990: edition apply — juice(1.0, 0.5) + per-edition sound (spec §3 row 6)
+                            g_game_state.hand.cards[i]->edition =
+                                (uint8_t)game_util_wheel_edition_for_roll(game_util_rand(0, 99));
+                            // #990: edition apply — juice(1.0, 0.5) + per-edition sound
                             event_add_juice(&g_game_state.hand.cards[i]->draw, 1.0f, 0.5f);
                             switch (g_game_state.hand.cards[i]->edition) {
                             case CARD_EDITION_POLYCHROME: audio_play_sfx(SFX_POLYCHROME, 0.7f); break;
@@ -272,16 +372,19 @@ bool automated_event_use_spectral(void) {
                 }
                 break;
             }
+            case SPECTRAL_TYPE_TALISMAN:
             case SPECTRAL_TYPE_DEJA_VU:
             {
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
+                // card.lua:1180-1192: Talisman adds a Gold Seal (not Gold
+                // enhancement); Deja Vu adds Red.
+                int seal = type == SPECTRAL_TYPE_TALISMAN ? CARD_SEAL_GOLD : CARD_SEAL_RED;
+                if (g_game_state.scoring.selected_cards_count > 0) {
                     for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
-                            g_game_state.hand.cards[i]->seal = CARD_SEAL_RED;
-                            // #991: seal apply — juice(0.3, 0.3) + gold_seal (spec §3 row 7)
+                            g_game_state.hand.cards[i]->seal = (uint8_t)seal;
+                            // #991: seal apply — juice(0.3, 0.3) + gold_seal
                             event_add_juice(&g_game_state.hand.cards[i]->draw, 0.3f, 0.3f);
-                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f); // gold_seal (1.2, 0.4)
+                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f);
                             g_game_state.hand.cards[i]->selected = false;
                             break;
                         }
@@ -292,124 +395,91 @@ bool automated_event_use_spectral(void) {
             }
             case SPECTRAL_TYPE_SOUL:
             {
-                // #2868: the pool lives beside game_is_legendary_joker(), and a
-                // test keeps the two in step. It used to be a hand-written four,
-                // which silently left Perkeo out of The Soul's reach.
-                int legendary_pool[8];
-                int legendary_count = game_legendary_pool(legendary_pool, 8);
-                int idx = game_util_rand(0, legendary_count - 1);
-                struct Joker new_joker;
-                memset(&new_joker, 0, sizeof(struct Joker));
-                new_joker.type = legendary_pool[idx];
-                new_joker.edition = CARD_EDITION_BASE;
-                new_joker.param1 = 0;
-                // #1009: non-shop creation — no sticker poll (create_card
-                // with area G.jokers never polls, game.lua:412-478)
-                game_init_joker(&new_joker, false);
-                game_add_joker(&new_joker);
-                game_set_joker_position();
+                // card.lua:1417-1426 + create_card legendary pool: respects
+                // live used_jokers unless Showman, challenge bans, and falls
+                // back to j_joker; rolls the standard Joker edition poll.
+                int legendary_type = game_util_get_new_joker_type_of_rarity(JOKER_RARITY_LEGENDARY, NULL, 0);
+                if (g_game_state.jokers.joker_count < MAX_JOKERS) {
+                    struct Joker new_joker;
+                    memset(&new_joker, 0, sizeof(struct Joker));
+                    new_joker.type = (uint8_t)legendary_type;
+                    new_joker.edition = (uint8_t)game_util_get_shop_joker_edition();
+                    new_joker.param1 = 0;
+                    game_init_joker(&new_joker, false);
+                    game_add_joker(&new_joker);
+                    game_set_joker_position();
                     spectral_materialize_new_joker(); // #918: materialize burn-in
+                }
                 break;
             }
             case SPECTRAL_TYPE_FAMILIAR:
             case SPECTRAL_TYPE_GRIM:
             case SPECTRAL_TYPE_INCANTATION:
             {
-                int to_destroy = (type == SPECTRAL_TYPE_FAMILIAR || type == SPECTRAL_TYPE_GRIM) ? 1 : 1;
-                int destroyed = 0;
-                for (int i = g_game_state.full_deck.card_count - 1; i >= 0 && destroyed < to_destroy; i--)
-                {
-                    if (!g_game_state.full_deck.cards[i]->debuffed)
-                    {
-                        game_remove_card_from_full_deck(g_game_state.full_deck.cards[i]);
-                        destroyed++;
-                    }
+                // card.lua:1294-1341: destroy 1 random card in hand (any card),
+                // then create 3/2/4 Face/Ace/number cards into the hand with a
+                // random non-Stone Enhanced enhancement.
+                static const int k_face_ranks[3] = {CARD_RANK_JACK, CARD_RANK_QUEEN, CARD_RANK_KING};
+                static const int k_enhancements[7] = {
+                    CARD_ENHANCEMENT_BONUS, CARD_ENHANCEMENT_MULT, CARD_ENHANCEMENT_WILD, CARD_ENHANCEMENT_GLASS,
+                    CARD_ENHANCEMENT_STEEL, CARD_ENHANCEMENT_GOLD, CARD_ENHANCEMENT_LUCKY};
+                if (g_game_state.hand.card_count > 0) {
+                    int idx = game_util_rand(0, g_game_state.hand.card_count - 1);
+                    struct Card *victim = g_game_state.hand.cards[idx];
+                    spectral_trigger_removal_hooks(&victim, 1);
+                    spectral_remove_hand_card_at(idx);
                 }
-                // Add enhanced cards
                 int count = (type == SPECTRAL_TYPE_FAMILIAR) ? 3 : (type == SPECTRAL_TYPE_GRIM ? 2 : 4);
-                for (int c = 0; c < count; c++)
-                {
-                    struct Card *new_card = game_set_new_card();
-                    if (!new_card) break;
-                    new_card->edition = CARD_EDITION_BASE;
-                    new_card->enhancement = CARD_ENHANCEMENT_BONUS;
-                    new_card->extra_chips = 0;
-                    new_card->seal = CARD_SEAL_NONE;
-                    new_card->debuffed = false;
-                    new_card->played_this_ante = false;
-                    new_card->forced_selection = false;
-                    new_card->facing = false;
-                    game_init_draw_object(&new_card->draw);
+                for (int c = 0; c < count; c++) {
+                    int rank;
                     if (type == SPECTRAL_TYPE_FAMILIAR)
-                    {
-                        int face_ranks[] = { CARD_RANK_JACK, CARD_RANK_QUEEN, CARD_RANK_KING };
-                        new_card->rank = face_ranks[game_util_rand(0, 2)];
-                        new_card->suit = game_util_rand(0, 3);
-                    }
+                        rank = k_face_ranks[game_util_rand(0, 2)];
                     else if (type == SPECTRAL_TYPE_GRIM)
-                    {
-                        new_card->rank = CARD_RANK_ACE;
-                        new_card->suit = game_util_rand(0, 3);
-                    }
+                        rank = CARD_RANK_ACE;
                     else
-                    {
-                        new_card->rank = game_util_rand(0, 8); // 2-10
-                        new_card->suit = game_util_rand(0, 3);
-                    }
-                    game_add_card_to_full_deck(new_card);
-                    game_add_card_shuffled_to_current_deck(new_card);
-                }
-                break;
-            }
-            case SPECTRAL_TYPE_TALISMAN:
-            {
-                // Turn 1 selected card into a Gold Card
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
-                    for (int i = 0; i < g_game_state.hand.card_count; i++) {
-                        if (g_game_state.hand.cards[i]->selected) {
-                            g_game_state.hand.cards[i]->enhancement = CARD_ENHANCEMENT_GOLD;
-                            g_game_state.hand.cards[i]->selected = false;
-                            g_joker_types[JOKER_TYPE_GOLDEN_TICKET].enabled = true;
-                            break;
-                        }
-                    }
-                    g_game_state.scoring.selected_cards_count = 0;
+                        rank = game_util_rand(CARD_RANK_2, CARD_RANK_10); // 2-10
+                    int suit = game_util_rand(0, 3);
+                    int enhancement = k_enhancements[game_util_rand(0, 6)];
+                    spectral_create_hand_card(rank, suit, enhancement);
                 }
                 break;
             }
             case SPECTRAL_TYPE_SIGIL:
-            {
-                // Convert all cards in hand to a single random suit
-                int suit = game_util_rand(0, 3);
-                for (int i = 0; i < g_game_state.hand.card_count; i++)
-                {
-                    g_game_state.hand.cards[i]->suit = suit;
-                }
-                break;
-            }
             case SPECTRAL_TYPE_OUIJA:
             {
-                // Convert all cards in hand to a single rank, -1 hand size
-                int rank = game_util_rand(0, CARD_RANK_COUNT - 1);
-                for (int i = 0; i < g_game_state.hand.card_count; i++)
-                {
-                    g_game_state.hand.cards[i]->rank = rank;
+                // card.lua:1224-1265: all hand cards become one random suit or
+                // rank; set_base re-runs the boss debuff, and Ouija also costs
+                // one hand slot.
+                int active_boss = game_util_active_boss();
+                if (type == SPECTRAL_TYPE_SIGIL) {
+                    int suit = game_util_rand(0, 3);
+                    for (int i = 0; i < g_game_state.hand.card_count; i++) {
+                        struct Card *card = g_game_state.hand.cards[i];
+                        card->suit = (uint8_t)suit;
+                        card->debuffed = (active_boss >= 0 && game_util_is_card_debuffed_by_boss(card, active_boss));
+                    }
+                } else {
+                    int rank = game_util_rand(0, CARD_RANK_COUNT - 1);
+                    for (int i = 0; i < g_game_state.hand.card_count; i++) {
+                        struct Card *card = g_game_state.hand.cards[i];
+                        card->rank = (uint8_t)rank;
+                        card->debuffed = (active_boss >= 0 && game_util_is_card_debuffed_by_boss(card, active_boss));
+                    }
+                    g_game_state.run.base_hand_size = MAX(g_game_state.run.base_hand_size - 1, 1);
                 }
-                g_game_state.run.base_hand_size = MAX(g_game_state.run.base_hand_size - 1, 1);
+                game_refresh_full_deck_counts();
                 break;
             }
             case SPECTRAL_TYPE_TRANCE:
             {
                 // Add Blue Seal to 1 selected card
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
+                if (g_game_state.scoring.selected_cards_count > 0) {
                     for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
                             g_game_state.hand.cards[i]->seal = CARD_SEAL_BLUE;
-                            // #991: seal apply — juice(0.3, 0.3) + gold_seal (spec §3 row 7)
+                            // #991: seal apply — juice(0.3, 0.3) + gold_seal
                             event_add_juice(&g_game_state.hand.cards[i]->draw, 0.3f, 0.3f);
-                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f); // gold_seal (1.2, 0.4)
+                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f);
                             g_game_state.hand.cards[i]->selected = false;
                             break;
                         }
@@ -421,14 +491,13 @@ bool automated_event_use_spectral(void) {
             case SPECTRAL_TYPE_MEDIUM:
             {
                 // Add Purple Seal to 1 selected card
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
+                if (g_game_state.scoring.selected_cards_count > 0) {
                     for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
                             g_game_state.hand.cards[i]->seal = CARD_SEAL_PURPLE;
-                            // #991: seal apply — juice(0.3, 0.3) + gold_seal (spec §3 row 7)
+                            // #991: seal apply — juice(0.3, 0.3) + gold_seal
                             event_add_juice(&g_game_state.hand.cards[i]->draw, 0.3f, 0.3f);
-                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f); // gold_seal (1.2, 0.4)
+                            audio_play_sfx_pitched(SFX_GOLD_SEAL, 0.4f, 1.2f);
                             g_game_state.hand.cards[i]->selected = false;
                             break;
                         }
@@ -439,31 +508,32 @@ bool automated_event_use_spectral(void) {
             }
             case SPECTRAL_TYPE_CRYPTID:
             {
-                // Duplicate 1 selected card, create 2 copies
-                if (g_game_state.scoring.selected_cards_count > 0)
-                {
+                // card.lua:1203-1222: create 2 copies of the selected card in
+                // hand (also added to full deck; not the draw pile); copies
+                // preserve edition/seal/enhancement/debuff and trigger
+                // playing_card_joker_effects (Hologram).
+                if (g_game_state.scoring.selected_cards_count > 0) {
                     struct Card *original = NULL;
                     for (int i = 0; i < g_game_state.hand.card_count; i++) {
                         if (g_game_state.hand.cards[i]->selected) {
                             original = g_game_state.hand.cards[i];
-                            original->selected = false;
                             break;
                         }
                     }
-                    if (original)
-                    {
-                        for (int c = 0; c < 2; c++)
-                        {
+                    if (original) {
+                        for (int c = 0; c < 2; c++) {
                             struct Card *new_card = game_set_new_card();
-                            if (!new_card) break;
+                            if (!new_card)
+                                break;
                             memcpy(new_card, original, sizeof(struct Card));
                             game_init_draw_object(&new_card->draw);
                             new_card->selected = false;
                             new_card->forced_selection = false;
                             new_card->played_this_ante = false;
                             game_add_card_to_full_deck(new_card);
-                            game_add_card_shuffled_to_current_deck(new_card);
+                            game_add_card_to_hand(new_card);
                         }
+                        original->selected = false;
                     }
                     g_game_state.scoring.selected_cards_count = 0;
                 }
@@ -494,6 +564,7 @@ bool automated_event_use_spectral(void) {
                 if (g_game_state.shop.booster_total_items - g_game_state.shop.booster_item_count ==
                     (g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_MEGA ? 2 : 1)) {
                     g_game_state.ui_anim.highlighted_item = 0;
+                    game_profile_record_pack_completed(g_game_state.shop.opened_booster.type);
                     game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
                 }
             }
@@ -512,6 +583,13 @@ bool automated_event_use_spectral(void) {
             }
         } else {
             // Remove the consumable from array
+            {
+                int hi = g_game_state.ui_anim.highlighted_item;
+                if (hi >= 0 && hi < g_game_state.consumables.item_count &&
+                    game_consumable_edition(&g_game_state.consumables.items[hi]) == CARD_EDITION_NEGATIVE &&
+                    g_game_state.economy.consumable_slots > 0)
+                    g_game_state.economy.consumable_slots--;
+            }
             for (int j = g_game_state.ui_anim.highlighted_item + 1; j < g_game_state.consumables.item_count; j++) {
                 g_game_state.consumables.items[j - 1] = g_game_state.consumables.items[j];
             }

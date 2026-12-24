@@ -6,7 +6,6 @@
 #include "ui/sidebar.h"
 #include "card_render.h"
 #include "idle_motion.h"
-#include "edition_sheen.h"
 #include "undiscovered.h"
 #include "soul_float.h"
 
@@ -113,15 +112,7 @@ void game_draw_joker(struct Joker *joker) {
     float w = CARD_WIDTH * joker->draw.scale * pulse_scale;
     float h = CARD_HEIGHT * joker->draw.scale * pulse_scale;
 
-#ifndef HOST_TEST
-    if (joker->edition == CARD_EDITION_NEGATIVE) {
-        graphics_flush_quads();
-        sceGuEnable(GU_COLOR_LOGIC_OP);
-        sceGuLogicalOp(GU_COPY_INVERTED);
-        sceGuEnable(GU_ALPHA_TEST);
-        sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
-    }
-#endif
+    card_draw_edition_begin((int)joker->edition);
 
     // Base card sprite — use tile system
     {
@@ -168,13 +159,7 @@ void game_draw_joker(struct Joker *joker) {
         game_draw_item_sprite(&joker->draw, _tex, (int)_u, (int)_v, w, h, 0.0f, 0, 0.0f, 0.0f, 0.0f);
     }
 
-#ifndef HOST_TEST
-    if (joker->edition == CARD_EDITION_NEGATIVE) {
-        graphics_flush_quads();
-        sceGuDisable(GU_ALPHA_TEST);
-        sceGuDisable(GU_COLOR_LOGIC_OP);
-    }
-#endif
+    card_draw_edition_end((int)joker->edition);
 
     // Edition overlay + UI chrome must track the same idle motion as the sprite
     float _ox, _oy, _sm, _am;
@@ -189,26 +174,15 @@ void game_draw_joker(struct Joker *joker) {
     _ox -= (_ew - CARD_WIDTH) / 2.0f;
     _oy -= (_eh - CARD_HEIGHT) / 2.0f;
 
-    if (joker->edition != CARD_EDITION_BASE && joker->edition != CARD_EDITION_NEGATIVE) {
-        graphics_set_texture(g_tex_handles[TEX_ENHANCERS], GRAPHICS_TEXTURE_FILTER_LINEAR);
-        // #920: sheen — the reference hue-shifts the edition tint (holo/poly
-        // RGB sines, card.lua:4454-4471; REAL/28 drift + juice swirl §4.1).
-        // PSP has fixed-function only (no hue-rotate), so the hue-shift is
-        // approximated by pulsing the overlay alpha (edition_sheen.c).
-        float sheen_alpha =
-            edition_sheen_alpha(joker->edition, g_real_time_sec, joker->draw.r, joker->draw.juice_scale) *
-            joker->draw.alpha;
-        graphics_draw_rotated_quad(_ox, _oy, _ew, _eh, g_editions_tex_coords[joker->edition].x,
-                                   g_editions_tex_coords[joker->edition].y, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
-                                   graphics_color_with_alpha(COLOR_TEXT_OVERLAY_HIGH, sheen_alpha),
-                                   joker->draw.angle + _am);
-    }
+    card_draw_edition_overlay(&joker->draw, (int)joker->edition, _ox, _oy, _ew, _eh, joker->draw.angle + _am);
 
-    // #822/#999: sticker badges — static art, no pulse (game.lua:181-183).
-    // joker_draw_stickers draws EVERY sticker present (multi-sticker combos).
-    // #1065: "Display Stickers in Run" toggle gates the ingame badges.
-    if (g_settings.run_stake_stickers)
-        joker_draw_stickers(joker, _ox, _oy, _ew, _eh, joker->draw.angle + _am, joker->draw.alpha);
+    // #822/#999: ability sticker badges — static art, no pulse (game.lua:181-183).
+    // joker_draw_stickers draws EVERY ability sticker present (multi-sticker
+    // combos) and is unconditional, matching reference card.lua:4480-4498.
+    // #2943: the earned win sticker is the one gated by the Display Stickers
+    // setting (reference sticker_run, card.lua:4499-4502).
+    joker_draw_stickers(joker, _ox, _oy, _ew, _eh, joker->draw.angle + _am, joker->draw.alpha);
+    joker_draw_win_sticker(joker, _ox, _oy, _ew, _eh, joker->draw.angle + _am, joker->draw.alpha);
 
     // #375: standardized joker overlays
     int _r = g_joker_types[joker->type].rarity;
@@ -551,7 +525,8 @@ void game_draw_deck() {
     graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], str, PANEL_DECK_CARD_X + (PANEL_DECK_CARD_W / 2.0f),
                               PANEL_DECK_CARD_Y - 14.0f, 1.0f, COLOR_WHITE);
 
-    // #1683: collected tags — small icons above the deck count
+    // #1683/#2964: collected tags — the one in-game display, small icons above
+    // the deck count. The old top-right badge was a duplicate and was removed.
     int tag_count = g_game_state.tags.tag_count;
     if (tag_count > 0 && g_tex_handles[TEX_TAGS] >= 0) {
         float tag_size = 14.0f;
@@ -562,12 +537,26 @@ void game_draw_deck() {
         graphics_set_texture(g_tex_handles[TEX_TAGS], GRAPHICS_TEXTURE_FILTER_LINEAR);
         for (int t = 0; t < tag_count && t < 8; t++) {
             int tt = g_game_state.tags.tags[t].type;
-            if (tt >= 0 && tt < TAG_TYPE_COUNT) {
-                float tu = (float)g_tags_tex_coords[tt].x;
-                float tv = (float)g_tags_tex_coords[tt].y;
+            int cell = tag_atlas_cell(tt);
+            if (cell >= 0) {
+                float tu = (float)g_tags_tex_coords[cell].x;
+                float tv = (float)g_tags_tex_coords[cell].y;
                 graphics_draw_quad(start_x + t * (tag_size + tag_spacing), tag_y, tag_size, tag_size, tu, tv, 34.0f,
                                    34.0f, COLOR_WHITE);
             }
+        }
+        // #2964: when UP is pressed from the deck, focus a tag (LEFT/RIGHT
+        // cycles) and show its name + explanation.
+        if (g_game_state.input_state.input_focused_zone == INPUT_FOCUSED_ZONE_TAG) {
+            int idx = g_game_state.ui_anim.tag_focus_index;
+            if (idx < 0 || idx >= tag_count)
+                idx = 0;
+            float fx = start_x + idx * (tag_size + tag_spacing);
+            graphics_set_no_texture();
+            graphics_draw_rect_outline(fx - 1.0f, tag_y - 1.0f, tag_size + 2.0f, tag_size + 2.0f, 1.0f, COLOR_WHITE);
+            int tt = g_game_state.tags.tags[idx].type;
+            if (tt >= 0 && tt < TAG_TYPE_COUNT)
+                game_draw_tag_hint_at(fx, tag_y, tt);
         }
     }
 }

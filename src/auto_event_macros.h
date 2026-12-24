@@ -222,5 +222,8 @@ int get_first_selected_card(void);
 #define SCORE_PARAM_HAND_CARD_HAS_SCORED 6
 #define SCORE_PARAM_HAND_CARD_REPEAT 7
 #define SCORE_PARAM_SCORING_CARD_REPEAT 8
+#define SCORE_PARAM_CONSUMABLE_COUNTER 9
+#define SCORE_PARAM_HAND_REPEATS_CHECKED 10 // #2934: held-card repeat decision made once per card
+#define SCORE_PARAM_END_ROUND_LOST 11       // #2935: end_round reached via game_over (loss)
 
 #endif // AUTO_EVENT_MACROS_H

@@ -228,10 +228,10 @@ src/graphics.c  graphics_load_texture_by_key(load_key)
 
 | Check | Command | Catches | Gated by |
 |---|---|---|---|
-| Drift + orphans | `make check-textures` | `build/generated/*` no longer reproducible from `assets/manifest.json`, or a `tex_*.c` with no manifest entry | `make pre-merge-check` step 0d |
-| PSP limits | `scripts/check-assets.sh` | image > 512×512, audio > 2 MB, unsupported source formats | `make pre-merge-check` step 0d, `make generate-assets` |
+| Drift + orphans | `make check-textures` | `build/generated/*` no longer reproducible from `assets/manifest.json`, or a `tex_*.c` with no manifest entry | `make release-gate` step 0d |
+| PSP limits | `scripts/check-assets.sh` | image > 512×512, audio > 2 MB, unsupported source formats | `make release-gate` step 0d, `make generate-assets` |
 | Manifest integrity | `scripts/check-tex-manifest.sh $(TEX_GEN_DIR)` | a generated `.c` not referenced by `tex_manifest.c` (#779) | the `tex_manifest.o` recipe — every build that recompiles the manifest |
-| Pipeline guarantees | `make check-asset-pipeline` | one of the six guarantees listed below: an SVG source with no output, a generator output missing or off the build graph, a manifest `src` that does not exist, a `.png` name in `src/` that no deploy set ships, a silent `cp ... \|\| true`, or the committed UI PNGs drifting from what the generator produces (#1428) | `make verify-assets`, `make pre-merge-check` step 0d |
+| Pipeline guarantees | `make check-asset-pipeline` | one of the six guarantees listed below: an SVG source with no output, a generator output missing or off the build graph, a manifest `src` that does not exist, a `.png` name in `src/` that no deploy set ships, a silent `cp ... \|\| true`, or the committed UI PNGs drifting from what the generator produces (#1428) | `make verify-assets`, `make release-gate` step 0d |
 | All asset gates | `make verify-assets` | its five parts together — drift/orphans and the UI pixels, reachability, the pipeline guarantees, reproducibility, and the PSP limits — each with its own verdict; see the next section | run it directly |
 
 Exit codes for `--verify`/`--selfcheck`: **0** = pass, **1** = drift/orphan/mismatch,

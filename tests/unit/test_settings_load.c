@@ -107,7 +107,8 @@ static void test_speed_stickers_roundtrip(void)
     memset(&g_settings, 0, sizeof(g_settings));
     assert(game_init_load_file_values());
     assert(g_settings.speed == 1.0f);
-    printf("  missing speed key → default 1.0\n");
+    assert(g_settings.run_stake_stickers == false); // #2943: reference default off
+    printf("  missing speed key → default 1.0; run_stake_stickers default false\n");
 
     // run_stake_stickers bool round-trip
     write_ini("language = 0\nrun_stake_stickers = false\n");

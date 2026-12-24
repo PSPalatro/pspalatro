@@ -188,7 +188,7 @@ fi
 # integration tip, or one that is behind it. The guard used to identify the disease by
 # the remote's name — "`origin` is a local backup mirror" — and that no longer
 # distinguishes anything: `origin` and `github` both serve
-# github.com/PSPalatro/pspalatro here, so their `main`s differ only by fetch freshness.
+# github.com/scotthawes/PSP-latro here, so their `main`s differ only by fetch freshness.
 # So the guard now asks what a ref *is*:
 #
 #   refs/remotes/<r>/main, where <r>'s URL is the canonical repository

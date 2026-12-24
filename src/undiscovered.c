@@ -14,6 +14,7 @@
 
 #include "global.h"
 #include "undiscovered.h"
+#include "game_util_api.h"
 #include <math.h>
 
 #define WOBBLE_SCALE_MID -0.05f
@@ -27,56 +28,63 @@ void game_undiscovered_wobble(float time_sec, float *scale_mod, float *angle_mod
     *angle_mod = WOBBLE_ROT_AMP * sinf(WOBBLE_ROT_FREQ * time_sec);
 }
 
-// Active-slot profile (persistent discovery state for the non-card sets).
-// Mirrors game_util.c's static unlock_profile(); named distinctly so the
-// unity build (all TUs in one TU) has no symbol clash.
-static struct Profile *undiscovered_unlock_profile(void)
-{
-    int slot = g_settings.profile;
-    if (slot < 0 || slot >= PROFILE_COUNT)
-        return NULL;
-    return &g_profiles[slot];
-}
-
+// #2857: discovery has ONE owner — game_collection_item_known() in game_util.c.
+// This narrow predicate is only the item-type -> collection-category map; it
+// must not read the discovery stores again.
 bool game_item_is_undiscovered(int item_type, int type_index) {
+    int cat, count, cell = type_index;
     switch (item_type) {
     case ITEM_TYPE_JOKER:
-        return type_index >= 0 && type_index < JOKER_TYPE_COUNT &&
-               g_game_state.discoveries.discovered_jokers[type_index] == 0;
+        cat = 0;
+        count = JOKER_TYPE_COUNT;
+        break;
     case ITEM_TYPE_TAROT:
-        return type_index >= 0 && type_index < TAROT_TYPE_COUNT &&
-               g_game_state.discoveries.discovered_tarots[type_index] == 0;
+        cat = 1;
+        count = TAROT_TYPE_COUNT;
+        break;
     case ITEM_TYPE_PLANET:
-        return type_index >= 0 && type_index < PLANET_TYPE_COUNT &&
-               g_game_state.discoveries.discovered_planets[type_index] == 0;
+        cat = 2;
+        count = PLANET_TYPE_COUNT;
+        break;
     case ITEM_TYPE_SPECTRAL:
-        return type_index >= 0 && type_index < SPECTRAL_TYPE_COUNT &&
-               g_game_state.discoveries.discovered_spectrals[type_index] == 0;
+        cat = 3;
+        count = SPECTRAL_TYPE_COUNT;
+        break;
     case ITEM_TYPE_VOUCHER:
-        // #1059: voucher/booster discovery lives in the persistent Profile
-        // (v5 discovery block, #824 — profile*.dat round-trip), not the
-        // run-scoped DiscoveriesState. Vouchers are marked on first purchase
-        // (game_shop_buy_voucher), boosters on first open (game_buy_booster).
-        // No profile data → nothing discovered → '?' (matches the collection
-        // grid's coll_item_discovered semantics).
-    {
-        struct Profile *p = undiscovered_unlock_profile();
-        return (p == NULL) || (type_index >= 0 && type_index < VOUCHER_TYPE_COUNT &&
-                               p->discovered_vouchers[type_index] == 0);
-    }
+        cat = 5;
+        count = VOUCHER_TYPE_COUNT;
+        break;
     case ITEM_TYPE_BOOSTER:
-        // type_index is the collection index type*BOOSTER_PACK_SIZE_COUNT+size
-        // (matches discovered_boosters / game_mark_booster_discovered).
-    {
-        struct Profile *p = undiscovered_unlock_profile();
-        return (p == NULL) || (type_index >= 0 &&
-                               type_index < BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT &&
-                               p->discovered_boosters[type_index] == 0);
-    }
-    // Playing cards: no discovery tracking (reference doesn't '?' base cards).
+        // Raw booster index is type*size_count + size; the collection keys by
+        // curated cell (type, size, image). Undiscovered while none of its
+        // images is known.
+        if (type_index < 0 || type_index >= BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT)
+            return false;
+        for (int c = 0; c < 64; c++) {
+            int t = 0, sz = 0, img = 0;
+            if (!game_collection_booster_at(c, &t, &sz, &img))
+                break;
+            if (t * BOOSTER_PACK_SIZE_COUNT + sz == type_index && game_collection_item_known(9, c))
+                return false;
+        }
+        return true;
     default:
-        return false;
+        return false; // playing cards have no discovery tracking
     }
+    if (type_index < 0 || type_index >= count)
+        return false;
+    // Planet/voucher collection cells are curated permutations of the raw type.
+    if (cat == 2 || cat == 5) {
+        cell = -1;
+        for (int c = 0; c < count; c++)
+            if (game_collection_item_id(cat, c) == type_index) {
+                cell = c;
+                break;
+            }
+        if (cell < 0)
+            return false;
+    }
+    return !game_collection_item_known(cat, cell);
 }
 
 int game_undiscovered_q_cell(int item_type) {

@@ -28,7 +28,8 @@
 #   2 — the check itself broke (semgrep missing, git error) — report as
 #       tooling breakage, NOT as a rule violation.
 #
-# Usage: bash scripts/semgrep-check.sh
+# Usage: bash scripts/semgrep-check.sh                 # full gate (CI + local fast lane)
+#        bash scripts/semgrep-check.sh --main-c-only   # main.c coordination gate only
 # CI:   invoked from .github/workflows/ci.yml ("Semgrep rules" job).
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
@@ -38,6 +39,13 @@ cd "$ROOT" || exit 2   # anchor git + semgrep to this repo regardless of invocat
 FAIL=0
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
+
+MAIN_C_ONLY=0
+case "${1:-}" in
+    --main-c-only) MAIN_C_ONLY=1 ;;
+    "") ;;
+    *) echo "usage: $0 [--main-c-only]" >&2; exit 2 ;;
+esac
 
 echo "── 1/2  main.c coordination gate (CONTEXT.md Hard Rule 1) ───"
 # Two signals, because the old single one could not be satisfied:
@@ -74,12 +82,14 @@ else
 fi
 
 echo "── 2/2  semgrep hard rules ──────────────────────────────────"
-if ! command -v semgrep >/dev/null 2>&1; then
+if [ "$MAIN_C_ONLY" = "1" ]; then
+    echo "⏭️  skipped: --main-c-only (semgrep not installed locally; main.c gate still enforced)"
+elif ! command -v semgrep >/dev/null 2>&1; then
     echo "❌ semgrep not installed. Install it first:"
     echo "   brew install semgrep   # macOS"
     echo "   pipx install semgrep   # Linux / CI"
     exit 2
-fi
+else
 # ERROR-severity findings → exit 1 (blocking). Fatal tool errors → exit 2.
 # --error: semgrep >=1.x exits 0 by default even on blocking findings.
 # shellcheck disable=SC2086
@@ -96,6 +106,7 @@ elif [ "$SEMGREP_RC" -ne 0 ]; then
     exit 2
 else
     echo "✅ semgrep: no hard-rule violations in src/"
+fi
 fi
 
 echo "─────────────────────────────────────────────────────────────"

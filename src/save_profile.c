@@ -27,7 +27,11 @@
 // new fields zero-fill via the same trick. On load of a pre-v7 profile the
 // matrix is synthesized from max_stake[] so existing progress shows up in
 // the run-setup stake column.
-#define PROFILE_VERSION 7
+// v8 (#2932): voucher unlock career counters (shop spend/rerolls, pack
+// reads, playing cards bought, interest-cap streak, blank redeems), minimum
+// hand size seen and the unlocked-plus bitmask appended at the end of struct
+// Profile. v7 payloads are shorter and zero-fill via the offsetof trick below.
+#define PROFILE_VERSION 8
 
 // g_profiles is now a macro in save.h -> g_game_state.profile.profiles
 
@@ -94,14 +98,15 @@ int profile_load(int slot) {
             break;
         }
 
-        // Payload size per version: v7 = full struct; v6 = up to (not including)
-        // the v7 deck-stake-wins block; v5 = up to (not including) the v6
-        // card-stats block; v4 = up to (not including) the v5 discovery block;
-        // v3 = up to (not including) the v4 usage block; v2 = up to (not
-        // including) the v3 double.
+        // Payload size per version: v8 = full struct; v7 = up to (not
+        // including) the v8 voucher-unlock block; v6 = up to the v7
+        // deck-stake-wins block; v5 = up to the v6 card-stats block; v4 =
+        // up to the v5 discovery block; v3 = up to the v4 usage block.
         size_t payload_size;
         if (ver >= PROFILE_VERSION)
             payload_size = sizeof(struct Profile);
+        else if (ver == 7)
+            payload_size = offsetof(struct Profile, shop_dollars_spent);
         else if (ver == 6)
             payload_size = offsetof(struct Profile, deck_stake_wins);
         else if (ver == 5)

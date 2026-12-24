@@ -139,7 +139,7 @@ fi
 # (3), never a silent pass. Exit 0 here would be read by Step 0c as "no unmerged
 # branches" — the false green this whole audit exists to prevent.
 skip_out=""; skip_rc=0
-skip_out="$(PSP_LATRO_SKIP_UNMERGED=1 bash "$GATE" origin main 2>&1)" || skip_rc=$?
+skip_out="$(env -u CI PSP_LATRO_SKIP_UNMERGED=1 bash "$GATE" origin main 2>&1)" || skip_rc=$?
 if [ "$skip_rc" -eq 3 ]; then
     pass "opt-out exits 3 (skipped, not clean)"
 else

@@ -78,20 +78,28 @@ when it is written down — so it is recorded here.
 The tray width, the secondary pair's size and the text sizes are the deliberate deltas; the
 primary pair and the secondary pair share the tray's corners and shadow.
 
-### In-game action rail (documented deviation — #2744)
-The in-game rail is four buttons and **nothing else**: no tray, no fill, no shadow, `18` tall,
-`154` wide (`2×39 + 2×29 + 3×6`), centred at `185,248` inside the play area. PLAY and DISCARD are
-`39×18` in `COLOR_PLAY_GREEN`/`COLOR_DISCARD_RED`; RANK and SUIT are `29×18` in `COLOR_GOLD` with
-`COLOR_TEXT_ON_GOLD` ink, because a gold fill needs dark text at `0.5f`.
+### In-game action rail (reference construction — #2744)
+The in-game rail is a reconstruction of Balatro's `create_UIBox_buttons()`
+(`functions/UI_definitions.lua:976-1014`), not a tray: a `7.90 × 1.7988`-reference-unit root
+(`166.574 × 37.928 px` at 480 × 272) holding **Play Hand** (blue `#009DFF`), a **Sort Hand**
+container (dark `#22222222` fill, 1.581 px `#ECEEF2` outline, no container shadow) with an
+orange **Rank** / **Suit** pair, and **Discard** (red `#FE5F55`). Every button carries the
+reference's `0.1u` = 2.109 px corners and a 30% black shadow 1.581 px down. `Play Hand` and
+`Discard` are 52.713 × 31.603 px; `Rank` and `Suit` are 18.977 × 14.760 px inside the
+48.496 × 31.603 px sort container. This replaces the #2744 four-pill deviation (`39×18` verbs,
+`29×18` gold sorts, no container), which in turn replaced the old dock bar.
 
 | Property | Standard | The rail | Why it differs |
 |----------|----------|----------|----------------|
-| **Width × height** | min `100×26` | `39×18` verbs, `29×18` sorts | Four controls on a 300 px band with the hand directly above; the owner dialled the sizes in `docs/design/wireframes/ingame-layout.html` |
-| **Container** | optional tray | none | A tray at this height reads as a black band on the felt — removed after review |
-| **Text size** | `0.7f` | `0.7f` verb, `0.6f` discard, `0.5f` sorts | The labels fit: the body font is 6 px per glyph at size 1.0, so DISCARD is ~25 px inside 39 |
+| **Width × height** | min `100×26` | `52.713×31.603` verbs; `48.496×31.603` sort container with `18.977×14.760` buttons | Reference units (`1u = 272/12.9 = 21.0853 px`) from `create_UIBox_buttons()` and the reference's 22 × 12.9 window fit |
+| **Container** | optional tray | Sort Hand container only (`#22222222`, 1.581 px outline, no shadow); root transparent | Reference construction; the root has 0.15u padding and gaps |
+| **Corners / shadow** | optional | 2.109 px corners; 30% black shadow 1.581 px down on the four buttons; none on the sort container | `r=0.1`, `shadow=true` on the buttons, `line_emboss=1` on the sort container |
+| **Text size** | `0.7f` | `0.47f` verbs, `0.325f` sorts, `0.70f` sort caption | Sizes chosen so the port's BMFont advances match the reference's measured text boxes; verbs are top-aligned at `0.3u` as in the source |
+| **Disabled** | grey fill, dim text | `#666666` fill, white ink, unfocusable | Reference `UI.BACKGROUND_INACTIVE` keeps `TEXT_LIGHT` |
 
-The sizes are the deliberate delta; the corners (`4`) and the absence of a bevel match the
-menu tray's button construction.
+The rail is hidden for the whole scoring pass, and the choosing hand band rises to 171..217 so
+the reference-fit root (top 223.504) sits the source's 0.3u below the hand. The reference's
+optional `play_button_pos` swap is not ported; the default Play / Sort / Discard order is fixed.
 
 ### Primary button (PLAY, SELECT)
 | Property | Value |

@@ -13,13 +13,15 @@ WHY THIS EXISTS
     host suite links either (`make edit-gate` reports them as a coverage gap), and PPSSPP is tolerant
     of exactly the state that breaks the hardware. The fault was only visible on the device.
 
-    So the invariant is asserted mechanically instead: inside `init_more_stuff()`, the display and the
-    font atlas are initialised before the archive is opened, and the loading-text path refuses to draw
-    an invalid font rather than drawing garbage.
+    So the invariant is asserted mechanically instead: inside `init_more_stuff()`, the display is
+    initialised before the archive is opened, the loading-text path refuses to draw an invalid
+    font rather than drawing garbage, and — since #2951 fonts load from the archive — the font
+    load runs after `archive_open()` (progress lines before it are skipped safely).
 
 CHECKS
     1. `graphics_init()` appears before `archive_open(` in `init_more_stuff()`.
-    2. `game_init_draw_load_fonts()` appears before `archive_open(` in the same function.
+    2. `game_init_draw_load_fonts()` appears after `archive_open(` in the same function
+       (#2951 fonts come from `resources/fonts/m6x11plus.ttf` inside the archive).
     3. `graphics_show_loading_text()` guards on the font slot being valid and resident.
 
 Exit: 0 ok · 1 a check failed · 2 the source could not be read as expected.
@@ -76,19 +78,23 @@ def main():
         print("check-boot-order: init_more_stuff() no longer opens the archive — update this check")
         return 2
 
-    for call, why in (
-        ("graphics_init();", "the display buffer would be unconfigured"),
-        ("game_init_draw_load_fonts();", "glyphs would sample an atlas page that is not resident"),
-    ):
-        at = first_offset(body, call)
-        if at < 0:
-            failures.append(f"{call} is not called in init_more_stuff() — {why}")
-        elif at > archive:
-            failures.append(
-                f"{call} runs AFTER archive_open(), which draws the first progress line — {why} "
-                f"(#2671)")
-        else:
-            print(f"  ok   {call} before archive_open()")
+    gfx = first_offset(body, "graphics_init();")
+    if gfx < 0:
+        failures.append("graphics_init(); is not called in init_more_stuff() — the display buffer would be unconfigured")
+    elif gfx > archive:
+        failures.append("graphics_init(); runs AFTER archive_open(), which draws the first progress line")
+    else:
+        print("  ok   graphics_init(); before archive_open()")
+
+    fonts = first_offset(body, "game_init_draw_load_fonts();")
+    if fonts < 0:
+        failures.append("game_init_draw_load_fonts(); is not called in init_more_stuff() — fonts would never load")
+    elif fonts < archive:
+        failures.append(
+            "game_init_draw_load_fonts(); runs BEFORE archive_open(), but #2951 fonts load from the archive "
+            "— move it after archive_open()")
+    else:
+        print("  ok   game_init_draw_load_fonts(); after archive_open()")
 
     if not re.search(
         r"graphics_show_loading_text\(int font_tex.*?\n(?:.|\n)*?!g_fonts\[font_tex\]\.in_use",
@@ -105,7 +111,7 @@ def main():
         for f in failures:
             print(f"  · {f}")
         return 1
-    print("boot order: display and fonts precede the first progress line")
+    print("boot order: display before archive, fonts from archive after open, loading text guarded")
     return 0
 
 

@@ -167,25 +167,29 @@ static void test_tarot_merchant_weight(void)
     printf("PASS\n");
 }
 
-// ─── test: Magic Trick forces first consumable to Tarot ─────────────────────
+// ─── test: Magic Trick enables shop playing cards, not a forced tarot ──────
 
-static void test_magic_trick_first_tarot(void)
-{
-    printf("── test_magic_trick_first_tarot ──\n");
+static void test_magic_trick_shop_playing_cards(void) {
+    printf("── test_magic_trick_shop_playing_cards ──\n");
 
     clear_game_state();
     game_util_rng_seed(1111);
     g_game_state.modifiers.voucher_flags |= VOUCHER_FLAG(VOUCHER_TYPE_MAGIC_TRICK);
+    g_game_state.shop.total_items = 1;
 
-    game_shop_set_singles();
-
-    // The first shop item should be tarot (but only if the first shop slot
-    // WOULD be a consumable. Magic Trick only fires when magic trick flag +
-    // hieroglyph flag is set and i==0. Let's verify the first item type.)
-    printf("  First item type: %d (expected ITEM_TYPE_TAROT=%d)\n",
-           g_game_state.shop.items[0].type, ITEM_TYPE_TAROT);
-    assert(g_game_state.shop.items[0].type == ITEM_TYPE_TAROT);
-
+    // Reference create_card_for_shop (UI_definitions.lua:762-787): Magic Trick
+    // sets playing_card_rate=4 (5x integer scale weight 20), no slot forcing.
+    int cards = 0, tarots = 0;
+    for (int i = 0; i < 2000; i++) {
+        game_shop_set_singles();
+        if (g_game_state.shop.items[0].type == ITEM_TYPE_CARD)
+            cards++;
+        else if (g_game_state.shop.items[0].type == ITEM_TYPE_TAROT)
+            tarots++;
+    }
+    printf("  playing cards=%d tarots=%d over 2000 draws\n", cards, tarots);
+    assert(cards > 240 && cards < 360); // 20 / 140 = 14.29%
+    assert(tarots < 400);               // not a forced first tarot
     printf("PASS\n");
 }
 
@@ -229,7 +233,7 @@ int main(void)
     test_hone_doubles_edition_weight();
     test_clearance_sale_prices();
     test_tarot_merchant_weight();
-    test_magic_trick_first_tarot();
+    test_magic_trick_shop_playing_cards();
     test_seed_money_interest_cap();
 
     printf("\nOK: all voucher pipeline tests passed\n");

@@ -1289,6 +1289,11 @@ static void test_sidebar_ingame_header_is_the_hud_blind_box(void) {
     assert(strcmp(target->text, "600") == 0); /* x2 boss multiplier */
     assert(strcmp(reward->text, "Reward: $5") == 0);
 
+    /* A Showdown boss pays $8 (P_BLINDS dollars) instead of $5. */
+    g_game_state.boss.current_boss = BOSS_TYPE_VIOLET_VESSEL;
+    ui_update_sidebar_data(root);
+    assert(strcmp(reward->text, "Reward: $8") == 0);
+
     /* A boss with only one line: the second row stays collapsed. */
     g_game_state.boss.current_boss = 0; /* "Extra large blind", one line */
     ui_update_sidebar_data(root);

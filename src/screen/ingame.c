@@ -13,9 +13,6 @@
 #include <stdio.h>
 
 // Cross-file globals (defined in draw_core.c, visible via unity build)
-extern struct TexCoords g_tags_tex_coords[];
-#define TAGS_TEX_COUNT 30 // REF: #2281 ingame tag texture count
-
 // Forward declarations for cross-file screen draw functions
 void game_draw_you_win_panel(void);
 void game_draw_game_over_panel(void);
@@ -40,52 +37,106 @@ static void draw_ingame_hand_hook(struct UINode *region) {
     draw_hand_in_region(&rect);
 }
 
-// ─── Tag queue badge (top-right corner) ─────────────────────────────
-// Uses TEX_TAGS atlas for sprite-based rendering.
-// tags.png: 34x34 cells in a 6x5 grid → TAGS_TEX_COUNT = 30 textures.
-// Each TAG_TYPE_* maps directly to its g_tags_tex_coords[] index.
-static void game_draw_tag_queue(void) {
-    int count = g_game_state.tags.tag_count;
-    if (count == 0)
+// ── #2744: bottom rail, reconstructed from the reference source ─────────────
+// create_UIBox_buttons() (UI_definitions.lua:976-1014): Play Hand (blue),
+// a Sort Hand container (translucent dark fill, 1.5u outline, caption and two
+// orange buttons), Discard (red). Every rectangle comes from panel_rects.h.
+static void draw_rail_sort_box(struct UINode *n) {
+    if (!n || n->w <= 0.0f || n->h <= 0.0f)
         return;
+    float r = PANEL_RAIL_RADIUS;
+    float lw = PANEL_RAIL_SORT_OUTLINE;
+    // line_emboss = 1: a darkened copy one pixel below, then the outline ring
+    // (outer #ECEEF2 rounded rect, inset #22222222 fill). The container carries
+    // no shadow in the reference — only its Rank/Suit children do.
+    graphics_draw_rounded_solid_quad_true(n->x, n->y + 1.0f, n->w, n->h, r, COLOR_RAIL_SORT_EMBOSS);
+    graphics_draw_rounded_solid_quad_true(n->x, n->y, n->w, n->h, r, COLOR_RAIL_SORT_OUTLINE);
+    graphics_draw_rounded_solid_quad_true(n->x + lw, n->y + lw, n->w - 2.0f * lw, n->h - 2.0f * lw,
+                                          r > lw ? r - lw : 0.0f, COLOR_RAIL_SORT_FILL);
+}
 
-    float start_x = SCREEN_WIDTH - 5;
-    float start_y = 5;
-    float icon_size = 18;
-    float gap = 2;
-    int tex = g_tex_handles[TEX_TAGS];
+static struct UINode *rail_button(const char *label, uint32_t color, float text_size, float w, float h, int userdata) {
+    struct UINode *b = ui_button(label, color, COLOR_WHITE, text_size, userdata);
+    if (!b)
+        return NULL;
+    b->userdata = userdata; // ui_button's callback slot is overwritten by the rail's data id
+    b->min_w = b->max_w = w;
+    b->min_h = b->max_h = h;
+    b->corner_r = PANEL_RAIL_RADIUS;
+    b->shadow_offset = PANEL_RAIL_SHADOW;
+    b->shadow_color = COLOR_RAIL_SHADOW;
+    b->solid_round = true; // true 2.1 px corners, not the 9-slice/5 px fallback
+    b->valign = UI_ALIGN_CENTER;
+    return b;
+}
 
-    // Draw up to 5 tags in a row (right-aligned)
-    int max_show = (count < 5) ? count : 5;
-    for (int i = 0; i < max_show; i++) {
-        float x = start_x - (max_show - i) * (icon_size + gap);
-        int tag_type = g_game_state.tags.tags[i].type;
+static struct UINode *rail_build_sort_box(void) {
+    struct UINode *box = ui_zstack(0.0f, 0.0f);
+    if (!box)
+        return NULL;
+    box->min_w = box->max_w = PANEL_RAIL_SORT_W;
+    box->min_h = box->max_h = PANEL_RAIL_CHILD_H;
+    box->no_fill = true; // draw_rail_sort_box paints the fill + outline ring
+    box->valign = UI_ALIGN_CENTER;
+    box->corner_r = PANEL_RAIL_RADIUS;
+    box->variant.draw_func = draw_rail_sort_box;
 
-        if (tex >= 0 && tag_type >= 0 && tag_type < TAGS_TEX_COUNT) {
-            // Draw tag sprite from atlas
-            graphics_set_texture(tex, GRAPHICS_TEXTURE_FILTER_NEAREST);
-            float u = (float)g_tags_tex_coords[tag_type].x;
-            float v = (float)g_tags_tex_coords[tag_type].y;
-            graphics_draw_quad(x, start_y, icon_size, icon_size, u, v, 34.0f, 34.0f, COLOR_WHITE);
-            graphics_set_no_texture();
-        } else {
-            // Fallback: colored pill with first letter
-            uint32_t col = 0xAA7744AA;
-            graphics_draw_rounded_solid_quad(x, start_y, icon_size, icon_size, 3.0f, col);
-            const char *name = tag_get_name(tag_type);
-            char first = name ? name[0] : '?';
-            char letter[2] = {first, '\0'};
-            ui_draw_text_center(letter, x + icon_size / 2.0f, start_y + 2, 0.5f, COLOR_WHITE);
-        }
+    // Caption row: 2.1u wide, centered in the box; 0.7f BODY matches the
+    // reference caption's 30 px advance (no shadow in the reference).
+    struct UINode *caption = ui_label("Sort Hand", COLOR_WHITE, PANEL_RAIL_CAPTION_TEXT_SIZE);
+    if (!caption) {
+        ui_destroy(box);
+        return NULL;
     }
+    caption->shadow_offset = 0.0f;
+    caption->min_w = caption->max_w = PANEL_RAIL_SORT_ROW_W;
+    caption->min_h = caption->max_h = PANEL_RAIL_SORT_CAPTION_H;
+    caption->off_x = PANEL_RAIL_SORT_PAD;
+    caption->off_y = PANEL_RAIL_SORT_PAD;
 
-    // If more than 5, show "+N"
-    if (count > 5) {
-        char more[8];
-        snprintf(more, sizeof(more), "+%d", count - 5);
-        float x = start_x - 5 * (icon_size + gap);
-        ui_draw_text_center(more, x + icon_size / 2.0f, start_y + 2, 0.45f, COLOR_BODY_TEXT);
+    struct UINode *rank = rail_button("Rank", COLOR_RAIL_SORT, PANEL_RAIL_SORT_TEXT_SIZE, PANEL_RAIL_SORT_BUTTON_W,
+                                      PANEL_RAIL_SORT_BUTTON_H, 81);
+    struct UINode *suit = rail_button("Suit", COLOR_RAIL_SORT, PANEL_RAIL_SORT_TEXT_SIZE, PANEL_RAIL_SORT_BUTTON_W,
+                                      PANEL_RAIL_SORT_BUTTON_H, 82);
+    if (!rank || !suit) {
+        if (rank)
+            ui_destroy(rank);
+        if (suit)
+            ui_destroy(suit);
+        ui_destroy(caption);
+        ui_destroy(box);
+        return NULL;
     }
+    rank->off_x = PANEL_RAIL_SORT_RANK_X;
+    rank->off_y = PANEL_RAIL_SORT_BUTTON_Y;
+    suit->off_x = PANEL_RAIL_SORT_SUIT_X;
+    suit->off_y = PANEL_RAIL_SORT_BUTTON_Y;
+    // rail_button() centres in an HBOX row; inside this ZSTACK the off_y is the
+    // whole placement, so no extra vertical centring.
+    rank->valign = UI_ALIGN_START;
+    suit->valign = UI_ALIGN_START;
+    ui_set_id(rank, UI_ID_RAIL_SORT_RANK);
+    ui_set_id(suit, UI_ID_RAIL_SORT_SUIT);
+
+    if (!ui_add_child(box, caption)) {
+        ui_destroy(caption);
+        ui_destroy(rank);
+        ui_destroy(suit);
+        ui_destroy(box);
+        return NULL;
+    }
+    if (!ui_add_child(box, rank)) {
+        ui_destroy(rank);
+        ui_destroy(suit);
+        ui_destroy(box);
+        return NULL;
+    }
+    if (!ui_add_child(box, suit)) {
+        ui_destroy(suit);
+        ui_destroy(box);
+        return NULL;
+    }
+    return box;
 }
 
 void ui_build_run_ui(void) {
@@ -185,83 +236,62 @@ void ui_build_run_ui(void) {
     hand_container->layer = 1;
     ui_add_child(playzone, hand_container);
 
-    // ── Bottom action row ───────────────────────────────────────────────────
-    // #2744: the rail is the play area's last band, not a row in the playzone's
-    // flow and not 54's occupant — 54 is gone. PSP-160 keeps the Balatro order
-    // and the two separate sort controls; the ids (81-84) and the update logic
-    // are unchanged.
+    // ── Bottom action rail (#2744, reference construction — prototype B) ─────────
+    // The rail band 53 already holds is now the reference's create_UIBox_buttons()
+    // root: 7.90 × 1.7988 reference units, centred on the play area, top 10.6u.
+    // Its node comes from panel_zone_region() at that exact rect; no 2 px ring
+    // margin is needed because the root's own 0.15u padding surrounds the
+    // buttons. Flow order is the reference's: Play Hand, Sort Hand (caption +
+    // Rank + Suit), Discard. Ids 81-84 are unchanged.
     struct UINode *rail_band = ui_find_by_id(root, UI_ID_PANEL_TABLE_RAIL);
     if (rail_band) {
-        // 53's last band. #2744: 54 is gone and the rail is 154 × 18, centred,
-        // one inset above the screen's bottom edge. No tray, no fill, no shadow:
-        // PLAY/DISCARD carry the colour, the sort labels a gold fill.
-        // The band is the row plus 2 px on each side so the focus ring, which
-        // draws two pixels outside the focused button, is not clipped by the
-        // band's own scissor.
-        rail_band->x = PANEL_RAIL_X - 2;
-        rail_band->y = PANEL_RAIL_Y - 2;
-        rail_band->w = PANEL_RAIL_W + 4;
-        rail_band->h = PANEL_RAIL_H + 4;
-        // The band is a stack child (#1332): size and offset are what the layout
-        // reads, so the 2 px ring margin has to live there too.
-        rail_band->min_w = PANEL_RAIL_W + 4;
-        rail_band->min_h = PANEL_RAIL_H + 4;
-        rail_band->off_x = PANEL_RAIL_X - 2 - PANEL_TABLE_X;
-        rail_band->off_y = PANEL_RAIL_Y - 2 - PANEL_TABLE_Y;
-
         struct UINode *bottom_rail = ui_hbox(0, 0, PANEL_RAIL_GAP);
-        bottom_rail->min_w = PANEL_RAIL_W;
-        bottom_rail->max_w = PANEL_RAIL_W;
-        bottom_rail->min_h = PANEL_RAIL_H;
-        bottom_rail->max_h = PANEL_RAIL_H;
-        bottom_rail->no_fill = true;
-        bottom_rail->halign = UI_ALIGN_CENTER;
-        bottom_rail->valign = UI_ALIGN_CENTER;
-        bottom_rail->layer = 2;
+        struct UINode *pb = rail_button("Play Hand", COLOR_RAIL_PLAY, PANEL_RAIL_VERB_TEXT_SIZE, PANEL_RAIL_VERB_W,
+                                        PANEL_RAIL_CHILD_H, 83);
+        struct UINode *sort_box = rail_build_sort_box();
+        struct UINode *db = rail_button("Discard", COLOR_RAIL_DISCARD, PANEL_RAIL_VERB_TEXT_SIZE, PANEL_RAIL_VERB_W,
+                                        PANEL_RAIL_CHILD_H, 84);
+        if (!bottom_rail || !pb || !sort_box || !db) {
+            if (bottom_rail)
+                ui_destroy(bottom_rail);
+            if (pb)
+                ui_destroy(pb);
+            if (sort_box)
+                ui_destroy(sort_box);
+            if (db)
+                ui_destroy(db);
+        } else {
+            bottom_rail->min_w = bottom_rail->max_w = PANEL_RAIL_W;
+            bottom_rail->min_h = bottom_rail->max_h = PANEL_RAIL_H;
+            bottom_rail->no_fill = true;
+            bottom_rail->halign = UI_ALIGN_CENTER;
+            bottom_rail->valign = UI_ALIGN_CENTER;
+            bottom_rail->layer = 2;
 
-        // Play Hand (primary action, green, wider)
-        struct UINode *pb = ui_button("PLAY", COLOR_PLAY_GREEN, COLOR_WHITE, 0.7f, 902);
-        pb->userdata = 83;
-        pb->min_w = PANEL_RAIL_VERB_W;
-        pb->max_w = PANEL_RAIL_VERB_W;
-        pb->min_h = PANEL_RAIL_H;
-        pb->max_h = PANEL_RAIL_H;
-        ui_set_id(pb, UI_ID_RAIL_PLAY);
+            pb->text_offset_y = PANEL_RAIL_VERB_TEXT_DY; // source top-aligns the verb labels at 0.3u
+            db->text_offset_y = PANEL_RAIL_VERB_TEXT_DY;
+            ui_set_id(pb, UI_ID_RAIL_PLAY);
+            ui_set_id(db, UI_ID_RAIL_DISCARD);
 
-        // Sort Rank — gold fill, dark ink (PSP-160 keeps the two controls apart)
-        struct UINode *sr = ui_button("Rank", COLOR_GOLD, COLOR_TEXT_ON_GOLD, 0.5f, 900);
-        sr->userdata = 81;
-        sr->min_w = PANEL_RAIL_SORT_W;
-        sr->max_w = PANEL_RAIL_SORT_W;
-        sr->min_h = PANEL_RAIL_H;
-        sr->max_h = PANEL_RAIL_H;
-        sr->corner_r = 4; // the verbs' edges, no bevel
-        ui_set_id(sr, UI_ID_RAIL_SORT_RANK);
-
-        // Sort Suit — the same construction
-        struct UINode *ss = ui_button("Suit", COLOR_GOLD, COLOR_TEXT_ON_GOLD, 0.5f, 901);
-        ss->userdata = 82;
-        ss->min_w = PANEL_RAIL_SORT_W;
-        ss->max_w = PANEL_RAIL_SORT_W;
-        ss->min_h = PANEL_RAIL_H;
-        ss->max_h = PANEL_RAIL_H;
-        ss->corner_r = 4;
-        ui_set_id(ss, UI_ID_RAIL_SORT_SUIT);
-
-        // Discard (secondary action, red, wider)
-        struct UINode *db = ui_button("DISCARD", COLOR_DISCARD_RED, COLOR_WHITE, 0.6f, 903);
-        db->userdata = 84;
-        db->min_w = PANEL_RAIL_VERB_W;
-        db->max_w = PANEL_RAIL_VERB_W;
-        db->min_h = PANEL_RAIL_H;
-        db->max_h = PANEL_RAIL_H;
-        ui_set_id(db, UI_ID_RAIL_DISCARD);
-
-        ui_add_child(bottom_rail, pb);
-        ui_add_child(bottom_rail, sr);
-        ui_add_child(bottom_rail, ss);
-        ui_add_child(bottom_rail, db);
-        ui_add_child(rail_band, bottom_rail);
+            if (ui_add_child(bottom_rail, pb) && ui_add_child(bottom_rail, sort_box) && ui_add_child(bottom_rail, db)) {
+                if (!ui_add_child(rail_band, bottom_rail))
+                    ui_destroy(bottom_rail);
+            } else {
+                // Ownership on a partial add: bottom_rail owns everything already
+                // attached, so destroy only the first child that failed to land.
+                if (bottom_rail->child_count == 0) {
+                    ui_destroy(pb);
+                    ui_destroy(sort_box);
+                    ui_destroy(db);
+                } else if (bottom_rail->child_count == 1) {
+                    ui_destroy(sort_box);
+                    ui_destroy(db);
+                } else {
+                    ui_destroy(db);
+                }
+                ui_destroy(bottom_rail);
+            }
+        }
     }
 
     ui_layout(root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -328,26 +358,23 @@ void ui_update_run_ui(void) {
         case 101: // consumable counter
             ui_text_set(n, ui_strpool_fmt("%d/2", g_game_state.consumables.item_count));
             break;
-        case 81: // Sort Rank — highlight active criteria (spec §7)
-            n->text_color = (g_game_state.ui_anim.sort_criteria == SORT_CRITERIA_RANK) ? COLOR_WHITE : COLOR_TEXT_DIM;
-            break;
-        case 82: // Sort Suit — highlight active criteria (spec §7)
-            n->text_color = (g_game_state.ui_anim.sort_criteria == SORT_CRITERIA_SUIT) ? COLOR_WHITE : COLOR_TEXT_DIM;
-            break;
-        case 83: // Play Hand — grey/disabled when no selection or no hands (spec §7)
+        // #2744: Rank/Suit are actions, not a highlighted toggle — the reference
+        // never recolours them with the last sort criteria. Their orange/white
+        // paint is fixed at build; only Play Hand / Discard have a disabled state.
+        case 83: // Play Hand — inactive grey when no selection or no hands (can_play)
         {
             bool can = g_game_state.scoring.selected_cards_count > 0 && g_game_state.scoring.current_hands > 0;
             n->focusable = can;
-            n->color = can ? COLOR_PLAY_GREEN : COLOR_DARK_GREY_2;
-            n->text_color = can ? COLOR_WHITE : COLOR_TEXT_DIM;
+            n->color = can ? COLOR_RAIL_PLAY : COLOR_RAIL_INACTIVE;
+            n->text_color = COLOR_WHITE;
             break;
         }
-        case 84: // Discard — grey/disabled when no selection or no discards (spec §7)
+        case 84: // Discard — inactive grey when no selection or no discards (can_discard)
         {
             bool can = g_game_state.scoring.selected_cards_count > 0 && g_game_state.scoring.current_discards > 0;
             n->focusable = can;
-            n->color = can ? COLOR_DISCARD_RED : COLOR_DARK_GREY_2;
-            n->text_color = can ? COLOR_WHITE : COLOR_TEXT_DIM;
+            n->color = can ? COLOR_RAIL_DISCARD : COLOR_RAIL_INACTIVE;
+            n->text_color = COLOR_WHITE;
             break;
         }
         }
@@ -689,18 +716,24 @@ static void game_draw_item_cards(void) {
         float jw = CARD_WIDTH * _jpaint.scale * _zoom;
         float jh = CARD_HEIGHT * _jpaint.scale * _zoom;
 
+        uint8_t edition = g_game_state.jokers.jokers[i].edition;
+        card_draw_edition_begin((int)edition);
         graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_LINEAR);
         graphics_draw_rotated_quad(x - (jw - CARD_WIDTH) / 2.0f, y + bob_y - (jh - CARD_HEIGHT) / 2.0f, jw, jh, _u, _v,
                                    TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                    graphics_color_with_alpha(COLOR_WHITE, jdraw->alpha), _jpaint.angle);
-        // #917: undiscovered joker → '?' overdraw (joker cell) at the same transform
-        if (game_item_is_undiscovered(ITEM_TYPE_JOKER, g_game_state.jokers.jokers[i].type))
-            game_draw_undiscovered_q(x - (jw - CARD_WIDTH) / 2.0f, y + bob_y - (jh - CARD_HEIGHT) / 2.0f, jw, jh,
-                                     _jpaint.angle, ITEM_TYPE_JOKER);
+        card_draw_edition_end((int)edition);
+        // #2868: an owned joker is discovered by definition. The tray used to
+        // overdraw the shared undiscovered silhouette whenever
+        // g_game_state.discoveries lagged collection.dat, turning every owned
+        // joker into the dark '?' card (e.g. after The Soul / a restored run).
         graphics_set_no_texture();
+        // #2875: edition overlay for owned jokers is part of the card draw, not
+        // just g_booster/game_draw_joker. Negative inverted the base above.
+        card_draw_edition_overlay(jdraw, (int)edition, x - (jw - CARD_WIDTH) / 2.0f,
+                                  y + bob_y - (jh - CARD_HEIGHT) / 2.0f, jw, jh, _jpaint.angle);
 
         // Edition border overlay
-        uint8_t edition = g_game_state.jokers.jokers[i].edition;
         if (edition != CARD_EDITION_BASE) {
             uint32_t border_color;
             switch (edition) {
@@ -724,10 +757,12 @@ static void game_draw_item_cards(void) {
         }
 
         // #999: sticker badges + debuff X on rail jokers (static overlays).
-        // #1065: "Display Stickers in Run" toggle gates the in-run badges.
-        if (g_settings.run_stake_stickers)
-            joker_draw_stickers(&g_game_state.jokers.jokers[i], x, y + bob_y, CARD_WIDTH, CARD_HEIGHT, _jpaint.angle,
-                                jdraw->alpha);
+        // #2943: ability stickers unconditional; earned win sticker gated by
+        // the Display Stickers setting (reference card.lua:4480-4502).
+        joker_draw_stickers(&g_game_state.jokers.jokers[i], x, y + bob_y, CARD_WIDTH, CARD_HEIGHT, _jpaint.angle,
+                            jdraw->alpha);
+        joker_draw_win_sticker(&g_game_state.jokers.jokers[i], x, y + bob_y, CARD_WIDTH, CARD_HEIGHT, _jpaint.angle,
+                               jdraw->alpha);
         if (g_game_state.jokers.jokers[i].debuffed)
             card_draw_debuff_overlay(x, y + bob_y, CARD_WIDTH, CARD_HEIGHT);
 
@@ -810,18 +845,18 @@ static void game_draw_item_cards(void) {
         struct CardPaintScaleAngle _cpaint = card_paint_scale_angle(cdraw);
         float cw = CARD_WIDTH * _cpaint.scale * cz;
         float ch = CARD_HEIGHT * _cpaint.scale * cz;
+        int c_ed = game_consumable_edition(con);
+        card_draw_edition_begin(c_ed);
         graphics_set_texture(_tex, GRAPHICS_TEXTURE_FILTER_LINEAR);
         graphics_draw_rotated_quad(x - (cw - CARD_WIDTH) / 2.0f, y - (ch - CARD_HEIGHT) / 2.0f, cw, ch, _u, _v,
                                    TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT,
                                    graphics_color_with_alpha(COLOR_WHITE, cdraw->alpha), _cpaint.angle);
-        // #917: undiscovered consumable → '?' overdraw (tarot cell)
-        int q_idx = (con->type == ITEM_TYPE_TAROT)    ? con->tarot.type
-                    : (con->type == ITEM_TYPE_PLANET) ? con->planet.type
-                                                      : con->spectral.type;
-        if (game_item_is_undiscovered(con->type, q_idx))
-            game_draw_undiscovered_q(x - (cw - CARD_WIDTH) / 2.0f, y - (ch - CARD_HEIGHT) / 2.0f, cw, ch, _cpaint.angle,
-                                     con->type);
+        card_draw_edition_end(c_ed);
+        // #2868: only the collection grid replaces an undiscovered item with the
+        // shared '?' art. Owned cards are discovered by definition.
         graphics_set_no_texture();
+        card_draw_edition_overlay(cdraw, c_ed, x - (cw - CARD_WIDTH) / 2.0f, y - (ch - CARD_HEIGHT) / 2.0f, cw, ch,
+                                  _cpaint.angle);
 
         // #988 (§2.2, P1.1): focused consumable gets the reference focus
         // treatment — focused_ui white frame + USE/SELL button affordances +
@@ -880,8 +915,6 @@ void game_draw_ingame() {
 
             game_draw_item_cards(); // direct draw jokers/consumables (flat array, no tree IMAGE nodes)
         }
-        // Tag queue badge (top-right corner)
-        game_draw_tag_queue();
     }
 
     // Legacy draws overlaid for rich visuals (textures, gamepad icons, bevels)

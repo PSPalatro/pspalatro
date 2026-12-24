@@ -766,7 +766,11 @@ static void ui_draw_leaf(struct UINode *node) {
         // behind the button. Only nodes that opt in (shadow_offset > 0) draw it.
         if (node->shadow_offset > 0) {
             uint32_t sc = node->shadow_color ? node->shadow_color : 0x60000000;
-            if (g_tex_handles[TEX_ROUNDED_RECT] >= 0)
+            if (node->solid_round) {
+                float cr = node->corner_r > 0.0f ? node->corner_r : 5.0f;
+                graphics_draw_rounded_solid_quad_true(dx + node->shadow_offset, dy + node->shadow_offset, dw, dh, cr,
+                                                      sc);
+            } else if (g_tex_handles[TEX_ROUNDED_RECT] >= 0)
                 graphics_draw_9slice(g_tex_handles[TEX_ROUNDED_RECT], dx + node->shadow_offset,
                                      dy + node->shadow_offset, dw, dh, 4, sc);
             else
@@ -774,7 +778,15 @@ static void ui_draw_leaf(struct UINode *node) {
         }
         // Skip fill if no_fill set (baked PNG provides visual)
         bool draw_fill = !node->no_fill;
-        if (draw_fill) {
+        if (draw_fill && node->solid_round) {
+            // #2744: exact small radius on the true solid-quad path. The 9-slice
+            // textures carry a fixed 4 px slice and the fallback a fixed 5 px
+            // corner, either of which rounds a 2.1 px reference button too far.
+            float cr = node->corner_r > 0.0f ? node->corner_r : 5.0f;
+            if (node->focused)
+                graphics_draw_rounded_solid_quad_true(dx - 1, dy - 1, dw + 2, dh + 2, cr + 1.0f, COLOR_WHITE);
+            graphics_draw_rounded_solid_quad_true(dx, dy, dw, dh, cr, col);
+        } else if (draw_fill) {
             if (node->focused) {
                 // #2770: the focus cue is ONE hairline that hugs the control,
                 // drawn here so the control's own label and art still land on
@@ -826,8 +838,8 @@ static void ui_draw_leaf(struct UINode *node) {
         if (btn_text) {
             int f = (node->font_id >= 0) ? node->font_id : g_font_slots[FONT_ROLE_LARGE];
             float btw = graphics_get_text_advance(f, btn_text, node->text_size);
-            graphics_draw_text_center(f, btn_text, ui_text_center_x(node, dx, dw, btw), dy + dh / 2 + 1,
-                                      node->text_size, node->text_color);
+            graphics_draw_text_center(f, btn_text, ui_text_center_x(node, dx, dw, btw),
+                                      dy + dh / 2 + 1 + node->text_offset_y, node->text_size, node->text_color);
         }
     } else if (node->type == UI_LABEL) {
         const char *label_text = ui_resolve_text(node);

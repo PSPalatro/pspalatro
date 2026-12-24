@@ -11,7 +11,37 @@
 #include <stdint.h>
 #include <math.h>
 #include "global.h"
+#include "card_render.h"
+#include "undiscovered.h"
+#include "hover_feedback.h"
 void game_draw_focused_joker_hint(void);
+void game_draw_focused_consumable(struct ConsumableItem *con, float x, float y) {
+    (void)con;
+    (void)x;
+    (void)y;
+}
+static bool g_test_undiscovered;
+static int g_undiscovered_q_calls;
+bool game_item_is_undiscovered(int item_type, int type_index) {
+    (void)item_type;
+    (void)type_index;
+    return g_test_undiscovered;
+}
+void hover_feedback_enter(struct DrawObject *draw) {
+    (void)draw;
+}
+struct DrawObject *hover_feedback_focused_draw(int zone, int item) {
+    (void)zone;
+    (void)item;
+    return NULL;
+}
+bool hover_feedback_tick(int zone, int item) {
+    (void)zone;
+    (void)item;
+    return false;
+}
+void ui_cashout_draw(void) {
+}
 #include "ui.h"
 #include "ui/ui_screen.h" // run slot seam (#2381)
 #include "ui/ui_ids.h"
@@ -21,6 +51,31 @@ void game_draw_focused_joker_hint(void);
 
 void ui_build_run_ui(void);
 void ui_update_run_ui(void);
+void game_draw_ingame(void);
+
+/* #2875: the in-run owned joker row is a direct draw in screen/ingame.c, not
+ * game_draw_joker(). Record the shared edition helpers it must route through. */
+static int g_edition_begin_n, g_edition_end_n, g_edition_overlay_n;
+static int g_edition_begin_last, g_edition_end_last, g_edition_overlay_last;
+void card_draw_edition_begin(int edition) {
+    g_edition_begin_n++;
+    g_edition_begin_last = edition;
+}
+void card_draw_edition_end(int edition) {
+    g_edition_end_n++;
+    g_edition_end_last = edition;
+}
+void card_draw_edition_overlay(const struct DrawObject *draw, int edition, float x, float y, float w, float h,
+                               float angle) {
+    (void)draw;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    (void)angle;
+    g_edition_overlay_n++;
+    g_edition_overlay_last = edition;
+}
 
 /* #1280 seams: draw-path-only symbols the build/update paths never reach. */
 float g_current_speedup = 1.0f;
@@ -52,10 +107,11 @@ void game_draw_drop_shadow(float x, float y, float w, float h, float d, uint32_t
 }
 void game_draw_score_number(void) {
 }
+static int g_test_tile_tex = -1;
 void game_item_tile(int t, const void *d, int *tex, float *u, float *v, int *tw) {
     (void)t;
     (void)d;
-    *tex = -1;
+    *tex = g_test_tile_tex;
     *u = *v = 0.0f;
     *tw = 1;
 }
@@ -74,6 +130,7 @@ void game_draw_undiscovered_q(float x, float y, float w, float h, float angle, i
     (void)h;
     (void)angle;
     (void)cell;
+    g_undiscovered_q_calls++;
 }
 
 /* #2746: record rounded quads too — the hand band's shadow and the trays' fills
@@ -174,6 +231,33 @@ static bool node_contains(struct UINode *parent, struct UINode *target) {
             return true;
     }
     return false;
+}
+
+/* #2744: the rail's members are asserted from the real tree — parent type,
+ * label text and the Sort Hand caption's presence — not from build flags. */
+static struct UINode *node_parent(struct UINode *parent, struct UINode *target) {
+    if (!parent || !target)
+        return NULL;
+    for (int i = 0; i < parent->child_count; i++) {
+        if (parent->children[i] == target)
+            return parent;
+        struct UINode *p = node_parent(parent->children[i], target);
+        if (p)
+            return p;
+    }
+    return NULL;
+}
+static struct UINode *find_label_text(struct UINode *n, const char *text) {
+    if (!n)
+        return NULL;
+    if (n->type == UI_LABEL && n->text && strcmp(n->text, text) == 0)
+        return n;
+    for (int i = 0; i < n->child_count; i++) {
+        struct UINode *f = find_label_text(n->children[i], text);
+        if (f)
+            return f;
+    }
+    return NULL;
 }
 
 /* #2817: the in-run joker tooltip must actually be called. The shop rail always
@@ -283,22 +367,27 @@ int main(void) {
     CHECK(strcmp(jc->text, "3/5") == 0);
     CHECK(strcmp(cc->text, "1/2") == 0);
 
-    /* 4. Play/Discard disable with no selection. */
+    /* 4. Play/Discard disable with no selection (#2744: reference inactive #666,
+     * white ink — not the port's dim text). */
     g_game_state.scoring.selected_cards_count = 0;
     g_game_state.scoring.current_hands = 4;
     g_game_state.scoring.current_discards = 3;
     ui_update_run_ui();
     CHECK(play->focusable == false);
-    CHECK(play->color == COLOR_DARK_GREY_2);
+    CHECK(play->color == COLOR_RAIL_INACTIVE);
+    CHECK(play->text_color == COLOR_WHITE);
     CHECK(disc->focusable == false);
+    CHECK(disc->color == COLOR_RAIL_INACTIVE);
 
-    /* 5. Play/Discard enable with a selection. */
+    /* 5. Play/Discard enable with a selection: G.C.BLUE / G.C.RED, white ink. */
     g_game_state.scoring.selected_cards_count = 2;
     ui_update_run_ui();
     CHECK(play->focusable == true);
-    CHECK(play->color == COLOR_PLAY_GREEN);
+    CHECK(play->color == COLOR_RAIL_PLAY);
+    CHECK(play->text_color == COLOR_WHITE);
     CHECK(disc->focusable == true);
-    CHECK(disc->color == COLOR_DISCARD_RED);
+    CHECK(disc->color == COLOR_RAIL_DISCARD);
+    CHECK(disc->text_color == COLOR_WHITE);
 
     /* 6. Rebuild is idempotent (old tree destroyed, fresh counters). */
     g_game_state.jokers.joker_count = 0;
@@ -573,18 +662,102 @@ int main(void) {
                 CHECK(g_ig_round[i].color != COLOR_SHADOW_SOFT);
         }
 
-        static const int rail_ids[4] = {UI_ID_RAIL_PLAY, UI_ID_RAIL_SORT_RANK, UI_ID_RAIL_SORT_SUIT,
-                                        UI_ID_RAIL_DISCARD};
+        /* #2744: the rail is the reference create_UIBox_buttons() construction.
+         * Every member is checked from the real screen tree: root order, text,
+         * exact pixel geometry, the Sort Hand ZSTACK, and the painted colours. */
+        struct UINode *play = ui_find_by_id(root, UI_ID_RAIL_PLAY);
+        struct UINode *rank = ui_find_by_id(root, UI_ID_RAIL_SORT_RANK);
+        struct UINode *suit = ui_find_by_id(root, UI_ID_RAIL_SORT_SUIT);
+        struct UINode *discard = ui_find_by_id(root, UI_ID_RAIL_DISCARD);
+        CHECK(play && rank && suit && discard);
+        CHECK(strcmp(play->text, "Play Hand") == 0);
+        CHECK(strcmp(rank->text, "Rank") == 0);
+        CHECK(strcmp(suit->text, "Suit") == 0);
+        CHECK(strcmp(discard->text, "Discard") == 0);
+        CHECK(node_contains(rail, play) && node_contains(rail, rank) && node_contains(rail, suit) &&
+              node_contains(rail, discard));
+        CHECK(rail->child_count == 1); /* [bottom_rail hbox] */
+        struct UINode *row = rail->children[0];
+        CHECK(row && row->type == UI_HBOX && row->child_count == 3);
+        CHECK(row->children[0] == play && row->children[2] == discard);
+        struct UINode *sort_box = row->children[1];
+        CHECK(sort_box && sort_box->type == UI_ZSTACK && sort_box->variant.draw_func != NULL);
+        CHECK(sort_box->no_fill && fabsf(sort_box->corner_r - PANEL_RAIL_RADIUS) < 0.01f);
+        CHECK(node_contains(sort_box, rank) && node_contains(sort_box, suit));
+        CHECK(node_parent(rail, rank) == sort_box && node_parent(rail, suit) == sort_box);
+        struct UINode *caption = find_label_text(rail, "Sort Hand");
+        CHECK(caption && node_contains(sort_box, caption));
+        CHECK(caption->shadow_offset == 0.0f);
+        CHECK(fabsf(caption->w - PANEL_RAIL_SORT_ROW_W) < 0.01f);
+        CHECK(fabsf(caption->h - PANEL_RAIL_SORT_CAPTION_H) < 0.01f);
+
+        /* Pixel geometry from panel_rects.h: root centred in 53 at 178.713,
+         * 223.504; Play / Sort / Discard at 181.876 / 237.752 / 289.411,
+         * each 31.603 tall; Rank and Suit 18.977 × 14.760 inside Sort Hand. */
+        CHECK(fabsf(play->w - PANEL_RAIL_VERB_W) < 0.01f && fabsf(play->h - PANEL_RAIL_CHILD_H) < 0.01f);
+        CHECK(fabsf(discard->w - PANEL_RAIL_VERB_W) < 0.01f && fabsf(discard->h - PANEL_RAIL_CHILD_H) < 0.01f);
+        CHECK(fabsf(sort_box->w - PANEL_RAIL_SORT_W) < 0.01f && fabsf(sort_box->h - PANEL_RAIL_CHILD_H) < 0.01f);
+        CHECK(fabsf(rank->w - PANEL_RAIL_SORT_BUTTON_W) < 0.01f && fabsf(rank->h - PANEL_RAIL_SORT_BUTTON_H) < 0.01f);
+        CHECK(fabsf(suit->w - PANEL_RAIL_SORT_BUTTON_W) < 0.01f && fabsf(suit->h - PANEL_RAIL_SORT_BUTTON_H) < 0.01f);
+        float child_y = rail->y + PANEL_RAIL_PAD;
+        float sort_x = rail->x + PANEL_RAIL_PAD + PANEL_RAIL_VERB_W + PANEL_RAIL_GAP;
+        float discard_x = sort_x + PANEL_RAIL_SORT_W + PANEL_RAIL_GAP;
+        CHECK(fabsf(play->x - (rail->x + PANEL_RAIL_PAD)) < 0.01f && fabsf(play->y - child_y) < 0.01f);
+        CHECK(fabsf(sort_box->x - sort_x) < 0.01f && fabsf(sort_box->y - child_y) < 0.01f);
+        CHECK(fabsf(discard->x - discard_x) < 0.01f && fabsf(discard->y - child_y) < 0.01f);
+        CHECK(fabsf(rank->x - (sort_x + PANEL_RAIL_SORT_RANK_X)) < 0.01f);
+        CHECK(fabsf(suit->x - (sort_x + PANEL_RAIL_SORT_SUIT_X)) < 0.01f);
+        CHECK(fabsf(rank->y - (child_y + PANEL_RAIL_SORT_BUTTON_Y)) < 0.01f);
+        CHECK(fabsf(suit->y - (child_y + PANEL_RAIL_SORT_BUTTON_Y)) < 0.01f);
+
+        /* Button construction: exact small radius on the solid path, 30% shadow
+         * 1.58 px down, white ink, source text sizes; verbs top-aligned. */
+        struct UINode *all[4] = {play, rank, suit, discard};
         for (int i = 0; i < 4; i++) {
-            struct UINode *b = ui_find_by_id(root, rail_ids[i]);
-            CHECK(b != NULL);
-            CHECK(node_contains(rail, b)); /* a descendant of the rail band */
-            /* Laid out inside the band: 39 / 29 / 29 / 39 on a 6 px gutter,
-             * 18 tall (ingame.md §8, #2744). */
+            struct UINode *b = all[i];
+            CHECK(b->solid_round);
+            CHECK(fabsf(b->corner_r - PANEL_RAIL_RADIUS) < 0.01f);
+            CHECK(fabsf(b->shadow_offset - PANEL_RAIL_SHADOW) < 0.01f);
+            CHECK(b->shadow_color == COLOR_RAIL_SHADOW);
+            CHECK(b->text_color == COLOR_WHITE);
+            CHECK(b->emboss == 0.0f && b->border == 0);
             CHECK(panel_region_contains(UI_ID_PANEL_TABLE, b->x, b->y, b->w, b->h));
-            CHECK(fabsf(b->w - (i == 1 || i == 2 ? 29.0f : 39.0f)) < 0.01f);
-            CHECK(fabsf(b->h - 18.0f) < 0.01f);
         }
+        CHECK(fabsf(play->text_size - PANEL_RAIL_VERB_TEXT_SIZE) < 0.001f);
+        CHECK(fabsf(discard->text_size - PANEL_RAIL_VERB_TEXT_SIZE) < 0.001f);
+        CHECK(fabsf(rank->text_size - PANEL_RAIL_SORT_TEXT_SIZE) < 0.001f);
+        CHECK(fabsf(suit->text_size - PANEL_RAIL_SORT_TEXT_SIZE) < 0.001f);
+        CHECK(fabsf(play->text_offset_y - PANEL_RAIL_VERB_TEXT_DY) < 0.01f);
+        CHECK(fabsf(discard->text_offset_y - PANEL_RAIL_VERB_TEXT_DY) < 0.01f);
+        CHECK(rank->text_offset_y == 0.0f && suit->text_offset_y == 0.0f);
+
+        /* Paint the REAL rail: the sort box hook emits the dark fill, light
+         * outline and emboss; the four buttons emit their source fills and
+         * the 30% shadow copies. */
+        g_ig_round_n = 0;
+        ui_draw(rail);
+        int saw_outline = 0, saw_fill = 0, saw_emboss = 0, saw_play = 0, saw_discard = 0;
+        int saw_sort = 0, saw_shadow = 0;
+        for (int i = 0; i < g_ig_round_n; i++) {
+            uint32_t c = g_ig_round[i].color;
+            if (c == COLOR_RAIL_SORT_OUTLINE)
+                saw_outline++;
+            if (c == COLOR_RAIL_SORT_FILL)
+                saw_fill++;
+            if (c == COLOR_RAIL_SORT_EMBOSS)
+                saw_emboss++;
+            if (c == COLOR_RAIL_PLAY)
+                saw_play++;
+            if (c == COLOR_RAIL_DISCARD)
+                saw_discard++;
+            if (c == COLOR_RAIL_SORT)
+                saw_sort++;
+            if (c == COLOR_RAIL_SHADOW)
+                saw_shadow++;
+        }
+        CHECK(saw_outline == 1 && saw_fill == 1 && saw_emboss == 1);
+        CHECK(saw_play == 1 && saw_discard == 1 && saw_sort == 2);
+        CHECK(saw_shadow == 4); /* Play, Rank, Suit, Discard — the sort box has none */
     }
 
     /* ---- #2466: sidebar composition on the production frame. ---- */
@@ -597,8 +770,59 @@ int main(void) {
         CHECK(sidebar_composition_check(root, "ingame") == 0);
     }
 
-    printf("\n=== ALL INGAME SCREEN TESTS PASSED ===\n");
     test_focused_joker_hint_fires_only_on_jokers();
+
+    /* #2875: an owned Negative joker in the in-run tray must reach the shared
+     * edition draw path. It used to draw only the raw tile and a border, so
+     * Ectoplasm changing the edition left the card looking unchanged. */
+    {
+        g_game_state.stage_state.stage = GAME_STAGE_INGAME;
+        g_game_state.stage_state.sub_stage = GAME_SUBSTAGE_INGAME_PICK_HAND;
+        g_game_state.input_state.input_focused_zone = INPUT_FOCUSED_ZONE_HAND;
+        g_game_state.ui_anim.highlighted_item = 0;
+        g_game_state.jokers.joker_count = 1;
+        g_game_state.jokers.jokers[0].type = JOKER_TYPE_JOKER;
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_NEGATIVE;
+        g_game_state.jokers.jokers[0].draw.alpha = 1.0f;
+        g_game_state.jokers.jokers[0].draw.scale = 1.0f;
+        g_game_state.jokers.jokers[0].draw.juice_scale = 1.0f;
+        g_game_state.consumables.item_count = 0;
+        g_game_state.hand.card_count = 0;
+        g_game_state.hand_score_display.active = false;
+        g_test_tile_tex = 9;
+        g_edition_begin_n = g_edition_end_n = g_edition_overlay_n = 0;
+        g_edition_begin_last = g_edition_end_last = g_edition_overlay_last = -1;
+
+        game_draw_ingame();
+
+        CHECK(g_edition_begin_n == 1 && g_edition_begin_last == CARD_EDITION_NEGATIVE);
+        CHECK(g_edition_end_n == 1 && g_edition_end_last == CARD_EDITION_NEGATIVE);
+        CHECK(g_edition_overlay_n == 1 && g_edition_overlay_last == CARD_EDITION_NEGATIVE);
+
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_FOIL;
+        g_edition_begin_n = g_edition_end_n = g_edition_overlay_n = 0;
+        game_draw_ingame();
+        CHECK(g_edition_overlay_n == 1 && g_edition_overlay_last == CARD_EDITION_FOIL);
+
+        /* #2868: owned cards are discovered by definition; even with a stale
+         * collection bit the tray must not overdraw the undiscovered '?' card. */
+        g_game_state.jokers.jokers[0].edition = CARD_EDITION_BASE;
+        g_game_state.consumables.item_count = 1;
+        g_game_state.consumables.items[0].type = ITEM_TYPE_SPECTRAL;
+        g_game_state.consumables.items[0].spectral.type = SPECTRAL_TYPE_SOUL;
+        g_game_state.consumables.items[0].spectral.edition = CARD_EDITION_BASE;
+        g_game_state.consumables.items[0].spectral.draw.alpha = 1.0f;
+        g_game_state.consumables.items[0].spectral.draw.scale = 1.0f;
+        g_game_state.consumables.items[0].spectral.draw.juice_scale = 1.0f;
+        g_test_undiscovered = true;
+        g_undiscovered_q_calls = 0;
+        game_draw_ingame();
+        CHECK(g_undiscovered_q_calls == 0);
+        g_test_undiscovered = false;
+        g_test_tile_tex = -1;
+    }
+
+    printf("\n=== ALL INGAME SCREEN TESTS PASSED ===\n");
 
     return 0;
 }

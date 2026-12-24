@@ -7,8 +7,8 @@
 /* ═══ #823/#1000/#1058: per-card usage, joker stickers, per-card grid,
  * per-deck stake wins ═══════════════════════════════════════════════
  * Covers the key behaviours the stats feature depends on:
- *   1. v3 → v7 profile migration (usage/discovery/card-stats/deck-wins
- *      blocks zero-fill, v3 fields keep)
+ *   1. v5/v6 → v7/v8 profile migration (usage/discovery/card-stats/deck-wins
+ *      and voucher unlock blocks zero-fill; v3/v2 are outside the v8 window)
  *   2. seeded/challenge runs never pollute stat tracking
  *   3. joker-usage / consumable-use / joker-win recorders bump the right
  *      profile counters (and only when tracking is active)
@@ -18,7 +18,7 @@
 /* PROFILE_MAGIC / PROFILE_VERSION live in save_profile.c (not a header) —
  * mirror them for the old-format profile writer, like test_save_load.c does. */
 #define TEST_PROFILE_MAGIC 0x50524F00  // "PRO\0"
-#define TEST_PROFILE_VERSION 7
+#define TEST_PROFILE_VERSION 8
 
 static bool test_file_exists(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -74,50 +74,32 @@ static void test_version_constants(void)
      * #1058 adds the per-deck per-stake win matrix → v7.
      * SAVE_VERSION (run save, struct SaveData) is bumped only by an append to
      * its tail: v14 added the rng pair, #2751 added the per-blind states at
-     * v15, #2793 adds the checkpoint stage + shop snapshot at v16. Older saves
-     * stay loadable — save_struct_size() carries a boundary per version. */
-    assert(TEST_PROFILE_VERSION == 7);
-    assert(SAVE_VERSION == 16);
-    printf("  PASS: profile format v7, run save v16 (checkpoint stage + shop)");
+     * v15, #2793 adds the checkpoint stage + shop snapshot at v16, #2927
+     * appends the run-start deck size at v17, #2929 appends run usage /
+     * tarot accounting at v18, #2930 appends the unique-planet run mask at
+     * v19, #2931 appends the cumulative Ectoplasm hand-size counter at v20, and
+     * #2933 appends boss-use counters and Pillar ante flags at v21, and
+     * #2960 appends tag run counters and the Voucher Tag second voucher at v22.
+     * Older saves stay loadable — save_struct_size() carries a boundary per
+     * version. */
+    assert(TEST_PROFILE_VERSION == 8);
+    assert(SAVE_VERSION == 22);
+    printf("  PASS: profile format v8, run save v22 (tag counters + second voucher)");
 }
 
 /* ═══ v3 → v4 migration ═══════════════════════════════════════════════ */
 static void test_v3_profile_migration(void)
 {
+    /* At PROFILE_VERSION 8 the min-version window is 4 (8-4), so a v3
+     * profile is outside the supported window and resets. */
     write_v3_profile(0);
-    assert(profile_load(0) == 1);
-
-    /* v3 fields survive byte-identical */
-    assert(g_profiles[0].high_score_hand == 1234567.0);
-    assert(g_profiles[0].wins == 5);
-    assert(g_profiles[0].losses == 3);
-
-    /* the new usage block zero-fills (memset before memcpy) */
-    for (int i = 0; i < JOKER_TYPE_COUNT; i++) {
-        assert(g_profiles[0].joker_count[i] == 0);
-        assert(g_profiles[0].joker_sticker[i] == 0);
-    }
-    for (int i = 0; i < TAROT_TYPE_COUNT; i++)
-        assert(g_profiles[0].tarot_count[i] == 0);
-    for (int i = 0; i < PLANET_TYPE_COUNT; i++)
-        assert(g_profiles[0].planet_count[i] == 0);
-    for (int i = 0; i < SPECTRAL_TYPE_COUNT; i++)
-        assert(g_profiles[0].spectral_count[i] == 0);
-
-    /* v4 round-trip keeps recorded stats */
-    g_profiles[0].joker_count[3] = 7;
-    g_profiles[0].joker_sticker[3] = 4;
-    assert(profile_save(0) == 1);
-    memset(&g_profiles[0], 0, sizeof(struct Profile));
-    assert(profile_load(0) == 1);
-    assert(g_profiles[0].high_score_hand == 1234567.0);
-    assert(g_profiles[0].joker_count[3] == 7);
-    assert(g_profiles[0].joker_sticker[3] == 4);
-    printf("  PASS: v3 profile migrates — v3 fields kept, usage block zero-filled, v4 round-trips\n");
+    assert(profile_load(0) == 0);
+    printf("  PASS: v3 profile rejected outside min-version window (PROFILE_VERSION - 4 = %d)\n",
+           TEST_PROFILE_VERSION - 4);
 }
 
-/* v2 is now OUTSIDE the min-version window (PROFILE_VERSION - 4 = 3 with
- * PROFILE_VERSION 7) — profile_load must reject it and reset the slot. The
+/* v2 is outside the min-version window (PROFILE_VERSION - 4 = 4 with
+ * PROFILE_VERSION 8) — profile_load must reject it and reset the slot. The
  * pre-#823 v2→v4 path is superseded: the window policy deliberately keeps
  * only the last 4 formats (see psp-save-load skill §3.4). */
 static void test_v2_profile_rejected(void)
@@ -277,6 +259,65 @@ static void test_v6_profile_migration(void)
     assert(g_profiles[0].deck_stake_wins[0][0] == 2);
     assert(g_profiles[0].deck_stake_wins[3][5] == 0);
     printf("  PASS: v6 profile migrates — v6 fields kept, wins synthesized from max_stake, v7 round-trips\n");
+}
+
+/* ═══ v7 → v8 migration (#2932: voucher unlock counters + unlock mask) ══ */
+static void write_v7_profile(int slot) {
+    struct Profile p;
+    memset(&p, 0, sizeof(p));
+    p.high_score_hand = 77777.0;
+    p.wins = 4;
+    for (int d = 0; d < BACK_DECK_COUNT; d++)
+        p.max_stake[d] = -1;
+    p.max_stake[2] = 1;
+    p.deck_stake_wins[2][0] = 1;
+    p.deck_stake_wins[2][1] = 1;
+    size_t old_size = offsetof(struct Profile, shop_dollars_spent);
+    assert(old_size > offsetof(struct Profile, deck_stake_wins));
+    assert(old_size < sizeof(struct Profile));
+
+    char path[64];
+    snprintf(path, sizeof(path), "profile%d.dat", slot + 1);
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    uint32_t magic = TEST_PROFILE_MAGIC, ver = 7;
+    fwrite(&magic, 1, 4, f);
+    fwrite(&ver, 1, 4, f);
+    fwrite(&p, 1, old_size, f);
+    uint8_t cksum = test_xor_cksum((const uint8_t *)&magic, 4);
+    cksum ^= test_xor_cksum((const uint8_t *)&ver, 4);
+    cksum ^= test_xor_cksum((const uint8_t *)&p, old_size);
+    fwrite(&cksum, 1, 1, f);
+    fclose(f);
+}
+
+static void test_v7_profile_migration(void) {
+    reset_clean_state();
+    write_v7_profile(0);
+    assert(profile_load(0) == 1);
+    assert(g_profiles[0].high_score_hand == 77777.0);
+    assert(g_profiles[0].deck_stake_wins[2][1] == 1);
+    /* v8 block zero-fills */
+    assert(g_profiles[0].shop_dollars_spent == 0);
+    assert(g_profiles[0].shop_rerolls == 0);
+    assert(g_profiles[0].tarot_reading_used == 0);
+    assert(g_profiles[0].planetarium_used == 0);
+    assert(g_profiles[0].playing_cards_bought == 0);
+    assert(g_profiles[0].interest_cap_streak == 0);
+    assert(g_profiles[0].blank_redeems == 0);
+    assert(g_profiles[0].min_hand_size == 0);
+    assert(g_profiles[0].voucher_unlocks == 0);
+    /* v8 round-trip keeps the new voucher unlock fields */
+    g_profiles[0].shop_dollars_spent = 2500;
+    g_profiles[0].playing_cards_bought = 20;
+    g_profiles[0].voucher_unlocks = 0x0001u | 0x0080u;
+    assert(profile_save(0) == 1);
+    memset(&g_profiles[0], 0, sizeof(struct Profile));
+    assert(profile_load(0) == 1);
+    assert(g_profiles[0].shop_dollars_spent == 2500);
+    assert(g_profiles[0].playing_cards_bought == 20);
+    assert(g_profiles[0].voucher_unlocks == (0x0001u | 0x0080u));
+    printf("  PASS: v7 profile migrates — v8 voucher fields zero-fill and round-trip\n");
 }
 
 /* ═══ #1000: per-card recorders ══════════════════════════════════════ */
@@ -513,6 +554,7 @@ int main(void)
     test_v2_profile_rejected();
     test_v5_profile_migration();
     test_v6_profile_migration();
+    test_v7_profile_migration();
     test_seeded_suppression();
     test_challenge_suppression();
     test_stat_recording();

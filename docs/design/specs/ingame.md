@@ -139,38 +139,58 @@ tags: [ingame]
   hook, not a screen-level draw. The fan's shape is still `hand_layout_fan_slot()`
   (#2473); the draw reads it, it does not compute it.
 
-##### 5d. Bottom rail (action bar)
+##### 5d. Bottom rail (action bar) — reference construction (#2744, prototype B)
 
-> **Landed 22 Oct (#2562), reworked #2744.** The rail is the play area's (53) last band: the four buttons
-> are children of `UI_ID_PANEL_TABLE_RAIL`, **154 × 18, centred at 185,248**, six pixels above the
-> screen's bottom edge. No tray, no fill, no shadow — the buttons are the only chrome. The dock (54) that
-> held the bar is gone (`§8`). What follows is the rail this replaces (`v3852`, then #2562's dock bar).
+> **Landed 22 Oct (#2562), reworked #2744, rebuilt to the reference (#2744).** The rail is the
+> play area's (53) last band and a reconstruction of Balatro's `create_UIBox_buttons()`
+> (`functions/UI_definitions.lua:976-1014`), laid out with the reference's own units: the
+> 22 × 12.9-unit window fitted to 480 × 272 gives **1 unit = 272 / 12.9 = 21.0853 px**
+> (`engine/ui.lua:118-216`, `main.lua:280-303`). The dock (54) is still gone; the rail is a
+> band of 53, hidden for the whole scoring pass.
 
-- **Type:** `HBOX` — **buttons only**. Hands and discards live in the sidebar (`sidebar.md` §3); the
-  "Selected: N" line is drawn under the hand fan.
-- **Row:** `2 × 39 + 2 × 29 + 3 × 6 = 154` wide, `18` tall, at `185,248` (`PANEL_RAIL_X/Y/W/H`).
-- **No container:** `no_fill`, no corner, no shadow. The band's node is 2 px larger on each side so the
-  focus ring, which draws outside the focused button, is not clipped by the band's own scissor.
-- **Hidden while scoring:** the rail's row and the scoring hand's band overlap, so the whole pass has no
-  rail. That is a layout rule, not an animation detail.
+- **Root:** `7.90 × 1.7988u = 166.574 × 37.928 px` at **178.713, 223.504**, centred on the
+  play area (`PANEL_RAIL_X/Y/W/H`). Its bottom is 261.432, **10.57 px** above the screen edge
+  (the reference's 0.5012u spare below a 12.9u window). No outer tray: root padding
+  `0.15u = 3.163 px` is also the gap between the three children.
+- **Flow (left → right):** `Play Hand` (2.5u = 52.713 px) · 0.15u · `Sort Hand` container
+  (2.3u = 48.496 px) · 0.15u · `Discard` (2.5u = 52.713 px).
+- **Child height:** all three are `1.4988u = 31.603 px` tall, from 226.667 to 258.270. The sort
+  container is naturally taller than the verbs and the reference's `set_wh` stretches every
+  row child to it — so the verbs are stretched too, with their labels top-aligned at the
+  source's `0.3u = 6.326 px` padding.
+- **Sort Hand container:** `ZSTACK`, 48.496 × 31.603 at 237.752, 226.667. Its paint hook
+  draws the reference's `#22222222` fill, `1.5u`-at-TILESCALE outline (**1.581 px**,
+  `#ECEEF2` = white/JOKER_GREY 70/30) and `line_emboss=1` dark edge 1 px below; radius
+  `0.1u = 2.109 px`. Container has **no shadow** in the reference; its children do.
+  - caption `Sort Hand`: 44.279 × 6.300 at local 2.109, 2.109, `0.70f` BODY, white, no shadow.
+  - `Rank` at local 4.217, 12.626 and `Suit` at 25.302, 12.626: each **18.977 × 14.760**,
+    `0.325f` LARGE, white, centred.
+- **Shadows:** the four buttons (Play Hand, Rank, Suit, Discard; the container has none) get a
+  30% black shadow `1.5 / 20u = 1.581 px` below, with the same 2.109 px radius as the fill.
+- **Paint:** the buttons draw with `ui_button`'s `solid_round` path so the 2.1 px radius is the
+  true rounded quad, not the 9-slice 4 px slice or the 5 px fallback.
+- **Not ported from the reference:** its optional `G.SETTINGS.play_button_pos` swap of
+  Play/Discard ends. The port fixes the reference's default order.
 
-| Element | Type | Component variant | Color | Size | Notes |
-|---------|------|-------------------|-------|------|-------|
-| Play Hand | BUTTON | component-library.md §1 (primary button) | `COLOR_PLAY_GREEN` | 39×18 | userdata `83`, `UI_ID_RAIL_PLAY`, `text_size=0.7f`, disabled when no cards selected |
-| Sort Rank | BUTTON | component-library.md §1 (sort button) | `COLOR_GOLD` | 29×18 | userdata `81`, `UI_ID_RAIL_SORT_RANK`, `text_size=0.5f`, text `COLOR_TEXT_ON_GOLD` |
-| Sort Suit | BUTTON | component-library.md §1 (sort button) | `COLOR_GOLD` | 29×18 | userdata `82`, `UI_ID_RAIL_SORT_SUIT`, `text_size=0.5f`, text `COLOR_TEXT_ON_GOLD` |
-| Discard | BUTTON | component-library.md §1 (danger button) | `COLOR_DISCARD_RED` | 39×18 | userdata `84`, `UI_ID_RAIL_DISCARD`, `text_size=0.6f`, disabled when no cards selected |
+| Element | Type | Geometry (480 × 272) | Fill | Text | Notes |
+|---------|------|----------------------|------|------|-------|
+| Play Hand | BUTTON | 52.713 × 31.603 at 181.876, 226.667 | `COLOR_RAIL_PLAY` `#009DFF` (`G.C.BLUE`); `COLOR_RAIL_INACTIVE` `#666666` when disabled | `"Play Hand"`, `0.47f`, white, top-aligned `0.3u` | userdata `83`, `UI_ID_RAIL_PLAY`; enabled when selected > 0 and hands > 0 |
+| Rank | BUTTON | 18.977 × 14.760 at 241.969, 239.293 | `COLOR_RAIL_SORT` `#FDA200` (`G.C.ORANGE`) | `"Rank"`, `0.325f`, white | userdata `81`, `UI_ID_RAIL_SORT_RANK`; always active; CROSS sorts by rank |
+| Suit | BUTTON | 18.977 × 14.760 at 263.054, 239.293 | `COLOR_RAIL_SORT` `#FDA200` | `"Suit"`, `0.325f`, white | userdata `82`, `UI_ID_RAIL_SORT_SUIT`; always active; CROSS sorts by suit |
+| Discard | BUTTON | 52.713 × 31.603 at 289.411, 226.667 | `COLOR_RAIL_DISCARD` `#FE5F55` (`G.C.RED`); `COLOR_RAIL_INACTIVE` `#666666` when disabled | `"Discard"`, `0.47f`, white, top-aligned `0.3u` | userdata `84`, `UI_ID_RAIL_DISCARD`; enabled when selected > 0 and discards > 0 |
 
-All four carry `corner_r=4` and no border, so they read as fills rather than bevels. The labels fit at
-these widths: the body font is 6 px per glyph at size 1.0, so `DISCARD` at 0.6f is ~25 px inside a 39 px
-fill. The sizes are the owner's, dialled in `docs/design/wireframes/ingame-layout.html`.
+Disabled means `focusable=false` and the reference's `UI.BACKGROUND_INACTIVE` (`#666666`) fill;
+the ink stays white. Rank/Suit are actions, not a highlighted toggle: the port does not keep an
+"active" sort colour (the state variable `sort_criteria` still names the last sort performed).
+The choosing hand band moves up to **171..217** so the reference-fit root sits 0.3u below it
+(§8); the rail is hidden for the whole scoring pass because its row overlaps the scoring hand.
 
-#### 6. Tag queue badge (top-right corner)
-- **Type:** Direct draw (`game_draw_tag_queue()`)
-- **Position:** `x=SCREEN_WIDTH-5, y=5`, right-aligned
-- **Size per icon:** `18 × 18`, gap=2
-- **Max visible:** 5 tags; "+N" shown when >5
-- **Texture:** `TEX_TAGS` atlas (34×34 cells, 6×5 grid → `TAGS_TEX_COUNT=30`)
+#### 6. Collected tags (above the deck pile)
+- **Type:** Direct draw from `game_draw_deck()` (`src/draw_gameplay.c`). The old top-right `game_draw_tag_queue()` was a duplicate and was removed in #2964 — collected tags render in exactly one place.
+- **Position:** centred above the deck count, `y = PANEL_DECK_CARD_Y - 28`
+- **Size per icon:** `14 × 14`, gap=2; up to 8 (the queue cap)
+- **Texture:** `TEX_TAGS` atlas (34×34 cells, 6×5 grid → `TAGS_TEX_COUNT=30`), sampled through `tag_atlas_cell(type)` (reference `game.lua:230-253` positions, not enum order)
+- **Inspection (#2964):** UP from the focused DECK pile enters `INPUT_FOCUSED_ZONE_TAG`; LEFT/RIGHT cycles through collected tags, DOWN returns to DECK. The focused tag gets a white outline and `game_draw_tag_hint_at()` draws its name and description.
 
 ---
 
@@ -183,8 +203,9 @@ fill. The sizes are the owner's, dialled in `docs/design/wireframes/ingame-layou
 |--------|--------|
 | LEFT/RIGHT | Move focus across hand cards |
 | UP/DOWN (on card) | Toggle selection (add/remove from hand to play) |
-| UP/DOWN (on action bar) | Move focus between action buttons |
-| LEFT/RIGHT (on Sort) | Toggle Rank↔Suit mode |
+| UP/DOWN (on action bar) | UP returns to the hand; LEFT/RIGHT move along the rail |
+| LEFT/RIGHT (on rail) | Play Hand → Rank → Suit → Discard → Deck; LEFT reverses inside the rail (Discard → Suit → Rank → Play Hand, then sidebar); CROSS on Rank/Suit performs that sort |
+| UP/DOWN (on deck) | UP enters the collected-tag zone (`INPUT_FOCUSED_ZONE_TAG`) when tags are held; LEFT/RIGHT cycles tags; DOWN returns to the deck |
 | X / CROSS | Play selected hand (when `selected_cards_count > 0 && current_hands > 0`) |
 | Y / TRIANGLE | Discard selected cards (when `selected_cards_count > 0 && current_discards > 0`) |
 | L-trigger | Peek at draw deck (deck-info overlay) — from the hand and action-bar zones (`ingame_peek_deck_via_l_trigger`); the joker/consumable zones keep L for sell |
@@ -198,10 +219,12 @@ fill. The sizes are the owner's, dialled in `docs/design/wireframes/ingame-layou
 | `INPUT_FOCUSED_ZONE_HAND` | Cards in hand fan |
 | `INPUT_FOCUSED_ZONE_JOKERS` | Joker slots (future) |
 | `INPUT_FOCUSED_ZONE_CONSUMABLES` | Consumable slots (future) |
-| `INPUT_FOCUSED_ZONE_SORT` | Sort Rank / Sort Suit buttons |
-| `INPUT_FOCUSED_ZONE_PLAY` | Play Hand button |
-| `INPUT_FOCUSED_ZONE_DISCARD` | Discard button |
-| `INPUT_FOCUSED_ZONE_DECK` | Deck pile — reached with RIGHT from the rightmost hand card; CROSS opens the deck-info overlay (`game_input_update_deck`). This and L-trigger are the only peek paths — there is **no** "PEEK DECK" button |
+| `INPUT_FOCUSED_ZONE_SORT_HAND_RANK` | Sort Rank button |
+| `INPUT_FOCUSED_ZONE_SORT_HAND_SUIT` | Sort Suit button |
+| `INPUT_FOCUSED_ZONE_HAND_PLAY` | Play Hand button |
+| `INPUT_FOCUSED_ZONE_HAND_DISCARD` | Discard button |
+| `INPUT_FOCUSED_ZONE_DECK` | Deck pile — reached with RIGHT from the rightmost hand card; UP enters the collected-tag zone when tags exist; CROSS opens the deck-info overlay (`game_input_update_deck`). This and L-trigger are the only peek paths — there is **no** "PEEK DECK" button |
+| `INPUT_FOCUSED_ZONE_TAG` | Collected tags above the deck — LEFT/RIGHT cycles the queue (wraps), DOWN returns to DECK; shows the focused tag's name and description via `game_draw_tag_hint_at()` (`game_input_update_tag`, #2964) |
 
 ### Card interaction
 
@@ -269,7 +292,8 @@ drawn only while the hand has cards, and it does not move with the cards' select
 | **Background** | Green felt `COLOR_FELT_STANDARD` (`0xFF1B5E20`) — playzone only |
 | **Sidebar** | Dark charcoal `COLOR_SIDEBAR_BG` with PNG overlay backgrounds |
 | **Joker zone bg** | the shared `panel_shadow` — 0.20 black over the felt, no fill (#2746); `COLOR_ZONE_BG` now only fills the booster pack's strips |
-| **Bottom rail bg** | `COLOR_BOTTOM_RAIL_BG` (`0xCC0A1620`) — **no longer drawn** (#2562): the bar is 54's content and 54 draws the dock's own background; the constant is gone |
+| **Rail root (Play/Discard/Sort)** | transparent — no background behind the row; the five button fills and the Sort Hand container are the rail's chrome (#2744) |
+| **Sort Hand container** | `COLOR_RAIL_SORT_FILL` (`#22222222`), `COLOR_RAIL_SORT_OUTLINE` (`#ECEEF2`), `COLOR_RAIL_SORT_EMBOSS` (`#A5A7A9`); 1.581 px outline, 2.109 px radius, emboss 1 px below, no container shadow |
 | **CRT overlay** | Yes — `TEX_GEN_CRT_OVERLAY`, ~12% opacity |
 | **Vignette** | Yes — `TEX_BG_VIGNETTE` |
 
@@ -279,9 +303,10 @@ drawn only while the hand has cards, and it does not move with the cards' select
 |------|----------|-----|
 | Felt bg | `COLOR_FELT_STANDARD` | `0xFF1B5E20` |
 | Boss felt bg | `COLOR_FELT_BOSS` | `0xFF3A2E20` |
-| Play Hand btn | `COLOR_PLAY_GREEN` | `0xFF2E8B57` |
-| Discard btn | `COLOR_DISCARD_RED` | `0xFF8B2020` |
-| Sort btn (rail pills) | `0xCC8A6A4A` (literal) | sort-pill tint at `0xCC` alpha; nominal `COLOR_BUTTON_SORT` `0xFF4A6A8A` |
+| Play Hand btn | `COLOR_RAIL_PLAY` | `0xFF009DFF` (`G.C.BLUE`) |
+| Discard btn | `COLOR_RAIL_DISCARD` | `0xFFFE5F55` (`G.C.RED`) |
+| Sort Rank / Sort Suit btns | `COLOR_RAIL_SORT` | `0xFFFDA200` (`G.C.ORANGE`) |
+| Disabled Play / Discard | `COLOR_RAIL_INACTIVE` | `0xFF666666` (`G.C.UI.BACKGROUND_INACTIVE`) |
 | Selection outline | `COLOR_HAND_SEL_OUTLINE` | `0xFF4488FF` |
 | Gold outline (selected) | `COLOR_GOLD` | `0xFF20A5DA` |
 | Warning text | `COLOR_TEXT_WARNING` | `0xFFFF6666` |
@@ -326,7 +351,7 @@ drawn only while the hand has cards, and it does not move with the cards' select
 
 ### Files to modify
 - `src/screen/ingame.c` — tree build (`ui_build_run_ui`), data update (`ui_update_run_ui`), draw (`game_draw_ingame`)
-- `src/input/input_game.c` — hand card selection, sort toggle, play/discard dispatch
+- `src/input/input_game.c` — hand card selection, sort actions, play/discard dispatch, rail focus order
 - `src/draw_hints.c` — card popover (`game_draw_card_hint`)
 - `src/ui/sidebar.c` — sidebar data update walk
 
@@ -343,7 +368,8 @@ drawn only while the hand has cards, and it does not move with the cards' select
 - `draw_card(card)` — renders a single card with enhancements/editions
 - `game_item_tile(ITEM_TYPE_*, data, &tex, &u, &v, &tw)` — texture lookup
 - `ui_spring_update(&spring, dt)` — smooth hover/select spring animation
-- `game_draw_tag_queue()` — draws tag badges
+- `game_draw_deck()` — draws the deck pile plus the one collected-tag row above it (via `tag_atlas_cell()`)
+- `game_draw_tag_hint_at()` — tag name/description popup for the focused in-game tag or blind-select tag icon (#2964)
 
 ### Edge cases
 - **See:** edge-states.md section 4 (In-Game — no cards selected, 0 hands, 0 discards, ante 8)
@@ -351,19 +377,20 @@ drawn only while the hand has cards, and it does not move with the cards' select
 - Joker slots empty: show empty outlines (semi-transparent boxes)
 - Consumable slots empty: show empty outlines (semi-transparent boxes)
 - Boss blind variant: felt bg switches to `COLOR_FELT_BOSS`
-- Tag queue >5 tags: draw first 5 + "+N" indicator
 - Card popover: avoid drawing off-screen (flip to below-card if near top edge)
 
 ### Play/Discard disabled conditions
 - Play Hand disabled when `selected_cards_count == 0` or `current_hands == 0`
 - Discard disabled when `selected_cards_count == 0` or `current_discards == 0`
-- Disabled buttons: grey out using colour change + `focusable=false`
-- Sort Hand is a toggle (Rank/Suit mode); highlight active mode with brighter text
+- Disabled buttons: grey out using the reference's `#666666` fill and `focusable=false`; ink stays white
+- Rank and Suit are separate sort actions, not a highlighted toggle: both stay `#FDA200` with white ink;
+  the last `sort_criteria` is remembered for input, not painted as an active state (#2744)
 
 ## 8. The play area (21 Oct, folded #2744)
 
 **Design:** [panel-by-phase.html](../wireframes/panel-by-phase.html), then
-`docs/design/wireframes/ingame-layout.html` (the owner's dialled array). This replaces the two-zone split.
+`docs/design/wireframes/ingame-layout.html` (the owner's #2744 array). The rail's geometry was
+replaced in #2744 by the reference `create_UIBox_buttons()` construction (§5d, prototype B).
 
 **One region, four bands.** 53 spans the whole panel — `112,82 300×190` — and its header, scored row,
 hand and rail are bands inside it, all under one scissor. The old dock (54) is gone.
@@ -372,22 +399,25 @@ hand and rail are bands inside it, all under one scissor. The old dock (54) is g
 |---|---|---|---|
 | header | 112,82 300×52 | boss warning at 96/108 (when active); hand-type preview at 120..134 | the hand name at 96 |
 | scored row | 112,150 300×46 | empty | the played cards |
-| hand | 112,184 300×46 · 217..263 | the hand | the remaining hand, 33 px lower |
-| rail | 185,248 154×18 | the action bar | hidden |
+| hand | 112,171 300×46 · 217..263 | the hand | the remaining hand, 46 px lower |
+| rail | 178.713,223.504 166.574×37.928 | the action bar (§5d) | hidden |
 
 **Why the fold.** While a hand scores, the scored row and the remaining hand are on screen together. The
 hand's scoring band is `217..263`, which crosses the old `198/202` seam: inside 53 it would be clipped at
 238, and a 30 px dock cannot hold a 46 px card. One region holds both legally, so the dock's swap and its
 drop are retired.
 
-**The hand's two homes are derived.** Choosing: the empty scored band's bottom (180) plus the shadow's
-4 px pad. Scoring: the screen's bottom less the rail's 6 px inset, the 46 px card and the fan's 2.2 px
-centre drop. The hand travels between them in 18 frames, ease-out, down as the play is committed and back
-when the pass ends (`panel_hand_tick()`), and the shadow follows the band with `PANEL_SHADOW_PAD` on each
-side. The scored row is centred between the header's bottom and the scoring hand's shadow top.
+**The hand's two homes are derived.** Choosing: the reference-fit rail's top (223.504) less the
+reference's 0.3u (6.326) gap and the 46 px card = 171.178, floored to the 171 px band. Scoring: the
+screen's bottom less the 6 px scoring inset, the 46 px card and the fan's 2.2 px centre drop = 217.
+The hand travels between them in 18 frames, ease-out, down as the play is committed and back when the
+pass ends (`panel_hand_tick()`), and the shadow follows the band with `PANEL_SHADOW_PAD` on each side.
+The 4 px shadow pad plus the fan's 2.2 px rise puts the shadow at **167..223** while choosing and
+**213..269** while scoring; the scored row is centred between the header's bottom (134) and the
+scoring hand's shadow top (213).
 
-**The rail hides for the whole pass.** Its row (`248..266`) and the scoring hand's band overlap by 15 px,
-so hiding is structural, not cosmetic.
+**The rail hides for the whole pass.** Its row (`223.5..261.4`) and the scoring hand's band
+(`217..263`) overlap, so hiding is structural, not cosmetic.
 
 **There is no blind progress bar.** The play area carried a 200×8 fill at `y138`, centred on the
 table and tracking `score / blind_score` with a spring (its dark track went in #2746). The owner

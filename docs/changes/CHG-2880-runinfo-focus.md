@@ -7,7 +7,7 @@ tags: [runinfo,focus,ui]
 
 # CHG-2880-runinfo-focus
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2880
+Issue: https://github.com/scotthawes/PSP-latro/issues/2880
 Artefact (agreed): `docs/design/wireframes/runinfo-d1.html`
 
 ## Two changes

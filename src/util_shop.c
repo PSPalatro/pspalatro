@@ -4,6 +4,26 @@
 
 #include "global.h"
 
+// #2927: reference find_joker(name) matches raw ability.name and skips
+// debuffed jokers; blueprint compatibility is false for e.g. Astronomer.
+// Credit Card's bankrupt_at is removed while debuffed (card.lua:535).
+static bool shop_has_active_real_joker(int type) {
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        if (game_util_get_real_joker_type(i) == type && !game_util_is_joker_debuffed(&g_game_state.boss, i))
+            return true;
+    }
+    return false;
+}
+
+static int shop_active_real_joker_count(int type) {
+    int n = 0;
+    for (int i = 0; i < g_game_state.jokers.joker_count; i++) {
+        if (game_util_get_real_joker_type(i) == type && !game_util_is_joker_debuffed(&g_game_state.boss, i))
+            n++;
+    }
+    return n;
+}
+
 // ============================================================================
 // Slot availability
 // ============================================================================
@@ -50,35 +70,80 @@ bool shop_booster_item_avail(int i, void *ctx) { (void)ctx; return g_game_state.
 // Pricing
 // ============================================================================
 
+// #2929/#2932: Card:set_cost (card.lua:369-384). Defined before the buy
+// price helpers so every item type shares one formula, including the
+// Clearance Sale / Liquidation rounding and challenge inflation.
+static int shop_card_cost(int base_cost, int edition, bool rental);
+
 int game_util_get_joker_buy_price(struct Joker *joker)
 {
-    // #1009: rental jokers cost $1 in the shop — Lua forces cost = 1 at
-    // creation for rental cards (card.lua:381); C computes the price here
-    // (shared by display, affordability, and the buy coroutine).
-    // ponytail: flat $1 before sale/inflation modifiers — the Lua cost is
-    // baked in at creation, so discounts don't stack below it.
-    if (joker->rental) return 1;
-    int price = g_joker_types[joker->type].value;
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;  // Liquidation: 50% off
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;  // 25% off, round down
-    // Challenge: inflation
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
+    // #1009/#2932: Card:set_cost (card.lua:369-384) — base cost + edition
+    // extra + challenge inflation, then the Clearance Sale/Liquidation discount
+    // with the reference floor((base + extra + 0.5) * (100-discount)/100)
+    // rounding. A rental joker is forced to $1 after that (card.lua:381).
+    return shop_card_cost(g_joker_types[joker->type].value, joker->edition, joker->rental);
+}
+
+// #2929: Card:set_cost (card.lua:369-384) for sell prices.
+static int shop_edition_extra_cost(int edition) {
+    switch (edition) {
+    case CARD_EDITION_FOIL:
+        return 2;
+    case CARD_EDITION_HOLOGRAPHIC:
+        return 3;
+    case CARD_EDITION_POLYCHROME:
+        return 5;
+    case CARD_EDITION_NEGATIVE:
+        return 5;
+    default:
+        return 0;
     }
-    return price;
+}
+
+static int shop_discount_percent(void) {
+    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
+        return 50;
+    if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
+        return 25;
+    return 0;
+}
+
+// Reference cost = max(1, floor((base + extra_cost + 0.5)*(100-discount)/100)).
+static int shop_card_cost(int base_cost, int edition, bool rental) {
+    int extra_cost = shop_edition_extra_cost(edition);
+    if (g_game_state.modifiers.challenge_active)
+        extra_cost += g_game_state.modifiers.challenge_inflation_counter;
+    int cost = (base_cost + extra_cost) * 1000 + 500;
+    cost = cost * (100 - shop_discount_percent()) / 100000;
+    if (cost < 1)
+        cost = 1;
+    if (rental)
+        cost = 1;
+    return cost;
+}
+
+static int shop_sell_cost(int base_cost, int edition, int extra_value, bool rental) {
+    int cost = shop_card_cost(base_cost, edition, rental);
+    int half = cost / 2;
+    if (half < 1)
+        half = 1;
+    return half + extra_value;
 }
 
 int game_util_get_joker_sell_price(struct Joker *joker)
 {
-    return g_joker_types[joker->type].value / 2;
+    // #2927 reference set_cost (card.lua:382): max(1, floor(cost/2)).
+    // #2928: plus ability.extra_value (joker->value) from Egg / Gift Card.
+    // #2929: cost includes edition extra cost, rental, inflation and discount.
+    return shop_sell_cost(g_joker_types[joker->type].value, joker->edition, joker->value, joker->rental);
 }
 
 int game_util_get_booster_price(struct BoosterPack *booster)
 {
+    // #2927 reference set_cost (card.lua:380): Astronomer makes Celestial
+    // Packs free as well as Planet cards in the shop.
+    if (booster->type == BOOSTER_PACK_TYPE_CELESTIAL && shop_has_active_real_joker(JOKER_TYPE_ASTRONOMER))
+        return 0;
     int price = 0;
     switch(booster->size)
     {
@@ -92,62 +157,33 @@ int game_util_get_booster_price(struct BoosterPack *booster)
             price = 8;
             break;
     }
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;  // 50% off
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;
-    // Challenge: inflation
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
-    }
-    return price;
+    return shop_card_cost(price, CARD_EDITION_BASE, false);
 }
 
 int game_util_get_planet_buy_price(struct Planet *planet)
 {
-    (void)planet;
-    if (game_util_has_joker_type(JOKER_TYPE_ASTRONOMER)) return 0;
-    int price = 3;
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
-    }
-    return price;
+    if (shop_has_active_real_joker(JOKER_TYPE_ASTRONOMER))
+        return 0;
+    return shop_card_cost(3, planet->edition, false);
 }
 
 int game_util_get_planet_sell_price(struct Planet *planet)
 {
-    (void)planet;
-    return 1;
+    // #2929 reference set_cost: base planet cost 3, or 0 with Astronomer
+    // active (max(1, floor(cost/2)) + extra_value).
+    if (shop_has_active_real_joker(JOKER_TYPE_ASTRONOMER))
+        return 1 + planet->extra_value;
+    return shop_sell_cost(3, planet->edition, planet->extra_value, false);
 }
 
 int game_util_get_tarot_buy_price(struct Tarot *tarot)
 {
-    (void)tarot;
-    int price = 3;
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
-    }
-    return price;
+    return shop_card_cost(3, tarot->edition, false);
 }
 
 int game_util_get_tarot_sell_price(struct Tarot *tarot)
 {
-    (void)tarot;
-    return 1;
+    return shop_sell_cost(3, tarot->edition, tarot->extra_value, false);
 }
 
 // ============================================================================
@@ -245,90 +281,143 @@ static bool excluded_pred(int i, void *ctx)
     return true;
 }
 
-int game_util_get_new_joker_type(int excluded_joker_types[], int excluded_joker_types_count, bool only_commons)
-{
+// #2929: reference find_joker('Showman') (active real joker) lets used cards repeat.
+static bool shop_showman_active(void) {
+    return game_util_has_joker_type(JOKER_TYPE_SHOWMAN);
+}
+
+static bool shop_excluded(const int *excluded, int count, int type) {
+    for (int j = 0; j < count; j++)
+        if (excluded[j] == type)
+            return true;
+    return false;
+}
+
+static bool shop_deck_has_enhancement(int enhancement) {
+    for (int i = 0; i < g_game_state.full_deck.card_count; i++)
+        if (g_game_state.full_deck.cards[i]->enhancement == enhancement)
+            return true;
+    return false;
+}
+
+// Reference get_current_pool culls enhancement_gate Jokers until the matching
+// enhancement exists in G.playing_cards (common_events.lua:2012-2018).
+static bool shop_joker_enhancement_gate_ok(int type) {
+    switch (type) {
+    case JOKER_TYPE_STEEL_JOKER:
+        return shop_deck_has_enhancement(CARD_ENHANCEMENT_STEEL);
+    case JOKER_TYPE_STONE_JOKER:
+        return shop_deck_has_enhancement(CARD_ENHANCEMENT_STONE);
+    case JOKER_TYPE_LUCKY_CAT:
+        return shop_deck_has_enhancement(CARD_ENHANCEMENT_LUCKY);
+    case JOKER_TYPE_GOLDEN_TICKET:
+        return shop_deck_has_enhancement(CARD_ENHANCEMENT_GOLD);
+    case JOKER_TYPE_GLASS_JOKER:
+        return shop_deck_has_enhancement(CARD_ENHANCEMENT_GLASS);
+    default:
+        return true;
+    }
+}
+
+// #2931: reference get_current_pool with a fixed rarity pool (Wraith passes
+// _rarity = 0.99 -> Rare; The Soul passes legendary=true -> rarity 4). It
+// culls live used_jokers unless Showman owns, respects challenge bans and
+// enhancement gates, allows legendaries past the unlocked=false table gate
+// (common_events.lua:1987-2024), and falls back to j_joker when empty.
+int game_util_get_new_joker_type_of_rarity(int rarity, int excluded_joker_types[], int excluded_joker_types_count) {
+    game_refresh_used_masks();
+    int possible_jokers[JOKER_TYPE_COUNT];
+    int possible_joker_count = 0;
+
+    const bool showman = shop_showman_active();
+    for (int i = 0; i < JOKER_TYPE_COUNT; i++) {
+        if (!g_joker_types[i].enabled) continue;
+        if (g_joker_types[i].rarity != JOKER_RARITY_LEGENDARY && !game_joker_unlocked(i))
+            continue;
+        if (!shop_joker_enhancement_gate_ok(i))
+            continue;
+
+        if (challenge_is_banned(0, i)) continue;
+
+        if (!showman) {
+            if (g_game_state.used_joker_mask[i / 32] & (1u << (i % 32)))
+                continue;
+            if (shop_excluded(excluded_joker_types, excluded_joker_types_count, i))
+                continue;
+        }
+
+        if (g_joker_types[i].rarity == rarity)
+            possible_jokers[possible_joker_count++] = i;
+    }
+
+    if (possible_joker_count == 0)
+        return JOKER_TYPE_JOKER;
+    return possible_jokers[game_util_rand(0, possible_joker_count - 1)];
+}
+
+int game_util_get_new_joker_type(int excluded_joker_types[], int excluded_joker_types_count, bool only_commons) {
     // Odds:
     // Common Joker:    70%
     // Uncommon Joker:  25%
     // Rare Joker:       5%
-
-    int possible_jokers[200];
-    int possible_joker_count = 0;
-
     int rarity = JOKER_RARITY_COMMON;
-    if (!only_commons)
-    {
+    if (!only_commons) {
         rarity = JOKER_RARITY_RARE;
         int r = game_util_rand(0, 99);
-        if (r < GAME_CHANCE_COMMON_JOKER) { rarity = JOKER_RARITY_COMMON; }
-        else if (r < (GAME_CHANCE_COMMON_JOKER + GAME_CHANCE_UNCOMMON_JOKER)) { rarity = JOKER_RARITY_UNCOMMON; }
-    }
-
-    bool skip = false;
-    for (int i = 0; i < JOKER_TYPE_COUNT; i++)
-    {
-        // #824: locked jokers (unlock_condition not yet met) never appear.
-        if (!g_joker_types[i].enabled) continue;
-        if (!game_joker_unlocked(i)) continue;
-
-        // Challenge: banned jokers
-        if (challenge_is_banned(0, i)) continue;
-
-        if (g_joker_types[i].rarity == rarity)
-        {
-            skip = false;
-
-            for (int j = 0; j < excluded_joker_types_count; j++)
-            {
-                if (excluded_joker_types[j] == i)
-                {
-                    skip = true;
-                    break;
-                }
-            }
-
-            if (!skip)
-            {
-                possible_jokers[possible_joker_count] = i;
-                possible_joker_count++;
-            }
+        if (r < GAME_CHANCE_COMMON_JOKER) {
+            rarity = JOKER_RARITY_COMMON;
+        } else if (r < (GAME_CHANCE_COMMON_JOKER + GAME_CHANCE_UNCOMMON_JOKER)) {
+            rarity = JOKER_RARITY_UNCOMMON;
         }
     }
+    return game_util_get_new_joker_type_of_rarity(rarity, excluded_joker_types, excluded_joker_types_count);
+}
 
-    if (possible_joker_count == 0)
-    {
-        for (int i = 0; i < JOKER_TYPE_COUNT; i++)
-        {
-            if (g_joker_types[i].enabled && game_joker_unlocked(i) && g_joker_types[i].rarity == rarity)
-            {
-                possible_jokers[possible_joker_count] = i;
-                possible_joker_count++;
-            }
+int game_util_get_new_tarot_type(int excluded_tarot_types[], int excluded_tarot_types_count) {
+    game_refresh_used_masks();
+    int possible[TAROT_TYPE_COUNT];
+    int count = 0;
+    const bool showman = shop_showman_active();
+    for (int i = 0; i < TAROT_TYPE_COUNT; i++) {
+        if (!showman) {
+            if (g_game_state.used_tarot_mask & (1u << i))
+                continue;
+            if (shop_excluded(excluded_tarot_types, excluded_tarot_types_count, i))
+                continue;
         }
+        possible[count++] = i;
     }
-    if (possible_joker_count == 0) return 0;
-
-    return possible_jokers[game_util_rand(0, possible_joker_count - 1)];
-}
-
-int game_util_get_new_tarot_type(int excluded_tarot_types[], int excluded_tarot_types_count)
-{
-    ExcludedCtx ctx = { excluded_tarot_types, excluded_tarot_types_count };
-    return game_util_pick_random_filtered(TAROT_TYPE_COUNT, excluded_pred, &ctx);
-}
-
-static bool planet_pred(int i, void *ctx)
-{
-    if (!g_game_state.flush_five_enabled && i == PLANET_TYPE_ERIS) return false;
-    if (!g_game_state.flush_house_enabled && i == PLANET_TYPE_CERES) return false;
-    if (!g_game_state.five_of_a_kind_enabled && i == PLANET_TYPE_PLANET_X) return false;
-    return excluded_pred(i, ctx);
+    // Reference get_current_pool fallback: Tarot/Tarot_Planet -> c_strength.
+    if (count == 0)
+        return TAROT_TYPE_STRENGTH;
+    return possible[game_util_rand(0, count - 1)];
 }
 
 int game_util_get_new_planet_type(int excluded_planet_types[], int excluded_planet_types_count)
 {
-    ExcludedCtx ctx = { excluded_planet_types, excluded_planet_types_count };
-    return game_util_pick_random_filtered(PLANET_TYPE_COUNT, planet_pred, &ctx);
+    game_refresh_used_masks();
+    int possible[PLANET_TYPE_COUNT];
+    int count = 0;
+    const bool showman = shop_showman_active();
+    for (int i = 0; i < PLANET_TYPE_COUNT; i++) {
+        if (!g_game_state.flush_five_enabled && i == PLANET_TYPE_ERIS)
+            continue;
+        if (!g_game_state.flush_house_enabled && i == PLANET_TYPE_CERES)
+            continue;
+        if (!g_game_state.five_of_a_kind_enabled && i == PLANET_TYPE_PLANET_X)
+            continue;
+        if (!showman) {
+            if (g_game_state.used_planet_mask & (1u << i))
+                continue;
+            if (shop_excluded(excluded_planet_types, excluded_planet_types_count, i))
+                continue;
+        }
+        possible[count++] = i;
+    }
+    // Reference get_current_pool fallback: Planet -> c_pluto.
+    if (count == 0)
+        return PLANET_TYPE_PLUTO;
+    return possible[game_util_rand(0, count - 1)];
 }
 
 int game_util_get_new_spectral_type(int excluded_spectral_types[], int excluded_spectral_types_count)
@@ -354,7 +443,11 @@ int game_util_get_reroll_cost(void) {
     if (chaos_count >= (g_game_state.shop.rerolls + 1))
         return 0;
 
-    int cost = g_game_state.shop.rerolls + g_game_state.shop.reroll_cost;
+    // Reference calculate_reroll_cost (common_events.lua:2263-2269): D6 Tag
+    // makes this shop's rerolls start at $0 and escalate from 0 (0,1,2,…),
+    // not just a free first reroll at the normal $5 base.
+    int base = g_game_state.modifiers.d6_free_reroll ? 0 : g_game_state.shop.reroll_cost;
+    int cost = g_game_state.shop.rerolls + base;
     // Challenge: inflation
     if (g_game_state.modifiers.challenge_active)
     {
@@ -366,9 +459,12 @@ int game_util_get_reroll_cost(void) {
 
 bool game_util_can_buy(float price)
 {
-    if (game_util_has_joker_type(JOKER_TYPE_CREDIT_CARD))
-    {
-        return g_game_state.economy.wealth - price >= -20;
+    // #2927 reference add_to_deck/remove_from_deck (card.lua:593-595,
+    // 655-657): each Credit Card copy lowers bankrupt_at by 20, so copies
+    // stack. No copy = normal wealth >= price rule.
+    int credit_cards = shop_active_real_joker_count(JOKER_TYPE_CREDIT_CARD);
+    if (credit_cards > 0) {
+        return g_game_state.economy.wealth - price >= -20 * credit_cards;
     }
 
     return g_game_state.economy.wealth >= price;
@@ -504,12 +600,19 @@ static double shop_edition_rate(void) {
 }
 
 static int shop_roll_edition(double mod, bool allow_negative) {
-    const double rate = shop_edition_rate() * mod;
+    // #2932: common_events.lua:2069-2077 — Hone/Glow Up's edition_rate scales
+    // only Polychrome/Holographic/Foil; the Negative threshold uses the raw
+    // caller multiplier (0.003*mod), so Negative stays 0.3% under both.
+    const double rate = shop_edition_rate();
     double q = (double)random_int(0, 99999) / 100000.0;
-    if (allow_negative && q < 0.003 * rate) return CARD_EDITION_NEGATIVE;
-    if (q < 0.006 * rate) return CARD_EDITION_POLYCHROME;
-    if (q < 0.020 * rate) return CARD_EDITION_HOLOGRAPHIC;
-    if (q < 0.040 * rate) return CARD_EDITION_FOIL;
+    if (allow_negative && q < 0.003 * mod)
+        return CARD_EDITION_NEGATIVE;
+    if (q < 0.006 * rate * mod)
+        return CARD_EDITION_POLYCHROME;
+    if (q < 0.020 * rate * mod)
+        return CARD_EDITION_HOLOGRAPHIC;
+    if (q < 0.040 * rate * mod)
+        return CARD_EDITION_FOIL;
     return CARD_EDITION_BASE;
 }
 
@@ -534,29 +637,17 @@ int game_util_get_random_booster_card_edition(void) {
 
 int game_util_get_spectral_buy_price(void)
 {
-    int price = 4;
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
-    }
-    return price;
+    return shop_card_cost(4, CARD_EDITION_BASE, false);
+}
+
+// #2932: a shop playing card has base_cost 1 (c_base / Enhanced centers carry
+// no cost; card.lua:335) plus its edition surcharge, discounted and rounded by
+// Card:set_cost.
+int game_util_get_card_buy_price(const struct Card *card) {
+    int edition = card ? card->edition : CARD_EDITION_BASE;
+    return shop_card_cost(1, edition, false);
 }
 
 int game_util_get_voucher_price(void) {
-    int price = g_voucher_types[g_game_state.shop.voucher_type].cost;
-    if (VOUCHER_HAS_PLUS(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price / 2;
-    else if (g_game_state.modifiers.voucher_flags & VOUCHER_FLAG(VOUCHER_TYPE_CLEARANCE_SALE))
-        price = price * 3 / 4;
-    if (g_game_state.modifiers.challenge_active)
-    {
-        int inf = g_game_state.modifiers.challenge_inflation_counter;
-        if (inf > 0) { price = price * (10 + inf) / 10; if (price < 1) price = 1; }
-    }
-    return price;
+    return shop_card_cost(g_voucher_types[g_game_state.shop.voucher_type].cost, CARD_EDITION_BASE, false);
 }

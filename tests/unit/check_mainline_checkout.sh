@@ -62,7 +62,7 @@ run_guard() { # <repo> [args...]
 
 # The canonical repo, so the "not the canonical repository" note stays out of the way unless a
 # case is about it.
-add_canonical_origin() { git -C "$1" remote add origin https://github.com/PSPalatro/pspalatro.git; }
+add_canonical_origin() { git -C "$1" remote add origin https://github.com/scotthawes/PSP-latro.git; }
 
 # mainline_commit <repo> — the commit a fixture put on the line, for building the remote ref.
 line_commit() { git -C "$1" rev-parse refs/heads/main; }

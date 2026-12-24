@@ -1,7 +1,7 @@
 TARGET = font_test
 OBJS = font_test.o
 
-PSPSDK = $(HOME)/pspdev/psp/sdk
+PSPSDK = /Users/Scott/pspdev/psp/sdk
 CFLAGS = -I$(PSPSDK)/include -G0 -O2 -Wall -D_PSP_FW_VERSION=600
 LIBS = -lpspgum -lpspgu -lm -lpspaudio -lpspdisplay -lpspctrl -lpspge -lpspsdk
 

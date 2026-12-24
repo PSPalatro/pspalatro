@@ -2,6 +2,11 @@
 
 This repo is a limited fan recreation of **Balatro** for Sony's **PSP**. It ports LÖVE (Lua) game code to native C using the PSPSDK toolchain.
 
+## Quick start
+
+- After edits: `make edit-gate` — incremental build plus the host suites this diff links.
+- Full suite: `make test` — all host suites and the check phase.
+
 ## See also
 
 - Documentation map: `docs/README.md` (every document with its status; `make check-docs` enforces it)
@@ -11,6 +16,7 @@ This repo is a limited fan recreation of **Balatro** for Sony's **PSP**. It port
 - Project references: `docs/project/REFERENCES.md` (architecture, type definitions, porting)
 - Visual, feel or texture work: agree the artefact in `docs/design/wireframes/` first — build
   follows a row whose status is **agreed** (`scripts/verify-design-artefact.sh --issue <n>`)
+- Optional crash/error/parity classifiers (Laya/JEV): `docs/classifier.md`, `docs/jev-integration.md`
 
 ## Delegation
 
@@ -32,86 +38,6 @@ This repo is a limited fan recreation of **Balatro** for Sony's **PSP**. It port
 Deterministic workflows → scripts, not AI loops. If a script exists for a task, output a JSON payload and call the script. No file reads, no fixer delegation for deterministic work.
 
 **Script-Escalation Rule:** If script reports FAILED, make ONE strategic decision. Do not re-run same script with same parameters.
-
-## JEV Classification (TypeSafe)
-
-**Use JEV for classification tasks.** JEV = TypeFast's System One model. Typed decisions, no hallucinations, 70ms, $0.00002/call. Output FREE.
-
-**When to use JEV:**
-- Classify crash logs → `choice` (oom, segfault, assert, graphics, input)
-- Detect bugs in code → `noul` (has_bug: true/false)
-- Prioritize issues → `choice` (p0, p1, p2, p3)
-- Route tasks → `choice` (build, plan, explore)
-- Score quality → `score` (poor, okay, good, excellent)
-
-**When NOT to use JEV:**
-- Generate code → use LLM
-- Write explanations → use LLM
-- Complex reasoning → use LLM
-
-**Cascade pattern:**
-```
-Task → JEV (classify, 70ms) → Code (route) → LLM (only if needed)
-```
-
-**Example:**
-```python
-from typesafe_sdk import Choice, Noul, Score, TypeSafeClient
-
-client = TypeSafeClient()
-response = client.system_one(
-    state=crash_log,
-    questions={
-        "crash_type": Choice(criteria={"oom": "...", "segfault": "...", ...}),
-        "severity": Score(criteria=["trivial", "minor", "major", "critical"]),
-    }
-)
-# JEV classifies, code routes, LLM only handles complex cases
-```
-
-**API key:** `export TYPESAFE_API_KEY="sk-..."`
-
-## Unified Classifier (Laya + JEV)
-
-**Tool:** `scripts/classifier.py` — unified classifier with two backends:
-
-| Backend | Latency | Cost | Best for |
-|---------|---------|------|----------|
-| **Laya** | ~200ms | Free (local) | Crash triage, errors, offline |
-| **JEV** | 70ms | $0.00002/call | Parity checks, complex reasoning |
-
-**Unified API:**
-```python
-from scripts.classifier import Classifier
-
-clf = Classifier(backend="auto")  # Laya → JEV fallback
-
-# Crash triage
-clf.classify_crash("Segfault at 0x08804000")
-
-# Build error
-clf.classify_error("undefined reference to 'foo'")
-
-# Test failure
-clf.classify_test_failure("FAIL test_shuffle: assertion failed")
-
-# Parity check (Lua ↔ C)
-clf.classify_parity(lua_code, c_code)
-
-# OCR text
-clf.classify_image_text(ocr_text, "screenshot.png")
-
-# File-based
-clf.classify_crash_file("crash.log")
-```
-
-**CLI:**
-```bash
-python scripts/classifier.py --backend auto --type crash "Segfault at 0x08804000" --json
-python scripts/classifier.py --backend jev --type parity lua_ref.lua c_port.c --json
-```
-
-**See also:** `docs/classifier.md`, `docs/jev-integration.md`
 
 ## Documentation Is Canonical
 
@@ -187,7 +113,7 @@ why the full suite is release-only.
 | Command | When | Cost | What it proves |
 |---|---|---|---|
 | `make edit-gate` | after every edit | seconds warm | the tree compiles and the host suites this diff links still pass |
-| `make landing-gate` | once, when work leaves your hands | minutes | the diff did not move a rendered screen, and the game still boots |
+| `make landing-gate` | once, when work leaves your hands | minutes | the game still boots (and pixels when the baseline is live; use `LANDING_GATE_ARGS=--no-pixels` while #2585 is frozen) |
 | `make release-gate` | only to cut a distributed PBP | ~25 min | the whole tree, the whole suite, the whole pixel set, cppcheck |
 
 - **After an edit, run `make edit-gate`.** It builds incrementally and runs only
@@ -199,11 +125,18 @@ why the full suite is release-only.
 - **Exit 124 means the budget ran out** (`--budget`, default 60 s). The gate tells
   you how many suites of the total it managed. That is not a pass.
 - **Do not run the full suite per edit.** `make test` is 4–7 min and
-  `make pre-merge-check` is 25+; both were retired from the edit path on purpose.
-  `make pre-merge-check` and `make pre-merge-fast` now fail loudly and name their
-  replacements.
+  the retired pre-merge gate is 25+; both were retired from the edit path on purpose.
+  The retired pre-merge targets now fail loudly and name their replacements.
 - **`make verify` is the landing gate.** Passing `VERIFY_ARGS` still runs
   `scripts/verify-loop.sh` verbatim.
+- **The pixel golden baseline is frozen / known-red (#2585).** `make golden-status`
+  (runtime-free, <1 s) reports all 25 anchors stale, 309–792 commits behind
+  `origin/main`; a full `golden-sweep` matches 0/25 and is not a branch verdict.
+  Do not run a full sweep or treat a pixel mismatch as a regression while this is
+  the state. For handoff, use `make landing-gate LANDING_GATE_ARGS=--no-pixels` so
+  the cold-boot markers and CI state still judge the tree without forcing the
+  frozen pixel tier. A deliberate all-25 refresh is the only way back to pixel
+  gating; see `tests/integration/golden/README.md` §Baseline status.
 - **Goldens are diff-scoped, not swept.** `make golden-scope` (0.1 s) prints the
   screens this diff can move; `make golden-fast` compares those and
   `make golden-update` records those — both derive the set themselves. A full
@@ -215,17 +148,23 @@ why the full suite is release-only.
   off), so a PR shows zero checks and always will. An empty check list means
   *nothing was judged* — never "pending", never "green". The gate you can cite is
   the local one you ran.
+- **Known pre-existing red:** `test_subpage_chrome` fails on `main` at
+  `headers == 5` (`test_subpage_chrome.c:272`), and `check_golden_fixtures.py`
+  reports `src/booster_row.h` as belonging to no golden bucket; neither is a new
+  regression. The pre-commit fast lane is expected to pass; if it reports a
+  missing `semgrep`, the lane skips that step with a warning while still
+  enforcing the `src/main.c` gate.
 
 ### When a document says something else
 
-`CONTRIBUTING.md` and `docs/project/WORKFLOWS.md` used to mandate `make pre-merge-check` or `make test` per change. They were
+`CONTRIBUTING.md` and `docs/project/WORKFLOWS.md` used to mandate the old pre-merge gate or `make test` per change. They were
 rewritten in #2573. If you find another line that says to run the full gate per
 edit, fix it there rather than following it — the corpus is one document, and a
 second instruction is what produced the hours.
 
 ## Landed
 
-**A turn's work is landed when three artifacts exist: a commit, a pull request, and a gate exit code of 0** — the commit on a pushed branch (`scripts/verify-push.sh` reads the ref back), the PR that names the issue, and `make landing-gate` exiting 0 on that exact tree. **A completion message is not evidence:** two agents ended turns with the work not landed, one leaving an uncommitted tree and one dying mid-write, and both were caught only by reading the commits, the PRs and the gate logs. If you are the orchestrator, check the artifacts before believing a report; if you are the implementer, do not report done until they exist.
+**A turn's work is landed when three artifacts exist: a commit, a pull request, and a gate exit code of 0** — the commit on a pushed branch (`scripts/verify-push.sh` reads the ref back), the PR that names the issue, and the active handoff gate exiting 0 on that exact tree. While the pixel baseline is frozen (#2585), that handoff gate is `make landing-gate LANDING_GATE_ARGS=--no-pixels` (cold-boot markers + CI state) plus `make edit-gate`; once the baseline is refreshed, `make landing-gate` (pixels + boot) is required again. **A completion message is not evidence:** two agents ended turns with the work not landed, one leaving an uncommitted tree and one dying mid-write, and both were caught only by reading the commits, the PRs and the gate logs. If you are the orchestrator, check the artifacts before believing a report; if you are the implementer, do not report done until they exist.
 
 ## Issue Closure
 
@@ -264,7 +203,7 @@ The project version is an **incrementing build number**, not a semver tag. `v0.1
 - **`make version`** prints the whole identity — build number, display tag, commit, build string (e.g. `v2492_f14227d6`) — and fails if the checkout has no readable git history.
 - **The number reaches the build through the Makefile**, not the source: `VERSION_BASE` → `VERSION_TAG` → `PSP_EBOOT_TITLE = PSPalatro $(VERSION_TAG)`, so a launched EBOOT identifies itself on the splash and the menu.
 - **Every session knows its number without doing anything**: each worktree derives its own count from its own history, so nobody has to remember to bump before landing. A skipped bump was invisible (nothing went red) — that failure mode is gone.
-- Nothing else pins a version: the screen goldens compare `sha256` of a dumped frame and record `game_build` as provenance. Note the menu and splash draw the version label *into* that frame, so a changed number changes those two goldens — regenerate them (`make golden-update`) when a golden run follows a number change. The main menu also draws a compile-time `__DATE__ __TIME__` stamp (not stored in git), so rebuilding the same commit still reads differently on screen. Each golden also carries the **anchor** it was recorded against, and `tests/unit/check_golden_fixtures.py` judges that anchor on every run and prints its age: the commit must exist here and be reachable from the integration line, so a golden recorded on a line the repo does not build from fails without a runtime, and a stale anchor is a number in the gate rather than a silence (#1534). Re-record with `make golden-update`, which derives its scope (see **Goldens** above); to name a set by hand use `GOLDEN_UPDATE_ARGS='--screens "<screen>:<RENDER_TEST_SCREEN>"'` — the recipe forwards `GOLDEN_UPDATE_ARGS`, so a trailing `GOLDEN_SCREENS=` assignment is ignored (#1602).
+- Nothing else pins a version: the screen goldens compare `sha256` of a dumped frame and record `game_build` as provenance. Note the menu and splash draw the version label *into* that frame, so a changed number moves exactly two goldens — `menu` (`menu:0`) and `title` (`title:4`); re-record only those with `make golden-update GOLDEN_UPDATE_ARGS='--screens "menu:0 title:4"'` when a golden run follows a number change (after reading the frozen-baseline status above; the screen map, shared-infra closure and scope rules are in `tests/integration/golden/README.md`). Under `FRAMEBUFFER_DUMP` the menu replaces the compile-time `__DATE__ __TIME__` stamp with the fixed placeholder `00:00:00`; shipping builds keep the real timestamp. Each golden also carries the **anchor** it was recorded against, and `tests/unit/check_golden_fixtures.py` judges that anchor on every run and prints its age: the commit must exist here and be reachable from the integration line, so a golden recorded on a line the repo does not build from fails without a runtime, and a stale anchor is a number in the gate rather than a silence (#1534). Re-record with `make golden-update`, which derives its scope (see **Goldens** above); to name a set by hand use `GOLDEN_UPDATE_ARGS='--screens "<screen>:<RENDER_TEST_SCREEN>"'` — the recipe forwards `GOLDEN_UPDATE_ARGS`, so a trailing `GOLDEN_SCREENS=` assignment is ignored (#1602).
 
 ## Project Structure
 
@@ -282,6 +221,8 @@ The project version is an **incrementing build number**, not a semver tag. `v0.1
 - PSPSDK (see https://pspdev.github.io/pspsdk/)
 - Required packages: libzip, vorbis, liblzma, stb
 - PSP-specific CFLAGS: `-G0 -O3 -fno-tree-vectorize -fno-tree-slp-vectorize` (`-Ofast` powers the console off at run start, #2667)
+- Host tools need Python 3.11+ with Pillow: run `bash scripts/check-python-env.sh`; put Python 3.12 first on `PATH` if it fails.
+- Game-derived art is gitignored and absent from fresh worktrees: run `make worktree-assets` before `make edit-gate` or a deploy.
 
 ## Porting Approach
 
@@ -300,7 +241,7 @@ The project version is an **incrementing build number**, not a semver tag. `v0.1
 
 ### Issue tracker
 
-GitHub issues in `PSPalatro/pspalatro`, driven with the `gh` CLI and an explicit `-R`. See
+GitHub issues in `scotthawes/PSP-latro`, driven with the `gh` CLI and an explicit `-R`. See
 `docs/agents/issue-tracker.md`.
 
 ### Triage labels

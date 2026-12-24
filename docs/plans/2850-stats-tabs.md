@@ -1,7 +1,7 @@
 # Plan: #2850 — the stats tabs
 
 **Current** — the plan being implemented for the stats half of #2850.
-**Issue:** https://github.com/PSPalatro/pspalatro/issues/2850
+**Issue:** https://github.com/scotthawes/PSP-latro/issues/2850
 **Primary source:** `tools/prototype/options-text-d1.html` (approved)
 
 ## Goal

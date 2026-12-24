@@ -75,11 +75,18 @@ bool automated_event_discard(void) {
             AUTO_EVENT_GO_TO_STAGE(DISCARD)
         }
 
+        // #2928: debuffed jokers (expired perishable) have no ability —
+        // reference Card:calculate_joker returns nil at card.lua:2294.
+        if (game_util_is_joker_debuffed(&g_game_state.boss, AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER))) {
+            AUTO_EVENT_GO_TO_STAGE(DISCARD_NEXT_JOKER)
+        }
+
         switch (game_util_get_joker_type(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER))) {
         case JOKER_TYPE_FACELESS_JOKER: {
             int face_count = 0;
             for (int i = 0; i < g_game_state.hand.card_count; i++) {
-                if (g_game_state.hand.cards[i]->selected && game_util_is_card_face(g_game_state.hand.cards[i])) {
+                if (g_game_state.hand.cards[i]->selected && !g_game_state.hand.cards[i]->debuffed &&
+                    game_util_is_card_face(g_game_state.hand.cards[i])) {
                     face_count++;
                     if (face_count == 3) {
                         AUTO_EVENT_CALL(AUTOMATED_EVENT_ADD_SCORE, 7, 0, 0, 0, 5,
@@ -106,16 +113,73 @@ bool automated_event_discard(void) {
             break;
         }
         case JOKER_TYPE_CASTLE: {
-            int param = game_util_get_joker_param(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER));
-            game_util_set_joker_param(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER), param + 5);
-            event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER)].draw, 0.0f,
-                            0.0f); // #914: standalone juice
-            event_add_shake_joker(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER), 30);
+            // #2927 reference (card.lua:2816-2825): +3 Chips (chip_mod) per
+            // discarded non-debuffed card matching the round's castle suit.
+            int idx = AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER);
+            int matches = 0;
+            for (int i = 0; i < g_game_state.hand.card_count; i++) {
+                struct Card *card = g_game_state.hand.cards[i];
+                if (card->selected && !card->debuffed &&
+                    game_util_is_card_suit(card, g_game_state.modifiers.castle_suit))
+                    matches++;
+            }
+            if (matches > 0) {
+                int param = game_util_get_joker_param(idx);
+                game_util_set_joker_param(idx, param + matches * 3);
+                event_add_juice(&g_game_state.jokers.jokers[idx].draw, 0.0f,
+                                0.0f); // #914: standalone juice
+                event_add_shake_joker(idx, 30);
+            }
+            break;
+        }
+        case JOKER_TYPE_RAMEN: {
+            // #2927 reference (card.lua:2759-2788): Ramen loses 0.01x Mult
+            // (1 in ×100 units) per card discarded and self-destructs when
+            // x_mult - extra <= 1 (param <= 101), not per hand played.
+            int idx = AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER);
+            int discarded = 0;
+            for (int i = 0; i < g_game_state.hand.card_count; i++)
+                if (g_game_state.hand.cards[i]->selected)
+                    discarded++;
+            for (int k = 0; k < discarded; k++) {
+                int param = game_util_get_joker_param(idx);
+                if (param <= 101) {
+                    game_remove_joker(idx);
+                    AUTO_EVENT_DEC(DISCARD_PARAM_JOKER_COUNTER);
+                    event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_JOKER, -1, 0, 0, MOVE_TIMESPAN);
+                    break;
+                }
+                game_util_set_joker_param(idx, param - 1);
+                event_add_shake_joker(idx, 30);
+            }
+            break;
+        }
+        case JOKER_TYPE_MAIL_IN_REBATE: {
+            // #2928: reference card.lua:2827 — discard a card matching the
+            // round's rank (not debuffed) to earn $5 (game.lua:460 extra=5).
+            int hits = 0;
+            for (int i = 0; i < g_game_state.hand.card_count; i++) {
+                struct Card *card = g_game_state.hand.cards[i];
+                if (card->selected && !card->debuffed && game_util_is_card_rank(card, g_game_state.round_mail_rank))
+                    hits++;
+            }
+            if (hits > 0) {
+                int money = hits * 5;
+                g_game_state.economy.wealth += money;
+                g_game_state.stats.money_earned += money;
+                audio_play_sfx(SFX_COIN, 0.4f);
+                event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER)].draw, 0.0f,
+                                0.0f);
+            }
             break;
         }
         case JOKER_TYPE_TRADING_CARD: {
-            // Only on first discard of the round
-            if (g_game_state.run.discards_used_in_round == 0) {
+            // #2928: reference card.lua:2804 — only when this is the first
+            // discard of the round (discards_used <= 0 in Lua; the C
+            // dispatcher increments run.discards_used_in_round before the
+            // event, so <= 1 is the same point) and exactly one card is
+            // discarded: earn $3 and destroy that card.
+            if (g_game_state.run.discards_used_in_round <= 1) {
                 int selected = 0;
                 int selected_idx = -1;
                 for (int i = 0; i < g_game_state.hand.card_count; i++) {
@@ -139,8 +203,8 @@ bool automated_event_discard(void) {
         case JOKER_TYPE_HIT_THE_ROAD: {
             int jack_count = 0;
             for (int i = 0; i < g_game_state.hand.card_count; i++) {
-                if (g_game_state.hand.cards[i]->selected && g_game_state.hand.cards[i]->rank == CARD_RANK_JACK &&
-                    g_game_state.hand.cards[i]->enhancement != CARD_ENHANCEMENT_STONE) {
+                struct Card *c = g_game_state.hand.cards[i];
+                if (c->selected && !c->debuffed && game_util_is_card_rank(c, CARD_RANK_JACK)) {
                     jack_count++;
                 }
             }
@@ -153,26 +217,30 @@ bool automated_event_discard(void) {
             break;
         }
         case JOKER_TYPE_BURNT_JOKER: {
-            // Only on first discard of the round (tracked via param1)
+            // #2928: reference card.lua:2751 pre_discard — on the first
+            // discard of the round, level up the poker hand made by the
+            // discarded cards. The C dispatcher increments discards_used
+            // before the event and resets current_poker_hand, so evaluate
+            // the selected hand here and use <= 1 for "first discard".
             int burnt_state = game_util_get_joker_param(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER));
-            if (burnt_state == 0 && g_game_state.scoring.current_poker_hand != GAME_POKER_HAND_NONE) {
-                // Mark as used for this round
-                game_util_set_joker_param(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER), 1);
-                // Upgrade the current poker hand
-                int hand = g_game_state.scoring.current_poker_hand;
-                int planet_type = game_util_get_planet_type_of_poker_hand(hand);
-                if (planet_type >= 0) {
-                    g_game_state.poker_hands.poker_hand_base_chips[hand] += g_planet_types[planet_type].chips;
-                    g_game_state.poker_hands.poker_hand_base_mult[hand] += g_planet_types[planet_type].mult;
-                    g_game_state.poker_hands.poker_hand_level[hand]++;
-                } else {
-                    // Fallback if no planet type: +30 chips +8 mult (roughly one level)
-                    g_game_state.poker_hands.poker_hand_base_chips[hand] += 30;
-                    g_game_state.poker_hands.poker_hand_base_mult[hand] += 8;
-                    g_game_state.poker_hands.poker_hand_level[hand]++;
+            if (burnt_state == 0 && g_game_state.run.discards_used_in_round <= 1) {
+                struct Card *sel_cards[5];
+                int sel_count = 0;
+                for (int i = 0; i < g_game_state.hand.card_count && sel_count < 5; i++) {
+                    if (g_game_state.hand.cards[i]->selected)
+                        sel_cards[sel_count++] = g_game_state.hand.cards[i];
                 }
-                event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER)].draw, 0.0f,
-                                0.0f); // #914: standalone juice (was pop)
+                if (sel_count > 0) {
+                    int scoring_idx[5];
+                    int scoring_count = 0;
+                    int hand = game_get_selected_poker_hand(sel_cards, sel_count, scoring_idx, &scoring_count);
+                    if (hand != GAME_POKER_HAND_NONE) {
+                        game_util_set_joker_param(AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER), 1);
+                        game_util_level_up_hand(hand, 1);
+                        event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(DISCARD_PARAM_JOKER_COUNTER)].draw,
+                                        0.0f, 0.0f);
+                    }
+                }
             }
             break;
         }
@@ -225,6 +293,24 @@ bool automated_event_discard(void) {
                 event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_HAND, 0, 0, 0, DISCARD_TIMESPAN);
                 debug_log_card("discard_played", -1, -1, -1, "none", 0, false, g_game_state.hand.card_count);
                 AUTO_EVENT_GO_TO_END()
+            }
+        }
+        // #2934: Purple Seal triggers when the card is DISCARDED (card.lua:
+        // 2255-2270, state_events.lua:399-400), not at end of round. Each
+        // non-debuffed discarded Purple-sealed card creates a Tarot if there
+        // is room; depleted slots skip further creations.
+        for (int i = 0; i < g_game_state.hand.card_count; i++) {
+            struct Card *card = g_game_state.hand.cards[i];
+            if (!card->selected || card->debuffed || card->seal != CARD_SEAL_PURPLE)
+                continue;
+            if (game_util_has_room_in_consumables()) {
+                int tt = game_util_get_new_tarot_type(NULL, 0);
+                int idx = g_game_state.consumables.item_count;
+                g_game_state.consumables.items[idx].type = ITEM_TYPE_TAROT;
+                game_init_tarot(&g_game_state.consumables.items[idx].tarot, tt, CARD_EDITION_BASE);
+                game_set_object_off_screen(&g_game_state.consumables.items[idx].tarot.draw);
+                g_game_state.consumables.item_count++;
+                event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_CONSUMABLES, 0, 0, 0, 10);
             }
         }
         // #2759: the reference plays the card sound once per discarded card,
@@ -411,6 +497,41 @@ bool automated_event_draw_cards(void) {
     }
 
     AUTO_EVENT_STAGE(DRAW_BOSS_EFFECTS) {
+        // #2928: Certificate — reference card.lua:2465 first_hand_drawn:
+        // once per round after the opening deal, each non-debuffed
+        // Certificate adds a random base playing card with a random seal
+        // (uniform red/blue/gold/purple; no stake gate) to the deck and hand.
+        if (g_game_state.run.hands_played_in_round == 0 && g_game_state.run.discards_used_in_round == 0 &&
+            g_game_state.played_hand.card_count == 0) {
+            for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
+                if (game_util_get_joker_type(j) != JOKER_TYPE_CERTIFICATE ||
+                    game_util_is_joker_debuffed(&g_game_state.boss, j))
+                    continue;
+                struct Card *new_card = game_set_new_card();
+                if (!new_card)
+                    continue;
+                memset(new_card, 0, sizeof(*new_card));
+                new_card->edition = CARD_EDITION_BASE;
+                new_card->enhancement = CARD_ENHANCEMENT_NONE;
+                new_card->rank = (uint8_t)game_util_rand(0, CARD_RANK_COUNT - 1);
+                new_card->suit = (uint8_t)game_util_rand(0, 3);
+                int seal = game_util_rand(0, 3);
+                new_card->seal = (uint8_t)(CARD_SEAL_RED + seal);
+                game_init_draw_object(&new_card->draw);
+                int boss = game_util_active_boss();
+                if (boss >= 0)
+                    new_card->debuffed = game_util_is_card_debuffed_by_boss(new_card, boss);
+                game_add_card_to_full_deck(new_card);
+                game_add_card_to_hand(new_card);
+                new_card->draw.x = new_card->draw.initial_x = g_game_state.jokers.jokers[j].draw.x;
+                new_card->draw.y = new_card->draw.initial_y = g_game_state.jokers.jokers[j].draw.y;
+                event_add_pop_joker(j, 30);
+            }
+            if (g_game_state.hand.card_count > 0)
+                game_sort_hand();
+            event_add(EVENT_ARRANGE_CARDS, 0, EVENT_CARD_LOCATION_HAND, -1, 0, 0, 10);
+        }
+
         game_util_drawn_to_hand_boss_effects();
         debug_log_card("draw", -1, -1, -1, "none", 0, false, g_game_state.hand.card_count);
     }
@@ -481,7 +602,7 @@ bool automated_event_cash_out(void) {
             g_game_state.cashout.cash_out_blind = 4;
             break;
         case GAME_BLIND_BOSS:
-            g_game_state.cashout.cash_out_blind = 5;
+            g_game_state.cashout.cash_out_blind = game_util_get_boss_reward(g_game_state.boss.current_boss);
             break;
         }
         // Challenge: no_reward / no_reward_specific
@@ -547,6 +668,12 @@ bool automated_event_cash_out(void) {
             g_game_state.cashout.cash_out_interest = value_to_consider / 5;
             g_game_state.cashout.cash_out_value += g_game_state.cashout.cash_out_interest;
             debug_log_economy(g_game_state.economy.wealth, g_game_state.cashout.cash_out_interest, "interest");
+            // #2932: reference evaluate_round interest block (state_events.lua
+            // 1190-1204): at >=$5 the capped-interest streak increments when
+            // this round hit the cap and resets at 0 otherwise. Money Tree's
+            // unlock condition reads the 10-round streak.
+            if (g_game_state.economy.wealth >= 5)
+                game_profile_record_interest_cap(value_to_consider == interest_cap);
         }
 
         AUTO_EVENT_SET_VAL(CASHOUT_PARAM_JOKER_COUNTER, 0)
@@ -554,23 +681,10 @@ bool automated_event_cash_out(void) {
 
     AUTO_EVENT_STAGE_WAIT(CASHOUT_WAIT_INTEREST, CASHOUT_LINE_TIMESPAN)
 
-    AUTO_EVENT_STAGE(CASHOUT_GOLD_SEAL) // Gold Seal: $3 per gold-sealed held card
+    AUTO_EVENT_STAGE(CASHOUT_GOLD_SEAL) // #2934: Gold Seal pays $3 while scored (p_dollars), no cashout row
     {
-        int gold_count = 0;
-        for (int i = 0; i < g_game_state.hand.card_count; i++) {
-            if (g_game_state.hand.cards[i]->seal == CARD_SEAL_GOLD)
-                gold_count++;
-        }
-        if (gold_count > 0) {
-            int money = gold_count * 3;
-            if (g_game_state.cashout.cash_out_jokers < 0)
-                g_game_state.cashout.cash_out_jokers = 0;
-            g_game_state.cashout.cash_out_jokers += money;
-            g_game_state.cashout.cash_out_value += money;
-            audio_play_sfx(SFX_COIN, 0.4f);
-            event_add_show_number((double)money, -1, EVENT_CARD_LOCATION_HAND, SCORE_NUMBER_ADD_MONEY,
-                                  VARIABLE_TIME(CASHOUT_LINE_TIMESPAN));
-        }
+        // Kept as a stage placeholder so the cashout line timing/order is
+        // unchanged; Gold Seal money is paid in SCORE_ENHANCEMENTS.
     }
 
     AUTO_EVENT_STAGE_WAIT(CASHOUT_WAIT_GOLD, CASHOUT_LINE_TIMESPAN)
@@ -604,21 +718,32 @@ bool automated_event_cash_out(void) {
             AUTO_EVENT_GO_TO_STAGE(WAIT_CONFIRM)
         }
 
+        // Debuffed jokers skip end-of-round dollar bonuses (card.lua:1660).
+        if (game_util_is_joker_debuffed(&g_game_state.boss, AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER))) {
+            AUTO_EVENT_GO_TO_STAGE(CASHOUT_NEXT_JOKER)
+        }
+
         switch (game_util_get_joker_type(AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER))) {
-        case JOKER_TYPE_RESERVED_PARKING: {
-            int money_gained = 0;
-            for (int i = 0; i < g_game_state.hand.card_count; i++) {
-                if (game_util_is_card_face(g_game_state.hand.cards[i]) && game_util_chance_occurs(1, 2)) {
-                    money_gained++;
-                }
+        case JOKER_TYPE_CLOUD_9: {
+            // #2927 reference calculate_dollar_bonus (card.lua:1663-1665,
+            // config extra = 1, game.lua:449): earn $1 per rank 9 in the
+            // full deck at end of round (Stone 9s are not rank 9).
+            int nines = 0;
+            for (int i = 0; i < g_game_state.full_deck.card_count; i++) {
+                struct Card *c = g_game_state.full_deck.cards[i];
+                if (c->rank == CARD_RANK_9 && c->enhancement != CARD_ENHANCEMENT_STONE)
+                    nines++;
             }
-            if (money_gained > 0) {
+            int per = game_util_get_joker_param(AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER));
+            if (per <= 0)
+                per = 1;
+            int money = nines * per;
+            if (money > 0) {
                 if (g_game_state.cashout.cash_out_jokers < 0)
                     g_game_state.cashout.cash_out_jokers = 0;
-                g_game_state.cashout.cash_out_jokers += money_gained;
-                g_game_state.cashout.cash_out_value += money_gained;
-                event_add_juice(&g_game_state.jokers.jokers[AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER)].draw, 0.0f,
-                                0.0f); // #914: standalone juice (was pop)
+                g_game_state.cashout.cash_out_jokers += money;
+                g_game_state.cashout.cash_out_value += money;
+                event_add_pop_joker(AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER), 30);
                 AUTO_EVENT_CALL(AUTOMATED_EVENT_WAIT, 1, 30)
             }
             break;
@@ -657,11 +782,18 @@ bool automated_event_cash_out(void) {
             break;
         }
         case JOKER_TYPE_SATELLITE: {
-            int planets_used = game_util_get_joker_param(AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER));
-            if (planets_used > 0) {
-                int money = planets_used * 2;
-                if (g_game_state.cashout.cash_out_jokers < 0)
-                    g_game_state.cashout.cash_out_jokers = 0;
+            // #2928: reference calculate_dollar_bonus (card.lua:1669) +
+            // game.lua:520 extra=1 — $1 per unique Planet type used this run
+            // (not $2 per use). The mask is mirrored into every Satellite's
+            // param1 so it round-trips through SaveJokerEntry.
+            uint16_t mask = g_game_state.run_planets_used;
+            mask |= (uint16_t)game_util_get_joker_param(AUTO_EVENT_VAL(CASHOUT_PARAM_JOKER_COUNTER));
+            int planets_unique = 0;
+            for (int b = 0; b < PLANET_TYPE_COUNT; b++)
+                if (mask & (1u << b))
+                    planets_unique++;
+            if (planets_unique > 0) {
+                int money = planets_unique;
                 g_game_state.cashout.cash_out_jokers += money;
                 g_game_state.cashout.cash_out_satellite += money;
                 g_game_state.cashout.cash_out_value += money;
@@ -700,6 +832,10 @@ bool automated_event_cash_out(void) {
         debug_log_economy(g_game_state.economy.wealth, 0, "cashout_end");
         debug_log_state_snapshot();
         debug_log_event(DBG_CAT_STAGE, DBG_LVL_EVENT, "shop_trans", "step", "go_to_stage", NULL);
+        // #2933: Blind:defeat / set_blind(nil) cleanup (Manacle hand size,
+        // Amber Acorn face-down Jokers, card debuffs, Pillar ante flags,
+        // current_round.most_played_poker_hand) happens before the shop.
+        game_boss_round_defeated();
         game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
     }
 
@@ -743,6 +879,8 @@ bool automated_event_goto_won_end(void) {
     AUTO_EVENT_START()
     AUTO_EVENT_STAGE(WON_END) {
         g_game_state.cashout.cash_out_done = true;
+        // #2933: boss defeat cleanup also runs on the final-boss WON_END path.
+        game_boss_round_defeated();
         // Anaglyph Deck: the final ante-8 boss also grants its Double Tag
         // (vanilla round eval runs before the win screen; the tag carries
         // into an endless continue).
@@ -825,13 +963,29 @@ bool automated_event_sell_consumable(void) {
             break;
         }
         case ITEM_TYPE_SPECTRAL: {
-            g_game_state.economy.wealth += 1;
+            g_game_state.economy.wealth +=
+                1 + g_game_state.consumables.items[g_game_state.ui_anim.highlighted_item].spectral.extra_value;
             audio_play_sfx(SFX_COIN, 0.3f);
             sold_draw = &g_game_state.consumables.items[g_game_state.ui_anim.highlighted_item].spectral.draw;
             break;
         }
         default:
             break;
+        }
+
+        // #2927 reference G.FUNCS.sell_card (button_callbacks.lua:2261-2267):
+        // selling any card calls selling_card on every other joker. Campfire
+        // gains extra = 0.25x (stored +25 in ×100 units) per sale, including
+        // consumables; debuffed Campfires do nothing.
+        if (sold_draw != NULL) {
+            for (int cf = 0; cf < g_game_state.jokers.joker_count; cf++) {
+                if (!game_util_is_joker_debuffed(&g_game_state.boss, cf) &&
+                    game_util_get_real_joker_type(cf) == JOKER_TYPE_CAMPFIRE) {
+                    int p = game_util_get_joker_param(cf);
+                    game_util_set_joker_param(cf, p + 25);
+                    event_add_pop_joker(cf, 30);
+                }
+            }
         }
 
         // #918: dissolve burn + gold spray (same sell feedback as jokers).
@@ -852,6 +1006,15 @@ bool automated_event_sell_consumable(void) {
     AUTO_EVENT_STAGE_WAIT(SELL_CONS_DISSOLVE_WAIT, g_settings.reduced_motion ? 0 : DISSOLVE_FRAMES)
 
     AUTO_EVENT_STAGE(SELL_CONS_REMOVE) {
+        // #2927: Negative consumable grants +1 slot while held; removing it
+        // gives the slot back (reference Card:remove_from_deck, card.lua:687-696).
+        {
+            int hi = g_game_state.ui_anim.highlighted_item;
+            if (hi >= 0 && hi < g_game_state.consumables.item_count &&
+                game_consumable_edition(&g_game_state.consumables.items[hi]) == CARD_EDITION_NEGATIVE &&
+                g_game_state.economy.consumable_slots > 0)
+                g_game_state.economy.consumable_slots--;
+        }
         for (int j = g_game_state.ui_anim.highlighted_item + 1; j < g_game_state.consumables.item_count; j++) {
             g_game_state.consumables.items[j - 1] = g_game_state.consumables.items[j];
         }
@@ -956,13 +1119,14 @@ bool automated_event_use_planet(void) {
 
         struct PlanetType *planet_type = &(g_planet_types[g_automated_event->planet->type]);
         int poker_hand = planet_type->poker_hand;
-        g_game_state.poker_hands.poker_hand_base_chips[poker_hand] += planet_type->chips;
-        g_game_state.poker_hands.poker_hand_base_mult[poker_hand] += planet_type->mult;
-        g_game_state.poker_hands.poker_hand_level[poker_hand]++;
+        game_util_level_up_hand(poker_hand, 1);
 
         g_game_state.scoring.current_poker_hand = poker_hand;
         g_game_state.scoring.current_base_chips = g_game_state.poker_hands.poker_hand_base_chips[poker_hand];
         g_game_state.scoring.current_base_mult = g_game_state.poker_hands.poker_hand_base_mult[poker_hand];
+
+        if (g_automated_event->planet->type < PLANET_TYPE_COUNT)
+            g_game_state.run_planets_used |= (uint16_t)(1u << g_automated_event->planet->type);
 
         // Constellation: gain +0.1x mult per Planet card used
         for (int j = 0; j < g_game_state.jokers.joker_count; j++) {
@@ -973,12 +1137,9 @@ bool automated_event_use_planet(void) {
                     event_add_pop_joker(j, 30);
                 }
             }
-            // Satellite: track total planets used this run
+            // Satellite: mirror the unique-planet mask into its saved param1
             if (game_util_get_real_joker_type(j) == JOKER_TYPE_SATELLITE) {
-                if (!game_util_is_joker_debuffed(&g_game_state.boss, j)) {
-                    int param = game_util_get_joker_param(j);
-                    game_util_set_joker_param(j, param + 1);
-                }
+                game_util_set_joker_param(j, g_game_state.run_planets_used);
             }
         }
     }
@@ -996,6 +1157,13 @@ bool automated_event_use_planet(void) {
         enum InputFocusedZone from_zone = (enum InputFocusedZone)g_automated_event->from_zone;
         switch (from_zone) {
         case INPUT_FOCUSED_ZONE_CONSUMABLES: {
+            {
+                int hi = g_game_state.ui_anim.highlighted_item;
+                if (hi >= 0 && hi < g_game_state.consumables.item_count &&
+                    game_consumable_edition(&g_game_state.consumables.items[hi]) == CARD_EDITION_NEGATIVE &&
+                    g_game_state.economy.consumable_slots > 0)
+                    g_game_state.economy.consumable_slots--;
+            }
             for (int j = g_game_state.ui_anim.highlighted_item + 1; j < g_game_state.consumables.item_count; j++) {
                 g_game_state.consumables.items[j - 1] = g_game_state.consumables.items[j];
             }
@@ -1043,6 +1211,7 @@ bool automated_event_use_planet(void) {
             if (g_game_state.shop.booster_total_items - g_game_state.shop.booster_item_count ==
                 (g_game_state.shop.opened_booster.size == BOOSTER_PACK_SIZE_MEGA ? 2 : 1)) {
                 g_game_state.ui_anim.highlighted_item = 0;
+                game_profile_record_pack_completed(g_game_state.shop.opened_booster.type);
                 game_go_to_stage(GAME_STAGE_SHOP, GAME_SUBSTAGE_SHOP_MAIN);
             } else {
                 g_game_state.ui_anim.highlighted_item = game_util_get_first_shop_booster_item_index();

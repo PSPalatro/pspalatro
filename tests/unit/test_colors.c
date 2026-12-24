@@ -36,6 +36,21 @@ int main(void)
     /* Fixed in Slice 1 — name declares the colour, hex now renders it. */
     check_named("COLOR_DISCARD_RED", COLOR_DISCARD_RED, 0x8B, 0x20, 0x20);
     check_named("COLOR_PLAY_GREEN",  COLOR_PLAY_GREEN,  0x2E, 0x8B, 0x57);
+
+    /* #2744: the in-game rail's reference-source palette (prototype B). */
+    check_named("COLOR_RAIL_PLAY", COLOR_RAIL_PLAY, 0x00, 0x9D, 0xFF);
+    check_named("COLOR_RAIL_DISCARD", COLOR_RAIL_DISCARD, 0xFE, 0x5F, 0x55);
+    check_named("COLOR_RAIL_SORT", COLOR_RAIL_SORT, 0xFD, 0xA2, 0x00);
+    check_named("COLOR_RAIL_INACTIVE", COLOR_RAIL_INACTIVE, 0x66, 0x66, 0x66);
+    check_named("COLOR_RAIL_SORT_OUTLINE", COLOR_RAIL_SORT_OUTLINE, 0xEC, 0xEE, 0xF2);
+    if (COLOR_RAIL_SORT_FILL != RGBA_TO_PSP(34, 34, 34, 34)) {
+        fprintf(stderr, "FAIL: COLOR_RAIL_SORT_FILL must be #22222222 (alpha 0x22)\n");
+        assert(0);
+    }
+    if (COLOR_RAIL_SHADOW != RGBA_TO_PSP(0, 0, 0, 77)) {
+        fprintf(stderr, "FAIL: COLOR_RAIL_SHADOW must be 30%% black\n");
+        assert(0);
+    }
     check_named("COLOR_BLIND_RED",   COLOR_BLIND_RED,   0xFF, 0x44, 0x44);
     check_named("COLOR_BUTTON_DANGER", COLOR_BUTTON_DANGER, 0xCC, 0x55, 0x55);
     check_named("COLOR_BUTTON_SORT", COLOR_BUTTON_SORT, 0x4A, 0x6A, 0x8A);

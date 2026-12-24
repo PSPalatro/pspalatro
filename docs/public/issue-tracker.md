@@ -15,7 +15,7 @@ it, and `docs/public/` does not publish as a directory. At that point the marker
 `**Reference**`, `status` becomes `done`, and this paragraph is deleted. Until then, nothing should
 be built on it.
 
-GitHub issue tracker configuration for the public repository `PSPalatro/PSPalatro`.
+GitHub issue tracker configuration for the public repository `scotthawes/PSPalatro`.
 
 ## Who can do what
 
@@ -84,30 +84,30 @@ explicitly named PR is always triaged regardless of author.
 
 Anyone signed in with any GitHub account can do these. No permission is needed for any of them:
 
-- View issue: `gh issue view N -R PSPalatro/PSPalatro --json number,title,body,comments,labels,state`
-- List by label: `gh issue list -R PSPalatro/PSPalatro --label <label>`
+- View issue: `gh issue view N -R scotthawes/PSPalatro --json number,title,body,comments,labels,state`
+- List by label: `gh issue list -R scotthawes/PSPalatro --label <label>`
 - **Claim an issue by commenting on it:**
-  `gh issue comment N -R PSPalatro/PSPalatro --body "I'm taking this."` — or type it in the
+  `gh issue comment N -R scotthawes/PSPalatro --body "I'm taking this."` — or type it in the
   comment box on the issue. That comment is the claim; see *If you want to send a patch*.
 - **Say you have stopped by commenting again.** The maintainer then removes `in-progress`.
 
 Maintainer-only (write):
 
-- Create issue: `gh issue create -R PSPalatro/PSPalatro --title ... --body ... --label ...`
-- Label: `gh issue edit N -R PSPalatro/PSPalatro --add-label <label>`
-- Close: `gh issue close N -R PSPalatro/PSPalatro` ; reopen: `gh issue reopen N -R PSPalatro/PSPalatro`
+- Create issue: `gh issue create -R scotthawes/PSPalatro --title ... --body ... --label ...`
+- Label: `gh issue edit N -R scotthawes/PSPalatro --add-label <label>`
+- Close: `gh issue close N -R scotthawes/PSPalatro` ; reopen: `gh issue reopen N -R scotthawes/PSPalatro`
 
 Sub-issues and blocking relationships have **no** `gh` subcommand in `gh` 2.101 (the version this
 was written against); use `gh api`:
 
-- List sub-issues of #N: `gh api repos/PSPalatro/PSPalatro/issues/N/sub_issues`
-- Resolve an issue's database id: `gh issue view N -R PSPalatro/PSPalatro --json id -q .id`
+- List sub-issues of #N: `gh api repos/scotthawes/PSPalatro/issues/N/sub_issues`
+- Resolve an issue's database id: `gh issue view N -R scotthawes/PSPalatro --json id -q .id`
   (large number, NOT the issue #N). All write-calls below take this database id.
-- Add a sub-issue: `gh api repos/PSPalatro/PSPalatro/issues/N/sub_issues -X POST -F sub_issue_id=<child-db-id>`
-- List what blocks #N: `gh api repos/PSPalatro/PSPalatro/issues/N/dependencies/blocked_by`
-- List what #N blocks: `gh api repos/PSPalatro/PSPalatro/issues/N/dependencies/blocking`
-- Add a blocker: `gh api repos/PSPalatro/PSPalatro/issues/N/dependencies/blocked_by -X POST -F issue_id=<blocker-db-id>`
-- Remove a blocker: `gh api repos/PSPalatro/PSPalatro/issues/N/dependencies/blocked_by/<blocker-id> -X DELETE`
+- Add a sub-issue: `gh api repos/scotthawes/PSPalatro/issues/N/sub_issues -X POST -F sub_issue_id=<child-db-id>`
+- List what blocks #N: `gh api repos/scotthawes/PSPalatro/issues/N/dependencies/blocked_by`
+- List what #N blocks: `gh api repos/scotthawes/PSPalatro/issues/N/dependencies/blocking`
+- Add a blocker: `gh api repos/scotthawes/PSPalatro/issues/N/dependencies/blocked_by -X POST -F issue_id=<blocker-db-id>`
+- Remove a blocker: `gh api repos/scotthawes/PSPalatro/issues/N/dependencies/blocked_by/<blocker-id> -X DELETE`
 
 Those endpoints return arrays (empty `[]` when none). Use numeric database ids, not issue
 numbers, for cross-issue references.

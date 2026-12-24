@@ -104,3 +104,28 @@ build = false
 # Withdrawn in #2615: the GPLv3 grant is gone and so is the file. The entry stays
 # because the deletion is a changed path, and an unnamed root-level path is a gap.
 "LICENSE" = false
+
+# #2593: sources that legitimately have no host suite today (PSP GE/HAL/entry
+# shells, unity-only debug/QA plumbing). Allowed paths still rebuild the binary
+# but don't count as coverage gaps; any new unmapped source stays exit 3.
+[allowlist]
+"src/archive.c" = "archive runtime is exercised by hardware boot, not host stubs"
+"src/callbacks.c" = "PSP kernel callbacks only; no host entry point"
+"src/dbg_mem.c" = "heap instrumentation only active under DEBUG/PSP"
+"src/debug_log_cats.c" = "unity-only category logger wrappers"
+"src/debug_log_render.c" = "unity-only render snapshot logger"
+"src/debug_state_dump.c" = "unity-only debug state snapshot"
+"src/draw_deck_info.c" = "PSP offscreen draw shell; geometry pinned by test_deck_info_geometry"
+"src/font_legacy_data.c" = "generated legacy font data table"
+"src/graphics.c" = "PSP GE command layer; no host GPU path"
+"src/hal/hal_audio.c" = "PSP audio hardware HAL"
+"src/hal/hal_display.c" = "PSP display hardware HAL"
+"src/hal/hal_kernel.c" = "PSP kernel hardware HAL"
+"src/hal/hal_pad.c" = "PSP pad hardware HAL"
+"src/hal/hal_power.c" = "PSP power hardware HAL"
+"src/hal/hal_rtc.c" = "PSP RTC hardware HAL"
+"src/input/qa_driver.c" = "QA scripted-input harness for emulator runs"
+"src/main.c" = "PSP entry point and unity-build root"
+"src/mem_measure.c" = "diagnostic capture instrumentation (MEM_MEASURE)"
+"src/test_runner.c" = "in-game test runner scaffold"
+"src/ui/ui_pool.c" = "unity UI node pool included by ui.c"

@@ -7,7 +7,7 @@ tags: [shop,editions,odds]
 
 # CHG-2893-joker-edition-bands
 
-Issue: https://github.com/PSPalatro/pspalatro/issues/2893
+Issue: https://github.com/scotthawes/PSP-latro/issues/2893
 Audit: `docs/audit/SHOP-ODDS-2026-12-12.md` §Adjacent: editions
 
 | Field | Value |

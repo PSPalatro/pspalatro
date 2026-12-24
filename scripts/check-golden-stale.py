@@ -118,6 +118,7 @@ def main(argv=None):
     if not screens:
         print("COULD NOT AUDIT: %s records no screens" % args.record)
         return 2
+    build_screens = set(gf.build_number_screens(record))
 
     integration, integration_name, source, _tried, shadow_note = gf.choose_integration(args.integration)
     if integration is None:
@@ -200,11 +201,22 @@ def main(argv=None):
 
         behind, _ = gf.git("rev-list", "--count", "%s..%s" % (anchor, integration))
         count = len(touched)
-        is_stale = count > args.bound
+        anchor_build = tip_build = None
+        build_number_changed = False
+        if name in build_screens:
+            anchor_build, _ = gf.git("rev-list", "--count", "%s^{commit}" % anchor)
+            tip_build, _ = gf.git("rev-list", "--count", "%s^{commit}" % integration)
+            anchor_build = int(anchor_build or 0)
+            tip_build = int(tip_build or 0)
+            build_number_changed = bool(anchor_build and tip_build and anchor_build != tip_build)
+        is_stale = count > args.bound or build_number_changed
         record_entry = {
             "anchor": anchor,
             "behind": int(behind or 0),
             "touches": count,
+            "build_number_changed": build_number_changed,
+            "anchor_build": anchor_build,
+            "tip_build": tip_build,
             "commits": [{"sha": sha, "subject": subject} for sha, subject in touched],
         }
         if is_stale:
@@ -213,13 +225,23 @@ def main(argv=None):
         detail[name] = record_entry
 
         if is_stale:
-            print("  STALE  %-11s %d declared-source commit(s) since anchor %s (%s behind %s)"
-                  % (name, count, anchor[:8], behind, integration_name))
+            if build_number_changed:
+                print("  STALE  %-11s build number changed since anchor %s (%d -> %d)"
+                      % (name, anchor[:8], anchor_build, tip_build))
+                if count:
+                    print("         also %d declared-source commit(s) since the anchor" % count)
+            else:
+                print("  STALE  %-11s %d declared-source commit(s) since anchor %s (%s behind %s)"
+                      % (name, count, anchor[:8], behind, integration_name))
             print("         re-record with `%s` where a runtime exists"
                   % record_entry["rerecord"])
         elif args.all:
-            print("  ok     %-11s %d declared-source commit(s) since anchor %s"
-                  % (name, count, anchor[:8]))
+            if name in build_screens and anchor_build is not None:
+                print("  ok     %-11s %d declared-source commit(s) since anchor %s; build number "
+                      "unchanged (%d)" % (name, count, anchor[:8], tip_build))
+            else:
+                print("  ok     %-11s %d declared-source commit(s) since anchor %s"
+                      % (name, count, anchor[:8]))
 
     state = "could-not-audit" if unjudged else ("stale" if stale else "ok")
     print("")

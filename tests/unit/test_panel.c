@@ -85,18 +85,26 @@ static int rec_find(uint32_t color, float x, float y, float w, float h) {
 #define PANEL_H 190.0f
 #define BORDER 2.0f
 
-/* ingame.md §8 (#2744): the play area is the whole 190 px panel, and the rail's
- * row is 154 × 18, centred at 185, one 6 px inset above the screen's bottom. */
+/* ingame.md §8 (#2744, variant B): the play area is the whole 190 px panel,
+ * and the rail's root is the reference 7.90 × 1.7988-unit box, 166.574 × 37.928
+ * px, centred at 178.713,223.504. The choosing hand sits 0.3u above the rail
+ * (171); the scoring hand keeps its 6 px inset (217). */
 #define TABLE_X 112.0f
 #define TABLE_Y 82.0f
 #define TABLE_W 300.0f
 #define TABLE_H 190.0f
-#define RAIL_X 185.0f
-#define RAIL_Y 248.0f
-#define RAIL_W 154.0f
-#define RAIL_H 18.0f
+#define RAIL_UNIT (272.0f / 12.9f)
+#define RAIL_X (112.0f + (300.0f - 7.9f * RAIL_UNIT) / 2.0f) // 178.713
+#define RAIL_Y (10.6f * RAIL_UNIT)                           // 223.504
+#define RAIL_W (7.9f * RAIL_UNIT)                            // 166.574
+#define RAIL_H (1.7988f * RAIL_UNIT)                         // 37.928
+#define VERB_W (2.5f * RAIL_UNIT)                            // 52.713
+#define SORT_W (2.3f * RAIL_UNIT)                            // 48.496
+#define CHILD_H (1.4988f * RAIL_UNIT)                        // 31.603
+#define SORT_BUTTON_W (0.9f * RAIL_UNIT)                     // 18.977
+#define SORT_BUTTON_H (0.7f * RAIL_UNIT)                     // 14.760
 #define SCORED_Y 150.0f
-#define HAND_Y_CHOOSING 184.0f
+#define HAND_Y_CHOOSING 171.0f
 #define HAND_Y_SCORING 217.0f
 
 /* ingame.md §8 geometry: a card cell is 46 wide and 61 tall (the wireframe's
@@ -223,17 +231,18 @@ static void test_registry_rows_match_the_spec(void) {
     assert(table->y + table->h == PANEL_Y + PANEL_H);
     assert(panel_region(54) == NULL);
 
-    /* The rail's row, from the design's literals: 154 × 18 centred in the 300,
-     * one 6 px inset above the screen's bottom. */
-    assert(PANEL_RAIL_X == RAIL_X && PANEL_RAIL_Y == RAIL_Y);
-    assert(PANEL_RAIL_W == RAIL_W && PANEL_RAIL_H == RAIL_H);
-    assert(PANEL_RAIL_X + PANEL_RAIL_W / 2 == TABLE_X + TABLE_W / 2);
-    assert(PANEL_RAIL_Y + PANEL_RAIL_H + 6 == 272);
+    /* The rail's root, from the reference construction (#2744): 7.90 × 1.7988u
+     * = 166.574 × 37.928 px, centred in the 300 at 178.713, top 10.6u 223.504. */
+    assert(fabsf(PANEL_RAIL_X - RAIL_X) < 0.01f && fabsf(PANEL_RAIL_Y - RAIL_Y) < 0.01f);
+    assert(fabsf(PANEL_RAIL_W - RAIL_W) < 0.01f && fabsf(PANEL_RAIL_H - RAIL_H) < 0.01f);
+    assert(fabsf(PANEL_RAIL_X + PANEL_RAIL_W / 2.0f - (TABLE_X + TABLE_W / 2.0f)) < 0.01f);
+    assert(fabsf(PANEL_RAIL_Y + PANEL_RAIL_H - (272.0f - 10.568f)) < 0.02f);
+    assert(PANEL_HAND_Y_CHOOSING == 171);
     /* #2865: the blind progress bar is gone, so the 134..150 gap holds nothing.
      * The scored row still starts where it did. */
     assert(PANEL_SCORED_Y == SCORED_Y);
 
-    printf("PASS: panel registry rows match sidebar.md §7 and ingame.md §8 (#2547/#2548)\n");
+    printf("PASS: panel registry rows match sidebar.md §7 and ingame.md §8 (#2547/#2744)\n");
 }
 
 /* #2550: the owned row, its two trays and the deck column.
@@ -429,7 +438,8 @@ static void test_element_outside_32_is_rejected(void) {
 /* ── #2744: the play area's bands ─────────────────────────────────────────
  * 54 is gone. ingame.md §8: while a hand scores the scored row and the hand are
  * on screen together, so they are bands of ONE region; the rail is hidden for
- * the whole pass, because its row and the scoring hand overlap by 15 px. */
+ * the whole pass, because its row (223.5..261.4) and the scoring hand (217..263)
+ * overlap: it is hidden structurally. */
 
 static void test_choosing_shows_the_hand_band_and_the_rail(void) {
     PlayAreaContents contents = choosing_contents(5);
@@ -447,7 +457,8 @@ static void test_choosing_shows_the_hand_band_and_the_rail(void) {
     /* The BAND is the shipped 46 px card tall; CARD_H (61) is the row rule's
      * cell, which is what the draw centres inside the band. */
     assert(fabsf(hand->y - HAND_Y_CHOOSING) < 0.01f && hand->h == 46.0f);
-    assert(rail->x == RAIL_X && rail->y == RAIL_Y && rail->w == RAIL_W && rail->h == RAIL_H);
+    assert(fabsf(rail->x - RAIL_X) < 0.01f && fabsf(rail->y - RAIL_Y) < 0.01f && fabsf(rail->w - RAIL_W) < 0.01f &&
+           fabsf(rail->h - RAIL_H) < 0.01f);
     assert(header->y == TABLE_Y && header->h == 52.0f);
 
     /* Five cards in the hand band: 5 × 46 + 4 × 8 = 262, centred in the 300. */
@@ -464,9 +475,9 @@ static void test_choosing_shows_the_hand_band_and_the_rail(void) {
         float centre = cards[i].y + cards[i].h / 2.0f;
         assert(fabsf(centre - (HAND_Y_CHOOSING + 23.0f)) < 1.0f);
     }
-    /* No buttons: the rail's content is the screen's, and this suite builds the
-     * panel alone (ingame.c parents the four buttons into the band). */
-    assert(!rec_has_color(COLOR_PLAY_GREEN));
+    /* No rail fill: the rail's content is the screen's, and this suite builds the
+     * panel alone (ingame.c parents the reference rail into the band, #2744). */
+    assert(!rec_has_color(COLOR_RAIL_PLAY) && !rec_has_color(COLOR_RAIL_SORT_OUTLINE));
     ui_tree_destroy(&host);
     printf("PASS: choosing draws the hand band and the rail, no scored row (#2744)\n");
 }
@@ -593,7 +604,7 @@ static void test_five_cards_fan_in_either_band(void) {
         assert(fabsf(cards[i].y - cards[0].y) < 0.01f);
     ui_tree_destroy(&host);
 
-    /* The hand's scoring band: the same rule, 33 px lower. */
+    /* The hand's scoring band: the same rule, 46 px lower. */
     PlayAreaContents scoring = scoring_contents(5, 0);
     host = build_play_area_and_draw(&scoring);
     n = rec_collect_cards(53, cards, 8);
@@ -635,7 +646,7 @@ static void test_six_cards_scroll_as_a_straight_row(void) {
     assert(cards[0].y + cards[0].h <= TABLE_Y + TABLE_H + 0.01f);
     ui_tree_destroy(&host);
 
-    /* The scoring band obeys the same rule, 33 px lower. */
+    /* The scoring band obeys the same rule, 46 px lower. */
     PlayAreaContents scoring = scoring_contents(6, 0);
     host = build_play_area_and_draw(&scoring);
     n = rec_collect_cards(53, cards, 8);
@@ -869,7 +880,7 @@ static void test_the_hand_travels_between_its_bands(void) {
     assert(panel_hand_y() < 0.0f);
 
     g_settings.reduced_motion = false;
-    printf("PASS: the hand travels 184 <-> 217 in 18 frames, both ways (#2744)\n");
+    printf("PASS: the hand travels 171 <-> 217 in 18 frames, both ways (#2744)\n");
 }
 
 static void test_the_bands_follow_the_phase_without_rebuilding(void) {

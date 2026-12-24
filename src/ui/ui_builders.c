@@ -3,9 +3,9 @@
 //
 // Split out of ui/ui.c (#831): the tree core (node ops, layout, draw,
 // focus, navigation, refs/widgets) lives in ui/ui.c; this file holds the
-// HOST_TEST-excluded screen builders and overlay implementations that the
-// core doesn't need. Unit tests compile ui/ui.c with -DHOST_TEST and stub
-// these symbols in test_stubs.c — no test target references this file.
+// screen builders and overlay implementations. The collection, profile and
+// language builders sit outside the HOST_TEST guard so host suites can build
+// them (#2809); the debug/shop helpers that call the graphics stack stay inside.
 
 #include "global.h"
 #include "ui/sidebar.h"
@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
+#include <stdarg.h>
 
 // The row's existing cells, clamped to rows that hold items: `count` cells exist (always a
 // prefix), laid out `cols` wide.
@@ -274,25 +275,40 @@ static void draw_coll_edition_icon(struct UINode *self) {
                       (float)g_coll_edition_uvs[idx].vh, self->color, self->angle, false);
 }
 
-// #1059: collection-grid cell for an undiscovered voucher/booster — draw the
-// dimmed art tile, then overdraw the shared breathing '?' (§1.2 lockstep).
-// Reference (card.lua:4432-4439): any undiscovered non-joker center — Voucher
-// and Booster included — is overdrawn with G.shared_undiscovered_tarot. The
-// item_type rides in self->tag; set by the grid builder.
+// #2854: a discovered seal sits at its own 26px size, centred over a card face
+// (wireframes/collections-d1.html artCard: Red Deck face + 26px seal). Drawing
+// the 27x27 seal UV at the full cell stretched the disc vertically.
+#define COLL_SEAL_DRAW_SIZE 26.0f
+
+static void draw_coll_seal_icon(struct UINode *self) {
+    int tex = self->texture;
+    if (tex < 0)
+        return;
+    coll_focus_border(self);
+    coll_rotated_quad(tex, self->x, self->y, self->w, self->h, (float)g_deck_tex_coords[BACK_DECK_RED].x,
+                      (float)g_deck_tex_coords[BACK_DECK_RED].y, TEXTURE_CARD_WIDTH, TEXTURE_CARD_HEIGHT, self->color,
+                      self->angle, false);
+    float s = COLL_SEAL_DRAW_SIZE;
+    float x = self->x + (self->w - s) * 0.5f;
+    float y = self->y + (self->h - s) * 0.5f;
+    coll_rotated_quad(tex, x, y, s, s, self->uv[0], self->uv[1], self->uv[2], self->uv[3], self->color, self->angle,
+                      false);
+}
+
+// #2976: collection-grid cell whose shared centre sprite was replaced by the
+// set's unknown cell (j_undiscovered / t_undiscovered / p_undiscovered /
+// s_undiscovered / v_undiscovered) and, when the reference says so
+// (card.lua:4432-4439), has the shared breathing '?' over it. self->tag is the
+// ITEM_TYPE_* that selects the joker or tarot '?'; -1 means no overlay and is
+// never routed here. Locked / tag / blind / booster cells are plain UI_IMAGE
+// nodes holding their own reference placeholder art.
 static void draw_coll_undiscovered_q_cell(struct UINode *self) {
     coll_focus_border(self);
     if (self->texture >= 0)
         coll_rotated_quad(self->texture, self->x, self->y, self->w, self->h, self->uv[0], self->uv[1], self->uv[2],
                           self->uv[3], self->color, self->angle, false);
-    if (self->tag >= 0) {
+    if (self->tag >= 0)
         game_draw_undiscovered_q(self->x, self->y, self->w, self->h, self->angle * UI_DEG2RAD, self->tag);
-        return;
-    }
-    // #2851: decks, enhancements, seals, editions, tags and blinds have no
-    // shared '?' sprite, so the cell wears a '?' glyph over its dimmed art.
-    float size = self->h < 40.0f ? 0.9f : (self->h < 60.0f ? 1.3f : 1.8f);
-    graphics_draw_text_center(g_font_slots[FONT_ROLE_BODY], "?", self->x + self->w * 0.5f, self->y + self->h * 0.5f,
-                              size, COLOR_CREAM_BRIGHT);
 }
 
 // #1064: collection Jokers grid win-stake sticker overlay.
@@ -335,30 +351,6 @@ int coll_discovered_count(int cat) {
     return game_discovery_count(cat);
 }
 
-// #2851: the item set a collection category belongs to, for the shared '?'
-// sprite (undiscovered.c). -1 = this set has no sprite (decks, enhancements,
-// seals, editions, tags, blinds) and the cell draws a '?' glyph instead.
-static int coll_item_type(int cat) {
-    switch (cat) {
-    case 0:
-        return ITEM_TYPE_JOKER;
-    case 1:
-        return ITEM_TYPE_TAROT;
-    case 2:
-        return ITEM_TYPE_PLANET;
-    case 3:
-        return ITEM_TYPE_SPECTRAL;
-    case 5:
-        return ITEM_TYPE_VOUCHER;
-    case 8: // an edition's unknown art is the joker's (card.lua:4433)
-        return ITEM_TYPE_JOKER;
-    case 9:
-        return ITEM_TYPE_BOOSTER;
-    default:
-        return -1;
-    }
-}
-
 int coll_total_count(int cat) {
     switch (cat) {
     case 0:
@@ -378,9 +370,9 @@ int coll_total_count(int cat) {
     case 7:
         return 4; // seal types (Gold, Red, Blue, Purple)
     case 8:
-        return CARD_EDITION_COUNT - 1; // all editions except BASE
+        return CARD_EDITION_COUNT; // Base, Foil, Holographic, Polychrome, Negative
     case 9:
-        return BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT; // 5 × 3 = 15
+        return 32; // reference Booster pool: distinct pack art variants
     case 10:
         return TAG_TYPE_COUNT;
     case 11:
@@ -714,12 +706,65 @@ struct coll_art {
     float u, v, uw, vh;
     bool discovered;
     bool is_q;
-    bool unknown_art; // the cell draws dedicated unknown art, not its own dimmed art
-    int q_item;
+    bool unknown_art; // the cell draws dedicated unknown/locked art, not its own dimmed art
+    int q_item;       // ITEM_TYPE_* for the shared '?' overdraw, -1 = none
     int sticker;
     int edition;
     const char *name;
 };
+
+// Replace the cell's art with the set's reference unknown cell (card.lua:170-
+// 182, game.lua:362-367). q_item >= 0 adds the shared '?' overlay; -1 leaves
+// the unknown art alone (boosters, tags, blinds, locked cells).
+static void coll_set_unknown_art(struct coll_art *a, int item_type, int q_item) {
+    int tex = -1;
+    float u = 0, v = 0;
+    if (item_type >= 0 && game_undiscovered_tile(item_type, &tex, &u, &v)) {
+        a->tex = tex;
+        a->u = u;
+        a->v = v;
+    } else {
+        // Host suites without the draw atlas stub game_undiscovered_tile to
+        // false; production always resolves through the tile loader.
+        a->tex = g_tex_handles[TEX_ENHANCERS];
+        a->u = (float)g_card_back_locked.x;
+        a->v = (float)g_card_back_locked.y;
+    }
+    a->uw = TEXTURE_CARD_WIDTH;
+    a->vh = TEXTURE_CARD_HEIGHT;
+    a->unknown_art = true;
+    a->discovered = false;
+    a->edition = 0;
+    a->q_item = q_item;
+    a->is_q = (q_item >= 0);
+}
+
+// Reference locked cells: j_locked {8,9} in Jokers.png, v_locked {8,3} in
+// Vouchers.png (game.lua:359-360, card.lua:168-171). They are distinct from
+// the set's undiscovered cells and carry no shared '?' overlay.
+static void coll_set_locked_card(struct coll_art *a, int item_type, int u, int v) {
+    int tw = 2;
+    if (item_type == ITEM_TYPE_VOUCHER) {
+        struct VoucherType locked;
+        memset(&locked, 0, sizeof(locked));
+        locked.u = u;
+        locked.v = v;
+        game_item_tile(ITEM_TYPE_VOUCHER, &locked, &a->tex, &a->u, &a->v, &tw);
+    } else {
+        struct JokerType locked;
+        memset(&locked, 0, sizeof(locked));
+        locked.u = u;
+        locked.v = v;
+        game_item_tile(ITEM_TYPE_JOKER, &locked, &a->tex, &a->u, &a->v, &tw);
+    }
+    a->uw = TEXTURE_CARD_WIDTH;
+    a->vh = TEXTURE_CARD_HEIGHT;
+    a->unknown_art = true;
+    a->discovered = false;
+    a->edition = 0;
+    a->q_item = -1;
+    a->is_q = false;
+}
 
 static void coll_item_art(int cat, int idx, struct coll_art *a) {
     memset(a, 0, sizeof(*a));
@@ -729,141 +774,197 @@ static void coll_item_art(int cat, int idx, struct coll_art *a) {
     a->vh = TEXTURE_CARD_HEIGHT;
     a->discovered = false;
     a->name = "???";
-    a->q_item = 0;
+    a->q_item = -1;
 
-    if (cat == 0 && idx < JOKER_TYPE_COUNT) {
-        const struct JokerType *jt = &g_joker_types[idx];
-        a->discovered = game_collection_item_known(cat, idx);
-        game_item_tile(ITEM_TYPE_JOKER, jt, &a->tex, &a->u, &a->v, &a->q_item);
-        if (a->discovered && jt->name && jt->name[0] && strcmp(jt->name, "name") != 0)
-            a->name = jt->name;
-    } else if (cat == 1 && idx < TAROT_TYPE_COUNT) {
-        const struct TarotType *tt = &g_tarot_types[idx];
-        a->discovered = game_collection_item_known(cat, idx);
-        game_item_tile(ITEM_TYPE_TAROT, tt, &a->tex, &a->u, &a->v, &a->q_item);
-        if (a->discovered)
+    int id = game_collection_item_id(cat, idx);
+    if (id < 0)
+        return;
+    bool known = game_collection_item_known(cat, idx);
+    int tw = 2;
+
+    switch (cat) {
+    case 0: { // Jokers
+        const struct JokerType *jt = &g_joker_types[id];
+        if (game_collection_item_is_locked(cat, idx)) {
+            coll_set_locked_card(a, ITEM_TYPE_JOKER, 8, 9); // j_locked
+            return;
+        }
+        game_item_tile(ITEM_TYPE_JOKER, jt, &a->tex, &a->u, &a->v, &tw);
+        if (known) {
+            a->discovered = true;
+            if (jt->name && jt->name[0] && strcmp(jt->name, "name") != 0)
+                a->name = jt->name;
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_JOKER, ITEM_TYPE_JOKER); // j_undiscovered + joker '?'
+        }
+        break;
+    }
+    case 1: { // Tarots
+        const struct TarotType *tt = &g_tarot_types[id];
+        game_item_tile(ITEM_TYPE_TAROT, tt, &a->tex, &a->u, &a->v, &tw);
+        if (known) {
+            a->discovered = true;
             a->name = tt->name;
-    } else if (cat == 2 && idx < PLANET_TYPE_COUNT) {
-        const struct PlanetType *pt = &g_planet_types[idx];
-        a->discovered = game_collection_item_known(cat, idx);
-        game_item_tile(ITEM_TYPE_PLANET, pt, &a->tex, &a->u, &a->v, &a->q_item);
-        if (a->discovered)
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_TAROT, ITEM_TYPE_TAROT); // t_undiscovered + tarot '?'
+        }
+        break;
+    }
+    case 2: { // Planets (mapped from reference order to PLANET_TYPE_*)
+        const struct PlanetType *pt = &g_planet_types[id];
+        game_item_tile(ITEM_TYPE_PLANET, pt, &a->tex, &a->u, &a->v, &tw);
+        if (known) {
+            a->discovered = true;
             a->name = pt->name;
-    } else if (cat == 3 && idx < SPECTRAL_TYPE_COUNT) {
-        const struct SpectralType *st = &g_spectral_types[idx];
-        a->discovered = game_collection_item_known(cat, idx);
-        game_item_tile(ITEM_TYPE_SPECTRAL, st, &a->tex, &a->u, &a->v, &a->q_item);
-        if (a->discovered)
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_PLANET, ITEM_TYPE_PLANET); // p_undiscovered + tarot '?'
+        }
+        break;
+    }
+    case 3: { // Spectrals
+        const struct SpectralType *st = &g_spectral_types[id];
+        game_item_tile(ITEM_TYPE_SPECTRAL, st, &a->tex, &a->u, &a->v, &tw);
+        if (known) {
+            a->discovered = true;
             a->name = st->name;
-    } else if (cat == 4 && idx < BACK_DECK_COUNT) {
-        a->discovered = game_collection_item_known(cat, idx);
-        a->name = g_deck_configs[idx].name;
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_SPECTRAL, ITEM_TYPE_SPECTRAL); // s_undiscovered + tarot '?'
+        }
+        break;
+    }
+    case 4: { // Decks — unlocked sorted first; locked deck shows the locked back
+        if (!game_deck_unlocked(id)) {
+            a->tex = g_tex_handles[TEX_ENHANCERS];
+            a->u = (float)g_card_back_locked.x;
+            a->v = (float)g_card_back_locked.y;
+            a->unknown_art = true;
+            return;
+        }
+        a->discovered = true;
+        a->name = g_deck_configs[id].name;
         a->tex = g_tex_handles[TEX_ENHANCERS];
-        a->u = (float)g_deck_tex_coords[idx].x;
-        a->v = (float)g_deck_tex_coords[idx].y;
-    } else if (cat == 5 && idx < VOUCHER_TYPE_COUNT) {
-        const struct VoucherType *vt = &g_voucher_types[idx];
-        a->discovered = game_collection_item_known(cat, idx);
-        if (vt->name)
-            a->name = vt->name;
-        game_item_tile(ITEM_TYPE_VOUCHER, vt, &a->tex, &a->u, &a->v, &a->q_item);
-    } else if (cat == 6 && idx < CARD_ENHANCEMENT_COUNT - 1) {
-        int enh = idx + 1;
-        a->discovered = game_collection_item_known(cat, idx);
+        a->u = (float)g_deck_tex_coords[id].x;
+        a->v = (float)g_deck_tex_coords[id].y;
+        break;
+    }
+    case 5: { // Vouchers (reference base/Plus interleave)
+        const struct VoucherType *vt = &g_voucher_types[id];
+        if (game_collection_item_is_locked(cat, idx)) {
+            coll_set_locked_card(a, ITEM_TYPE_VOUCHER, 8, 3); // v_locked, no '?'
+            return;
+        }
+        game_item_tile(ITEM_TYPE_VOUCHER, vt, &a->tex, &a->u, &a->v, &tw);
+        if (known) {
+            a->discovered = true;
+            if (vt->name)
+                a->name = vt->name;
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_VOUCHER, ITEM_TYPE_VOUCHER); // v_undiscovered + tarot '?'
+        }
+        break;
+    }
+    case 6: { // Enhancements — reference always shows their own art
+        int enh = id;
+        a->discovered = true;
         a->name = g_enhancement_names[enh];
         a->tex = g_tex_handles[TEX_ENHANCERS];
         a->u = (float)g_enhancement_tex_coords[enh].x;
         a->v = (float)g_enhancement_tex_coords[enh].y;
-    } else if (cat == 7 && idx < 4) {
+        break;
+    }
+    case 7: { // Seals — reference always shows their own art
         static const char *seal_names[] = {"Gold Seal", "Red Seal", "Blue Seal", "Purple Seal"};
-        a->discovered = game_collection_item_known(cat, idx);
-        a->name = seal_names[idx];
+        int seal = id;
+        a->discovered = true;
+        a->name = seal_names[seal - 1];
         a->tex = g_tex_handles[TEX_ENHANCERS];
-        a->u = (float)g_seal_tex_coords[idx + 1].x;
-        a->v = (float)g_seal_tex_coords[idx + 1].y;
+        a->u = (float)g_seal_tex_coords[seal].x;
+        a->v = (float)g_seal_tex_coords[seal].y;
         a->uw = 27.0f;
         a->vh = 27.0f;
-    } else if (cat == 8 && idx < CARD_EDITION_COUNT - 1) {
-        int ed = idx + 1;
-        a->discovered = game_collection_item_known(cat, idx);
-        a->name = g_edition_names[ed];
-        a->edition = ed;
-        a->tex = g_tex_handles[TEX_ENHANCERS];
-        a->u = (float)g_editions_tex_coords[ed].x;
-        a->v = (float)g_editions_tex_coords[ed].y;
-    } else if (cat == 9 && idx < BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT) {
-        int bp_type = idx / BOOSTER_PACK_SIZE_COUNT;
-        int bp_size = idx % BOOSTER_PACK_SIZE_COUNT;
-        const struct BoosterPackType *bpt = &g_booster_types[bp_type][bp_size][0];
-        a->discovered = game_collection_item_known(cat, idx);
-        a->name = bpt->name ? bpt->name : "Booster Pack";
-        game_item_tile(ITEM_TYPE_BOOSTER, bpt, &a->tex, &a->u, &a->v, &a->q_item);
-    } else if (cat == 10 && idx < TAG_TYPE_COUNT) {
-        a->discovered = game_collection_item_known(cat, idx);
-        a->name = tag_get_name(idx);
+        break;
+    }
+    case 8: { // Editions — Base + Foil/Holographic/Polychrome/Negative
+        int ed = id;
+        if (ed == CARD_EDITION_BASE) {
+            // Reference e_base pos {0,0} atlas Joker = the plain Joker card.
+            const struct JokerType *jt = &g_joker_types[JOKER_TYPE_JOKER];
+            game_item_tile(ITEM_TYPE_JOKER, jt, &a->tex, &a->u, &a->v, &tw);
+            a->discovered = true;
+            a->name = g_edition_names[ed];
+        } else if (game_edition_discovered(ed)) {
+            a->discovered = true;
+            a->name = g_edition_names[ed];
+            a->edition = ed;
+            a->tex = g_tex_handles[TEX_ENHANCERS];
+            a->u = (float)g_editions_tex_coords[ed].x;
+            a->v = (float)g_editions_tex_coords[ed].y;
+        } else {
+            coll_set_unknown_art(a, ITEM_TYPE_JOKER, ITEM_TYPE_JOKER); // j_undiscovered + joker '?'
+        }
+        break;
+    }
+    case 9: { // Boosters — reference published order, 32 distinct art variants
+        int bp_type = 0, bp_size = 0, bp_image = 0;
+        if (!game_collection_booster_at(idx, &bp_type, &bp_size, &bp_image))
+            return;
+        const struct BoosterPackType *bpt = &g_booster_types[bp_type][bp_size][bp_image];
+        if (known) {
+            a->discovered = true;
+            a->name = bpt->name ? bpt->name : "Booster Pack";
+            game_item_tile(ITEM_TYPE_BOOSTER, bpt, &a->tex, &a->u, &a->v, &tw);
+        } else {
+            // booster_undiscovered {0,5}; Booster has no unlocked/consumeable
+            // flag in the reference, so no shared '?' overlay (card.lua:4432).
+            coll_set_unknown_art(a, ITEM_TYPE_BOOSTER, -1);
+        }
+        break;
+    }
+    case 10: { // Tags — tag_undiscovered {3,4} when not yet obtained
         a->tex = g_tex_handles[TEX_TAGS];
-        a->u = (float)g_tags_tex_coords[idx].x;
-        a->v = (float)g_tags_tex_coords[idx].y;
         a->uw = 34.0f;
         a->vh = 34.0f;
-    } else if (cat == 11 && idx < 30) {
+        if (known) {
+            a->discovered = true;
+            a->name = tag_get_name(id);
+            int cell = tag_atlas_cell(id);
+            if (cell < 0 || cell >= TAGS_TEX_COUNT)
+                cell = 0;
+            a->u = (float)g_tags_tex_coords[cell].x;
+            a->v = (float)g_tags_tex_coords[cell].y;
+        } else {
+            int cell = 4 * 6 + 3; // game.lua:255 tag_undiscovered pos {x=3,y=4}
+            a->u = (float)g_tags_tex_coords[cell].x;
+            a->v = (float)g_tags_tex_coords[cell].y;
+            a->unknown_art = true;
+        }
+        break;
+    }
+    case 11: { // Blinds — reference order; b_undiscovered {0,30} when unknown
         static const int bl_y[31] = {0,   16,  33,  49,  66,  82,  99,  115, 132, 148, 165, 181, 198, 214, 231, 247,
                                      264, 280, 297, 313, 330, 346, 362, 379, 395, 412, 428, 445, 461, 478, 494};
         static const int bl_h[31] = {16, 17, 16, 17, 16, 17, 16, 17, 16, 17, 16, 17, 16, 17, 16, 17,
                                      16, 17, 16, 17, 16, 16, 17, 16, 17, 16, 17, 16, 17, 16, 16};
-        int row;
-        a->discovered = game_collection_item_known(cat, idx);
-        if (idx < 2) {
-            a->name = game_util_get_blind_name(idx);
-            row = idx;
-        } else if (idx == 2) {
-            a->name = "Boss Blind";
-            row = 2;
-        } else {
-            int boss_idx = idx - 3;
-            if (boss_idx >= 0 && boss_idx < BOSS_TYPE_COUNT)
-                a->name = game_util_get_boss_name(boss_idx);
-            row = (boss_idx < 23) ? (2 + boss_idx) : 2;
-        }
+        int row = known ? game_collection_blind_atlas_row(idx) : 30; // game.lua:302
         a->tex = g_tex_handles[TEX_BLIND_CHIPS];
         a->u = 0;
         a->v = (float)bl_y[row];
         a->uw = 16.0f;
         a->vh = (float)bl_h[row];
-    }
-
-    // #2851: every undiscovered cell is the unknown/locked card — a FACE-DOWN
-    // card: the standard back (dimmed by coll_card_node's cell colour) with the
-    // shared breathing '?' over it, or a '?' glyph where the set has no sprite.
-    // The item's own art must not sit under the '?': for jokers and consumables
-    // that read as a '?' floating over a half-visible card that the player has
-    // not seen yet. Before this, only vouchers and boosters said '?' at all.
-    if (!a->discovered) {
-        a->is_q = true;
-        a->q_item = coll_item_type(cat);
-        a->edition = 0; // an undiscovered edition is not that edition
-        // The base art, in the reference's order of preference:
-        //   1. the set's own "unknown" cell (card.lua:170-182, game.lua:362-367)
-        //   2. for decks, the LOCKED back (back.lua:16 `{x=4,y=0}`)
-        //   3. tags and blinds keep their own tile — they are not cards
-        // The shared '?' is drawn over whichever wins.
-        int qtex = -1;
-        float qu = 0, qv = 0;
-        if (a->q_item >= 0 && game_undiscovered_tile(a->q_item, &qtex, &qu, &qv)) {
-            a->tex = qtex;
-            a->u = qu;
-            a->v = qv;
-            a->uw = TEXTURE_CARD_WIDTH;
-            a->vh = TEXTURE_CARD_HEIGHT;
-            a->unknown_art = true;
-        } else if (cat != 10 && cat != 11) {
-            a->tex = g_tex_handles[TEX_ENHANCERS];
-            a->u = (float)g_card_back_locked.x;
-            a->v = (float)g_card_back_locked.y;
-            a->uw = TEXTURE_CARD_WIDTH;
-            a->vh = TEXTURE_CARD_HEIGHT;
+        if (known) {
+            a->discovered = true;
+            int bid = game_collection_blind_id(idx);
+            if (bid == 0)
+                a->name = game_util_get_blind_name(GAME_BLIND_SMALL);
+            else if (bid == 1)
+                a->name = game_util_get_blind_name(GAME_BLIND_LARGE);
+            else
+                a->name = game_util_get_boss_name(bid - 2);
+        } else {
             a->unknown_art = true;
         }
+        break;
+    }
     }
 }
 
@@ -892,6 +993,16 @@ static struct UINode *coll_card_node(int cat, int idx, const struct coll_art *a,
             n->uv[3] = a->vh;
             n->userdata2 = a->edition;
             n->variant.draw_func = draw_coll_edition_icon;
+        }
+    } else if (a->discovered && cat == 7) {
+        n = ui_create(UI_OBJECT);
+        if (n) {
+            n->texture = a->tex;
+            n->uv[0] = a->u;
+            n->uv[1] = a->v;
+            n->uv[2] = a->uw;
+            n->uv[3] = a->vh;
+            n->variant.draw_func = draw_coll_seal_icon;
         }
     } else if (a->discovered && cat == 0) {
         struct Profile *p =
@@ -1176,13 +1287,17 @@ static void ui_coll_build_list(struct UINode *root) {
 static void coll_item_popup(int cat, int idx, char *name, size_t nsz, char *meta, size_t msz, char *desc, size_t dsz) {
     name[0] = meta[0] = desc[0] = '\0';
     if (!game_collection_item_known(cat, idx)) {
-        // #2851: an unknown cell says nothing beyond its '?'. The tooltip used to
-        // name every category but jokers, so the locked art and the name disagreed.
+        // #2851/#2976: an unknown/locked cell says nothing beyond its '?'.
         snprintf(name, nsz, "%s", "???");
         return;
     }
-    if (cat == 0 && idx < JOKER_TYPE_COUNT) {
-        const struct JokerType *jt = &g_joker_types[idx];
+    int id = game_collection_item_id(cat, idx);
+    if (id < 0) {
+        snprintf(name, nsz, "???");
+        return;
+    }
+    if (cat == 0) {
+        const struct JokerType *jt = &g_joker_types[id];
         snprintf(name, nsz, "%s", (jt->name && jt->name[0] && strcmp(jt->name, "name")) ? jt->name : "???");
         snprintf(meta, msz, "%s · Sell $%d",
                  jt->rarity == JOKER_RARITY_COMMON     ? "Common"
@@ -1197,48 +1312,52 @@ static void coll_item_popup(int cat, int idx, char *name, size_t nsz, char *meta
                     break;
             }
         }
-    } else if (cat == 1 && idx < TAROT_TYPE_COUNT) {
-        snprintf(name, nsz, "%s", g_tarot_types[idx].name);
-        snprintf(meta, msz, "Tarot · targets %d-%d cards", g_tarot_types[idx].min_targets,
-                 g_tarot_types[idx].max_targets);
-    } else if (cat == 2 && idx < PLANET_TYPE_COUNT) {
-        snprintf(name, nsz, "%s", g_planet_types[idx].name);
-        snprintf(meta, msz, "Planet · upgrades %s", g_poker_hand_names[g_planet_types[idx].poker_hand]);
-    } else if (cat == 3 && idx < SPECTRAL_TYPE_COUNT) {
-        snprintf(name, nsz, "%s", g_spectral_types[idx].name);
-    } else if (cat == 4 && idx < BACK_DECK_COUNT) {
-        snprintf(name, nsz, "%s", g_deck_configs[idx].name);
-        snprintf(desc, dsz, "%s", g_deck_configs[idx].desc);
-    } else if (cat == 5 && idx < VOUCHER_TYPE_COUNT) {
-        snprintf(name, nsz, "%s", g_voucher_types[idx].name ? g_voucher_types[idx].name : "???");
-    } else if (cat == 6 && idx < CARD_ENHANCEMENT_COUNT - 1) {
-        snprintf(name, nsz, "%s", g_enhancement_names[idx + 1]);
+    } else if (cat == 1) {
+        snprintf(name, nsz, "%s", g_tarot_types[id].name);
+        snprintf(meta, msz, "Tarot · targets %d-%d cards", g_tarot_types[id].min_targets,
+                 g_tarot_types[id].max_targets);
+    } else if (cat == 2) {
+        snprintf(name, nsz, "%s", g_planet_types[id].name);
+        snprintf(meta, msz, "Planet · upgrades %s", g_poker_hand_names[g_planet_types[id].poker_hand]);
+    } else if (cat == 3) {
+        snprintf(name, nsz, "%s", g_spectral_types[id].name);
+    } else if (cat == 4) {
+        snprintf(name, nsz, "%s", g_deck_configs[id].name);
+        snprintf(desc, dsz, "%s", g_deck_configs[id].desc);
+    } else if (cat == 5) {
+        snprintf(name, nsz, "%s", g_voucher_types[id].name ? g_voucher_types[id].name : "???");
+    } else if (cat == 6) {
+        snprintf(name, nsz, "%s", g_enhancement_names[id]);
         snprintf(meta, msz, "%s", "Enhanced card");
-        strip_color_tags(g_enhancement_hint[idx + 1], desc, dsz);
-    } else if (cat == 7 && idx < 4) {
+        strip_color_tags(g_enhancement_hint[id], desc, dsz);
+    } else if (cat == 7) {
         static const char *seal_names[] = {"Gold Seal", "Red Seal", "Blue Seal", "Purple Seal"};
-        snprintf(name, nsz, "%s", seal_names[idx]);
+        snprintf(name, nsz, "%s", seal_names[id - 1]);
         snprintf(meta, msz, "%s", "Card seal");
-    } else if (cat == 8 && idx < CARD_EDITION_COUNT - 1) {
-        snprintf(name, nsz, "%s", g_edition_names[idx + 1]);
+    } else if (cat == 8) {
+        snprintf(name, nsz, "%s", g_edition_names[id]);
         snprintf(meta, msz, "%s", "Card edition");
-        strip_color_tags(g_edition_hint[idx + 1], desc, dsz);
-    } else if (cat == 9 && idx < BOOSTER_PACK_TYPE_COUNT * BOOSTER_PACK_SIZE_COUNT) {
-        int bp_type = idx / BOOSTER_PACK_SIZE_COUNT;
-        int bp_size = idx % BOOSTER_PACK_SIZE_COUNT;
-        const struct BoosterPackType *bpt = &g_booster_types[bp_type][bp_size][0];
-        snprintf(name, nsz, "%s", bpt->name ? bpt->name : "Booster Pack");
+        if (id > CARD_EDITION_BASE)
+            strip_color_tags(g_edition_hint[id], desc, dsz);
+    } else if (cat == 9) {
+        int bp_type = 0, bp_size = 0, bp_image = 0;
+        if (game_collection_booster_at(idx, &bp_type, &bp_size, &bp_image)) {
+            const struct BoosterPackType *bpt = &g_booster_types[bp_type][bp_size][bp_image];
+            snprintf(name, nsz, "%s", bpt->name ? bpt->name : "Booster Pack");
+        }
         snprintf(meta, msz, "%s", "Booster pack");
-    } else if (cat == 10 && idx < TAG_TYPE_COUNT) {
-        snprintf(name, nsz, "%s", tag_get_name(idx));
+    } else if (cat == 10) {
+        snprintf(name, nsz, "%s", tag_get_name(id));
         snprintf(meta, msz, "%s", "Tag");
-    } else if (cat == 11 && idx < 30) {
-        if (idx < 2)
-            snprintf(name, nsz, "%s", game_util_get_blind_name(idx));
-        else if (idx == 2)
-            snprintf(name, nsz, "%s", "Boss Blind");
-        else {
-            int boss_idx = idx - 3;
+        snprintf(desc, dsz, "%s", tag_get_description(id));
+    } else if (cat == 11) {
+        int bid = game_collection_blind_id(idx);
+        if (bid == 0) {
+            snprintf(name, nsz, "%s", game_util_get_blind_name(GAME_BLIND_SMALL));
+        } else if (bid == 1) {
+            snprintf(name, nsz, "%s", game_util_get_blind_name(GAME_BLIND_LARGE));
+        } else {
+            int boss_idx = bid - 2;
             snprintf(name, nsz, "%s",
                      (boss_idx >= 0 && boss_idx < BOSS_TYPE_COUNT) ? game_util_get_boss_name(boss_idx) : "Boss Blind");
             if (boss_idx >= 0 && boss_idx < BOSS_TYPE_COUNT) {
@@ -1466,7 +1585,6 @@ void ui_coll_draw_notification_dots(void) {
             stack[sp++] = n->children[i];
     }
 }
-#ifndef HOST_TEST
 
 // Forward declaration for profile overlay builder
 void ui_build_profile_overlay(void);
@@ -1661,7 +1779,12 @@ extern float g_voucher_uv_scale;
 
 // DELETED: ui_build_left_rail() — moved to sidebar.c as ui_build_sidebar()
 
-// ui_build_settings / ui_update_settings moved to ui/ui_settings.c (ScreenDef)
+// #2809: the profile and language builders live OUTSIDE the HOST_TEST guard.
+// They used to sit inside it, which meant no host suite could build them and the
+// only feedback on their layout was a captured frame — the loop that cost hours
+// on the jokers strip. Everything they need (the language table, the string
+// pool, ui_show_overlay) is above this line; the debug/shop helpers below stay
+// guarded because they call the graphics stack directly.
 
 // ═══════════════════════════════════════════════════════════════
 //  Profile overlay
@@ -1750,7 +1873,9 @@ void ui_build_profile_overlay(void) {
     if (body)
         ui_add_child(modal, body);
     ui_add_child(g_overlay_root, modal);
-    ui_layout(g_overlay_root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    // #2809: the panel is natural-height, so the stack cannot centre it until
+    // the VBOX pass has measured the content. Without this it sat at y=0.
+    ui_layout_center_modal(g_overlay_root, modal);
 }
 
 void ui_update_profile(void) {
@@ -1889,7 +2014,9 @@ void ui_build_language_overlay(void) {
     if (body)
         ui_add_child(modal, body);
     ui_add_child(g_overlay_root, modal);
-    ui_layout(g_overlay_root, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    // #2809: same natural-height panel as the profile picker — centre after the
+    // content height is known.
+    ui_layout_center_modal(g_overlay_root, modal);
 }
 
 void ui_update_language(void) {
@@ -1926,6 +2053,7 @@ void ui_update_language(void) {
 
 // ─── Shop Screen moved to screen/shop.c ────────────────────
 
+#ifndef HOST_TEST
 // ─── Debug Overlay — UI node bounding-box visualization ──────
 // Runtime toggle via g_settings.debug_mode. Walks all active UI roots
 // and draws colored 2px borders + type labels for every visible node.

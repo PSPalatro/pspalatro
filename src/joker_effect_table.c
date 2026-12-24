@@ -188,6 +188,10 @@ const struct JokerEffect g_joker_effects[JOKER_TYPE_COUNT] = {
                            .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_BANNER}},
     [JOKER_TYPE_MISPRINT] = {.trigger = JE_TRIGGER_INDEPENDENT,
                              .predicate = JP_NONE,
+                             // #2927: reference config extra = {min=0, max=23};
+                             // the row used pred_arg defaults 0/0 and always rolled 0.
+                             .pred_arg0 = 0,
+                             .pred_arg1 = 23,
                              .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_RANDOM_RANGE}},
     [JOKER_TYPE_ABSTRACT_JOKER] =
         {.trigger = JE_TRIGGER_INDEPENDENT,
@@ -215,11 +219,11 @@ const struct JokerEffect g_joker_effects[JOKER_TYPE_COUNT] = {
                             .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_DECK_MISSING}},
     [JOKER_TYPE_BOOTSTRAPS] = {.trigger = JE_TRIGGER_INDEPENDENT,
                                .predicate = JP_NONE,
-                               .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_INTEREST}},
-    [JOKER_TYPE_PARKEO] =
-        {.trigger = JE_TRIGGER_INDEPENDENT,
-         .predicate = JP_NONE,
-         .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_HAND_SIZE_DELTA_X40}},
+                               .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_BOOTSTRAPS}},
+    // #2927: Perkeo is a shop-exit effect (negative consumable copy,
+    // card.lua:2414-2428), not a scoring multiplier. Its row records the
+    // audit; the custom ending-shop hook lives in game_items.c.
+    [JOKER_TYPE_PARKEO] = {.trigger = JE_TRIGGER_END_ROUND, .predicate = JP_NONE, .delta = {0}},
 
     // ─── R1.5: Seltzer init row (no score contribution) ───
     [JOKER_TYPE_SELTZER] = {.trigger = JE_TRIGGER_END_HAND | JE_TRIGGER_INIT,
@@ -311,7 +315,7 @@ const struct JokerEffect g_joker_effects[JOKER_TYPE_COUNT] = {
                           .predicate = JP_PARAM_GT_100,
                           .pred_arg0 = 0,
                           .delta = {.chips = 0, .mult = 0, .xmult100 = 1, .money = 0, .scale = JS_PARAM_TIMES_1}},
-    [JOKER_TYPE_RAMEN] = {.trigger = JE_TRIGGER_INDEPENDENT | JE_TRIGGER_END_HAND,
+    [JOKER_TYPE_RAMEN] = {.trigger = JE_TRIGGER_INDEPENDENT,
                           .predicate = JP_PARAM_GT_100,
                           .pred_arg0 = 0,
                           .delta = {.chips = 0, .mult = 0, .xmult100 = 1, .money = 0, .scale = JS_PARAM_TIMES_1}},
@@ -328,10 +332,14 @@ const struct JokerEffect g_joker_effects[JOKER_TYPE_COUNT] = {
     [JOKER_TYPE_STEEL_JOKER] = {.trigger = JE_TRIGGER_INDEPENDENT,
                                 .predicate = JP_DECK_HAS_STEEL,
                                 .delta = {.chips = 0, .mult = 0, .xmult100 = 20, .money = 0, .scale = JS_DECK_COUNT}},
-    [JOKER_TYPE_CLOUD_9] = {.trigger = JE_TRIGGER_INDEPENDENT,
+    // #2927: Cloud 9 is a calculate_dollar_bonus effect ($1 per 9 in the full
+    // deck at end of round), not a scoring effect. Its end-round cashout is
+    // wired in events_actions.c; keep the row as the audit record without a
+    // scoring trigger.
+    [JOKER_TYPE_CLOUD_9] = {.trigger = JE_TRIGGER_END_ROUND,
                             .predicate = JP_DECK_HAS_RANK,
                             .pred_arg0 = CARD_RANK_9,
-                            .delta = {.chips = 0, .mult = 0, .xmult100 = 0, .money = 0, .scale = JS_DECK_COUNT}},
+                            .delta = {0}},
     [JOKER_TYPE_DRIVERS_LICENSE] =
         {.trigger = JE_TRIGGER_INDEPENDENT,
          .predicate = JP_DECK_HAS_ENHANCED,
