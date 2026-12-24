@@ -15,6 +15,11 @@
 # must still fail). No network (`--check` never calls `gh`), no emulator.
 
 set -eu
+# The public check-phase preflight exports PSP_LATRO_REF=origin/main for
+# ref-comparing checks; this fixture is a synthetic repo with its own
+# refs/remotes/github/main, so the ambient override must not leak in. Case 6
+# sets PSP_LATRO_REF explicitly on its own command line.
+unset PSP_LATRO_REF
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 D=$(mktemp -d "${TMPDIR:-/tmp}/doc-status.XXXXXX")
 trap 'rm -rf "$D"' EXIT
