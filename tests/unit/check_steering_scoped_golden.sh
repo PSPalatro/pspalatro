@@ -36,17 +36,21 @@ grep -Fq 'tests/integration/golden/README.md' AGENTS.md \
     && ok "AGENTS points at the golden README map/scope" \
     || bad "AGENTS does not point at the golden README"
 
-OUT="$(make -s golden-update GOLDEN_UPDATE_ARGS='--screens "menu:0 title:4" --print-only' 2>&1)"
-RC=$?
-if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'recording 2 of 25 screens'; then
-    ok "the documented scoped command resolves exactly two screens"
+if ! command -v psp-config >/dev/null 2>&1; then
+    echo "  SKIP: scoped golden-update — psp-config is not on PATH (host-only runner)"
 else
-    bad "scoped golden-update print-only failed (rc=$RC): $OUT"
-fi
-if printf '%s' "$OUT" | grep -q 'menu:0' && printf '%s' "$OUT" | grep -q 'title:4'; then
-    ok "the scoped list names menu:0 and title:4"
-else
-    bad "scoped print-only did not list menu:0 and title:4: $OUT"
+    OUT="$(make -s golden-update GOLDEN_UPDATE_ARGS='--screens "menu:0 title:4" --print-only' 2>&1)"
+    RC=$?
+    if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'recording 2 of 25 screens'; then
+        ok "the documented scoped command resolves exactly two screens"
+    else
+        bad "scoped golden-update print-only failed (rc=$RC): $OUT"
+    fi
+    if printf '%s' "$OUT" | grep -q 'menu:0' && printf '%s' "$OUT" | grep -q 'title:4'; then
+        ok "the scoped list names menu:0 and title:4"
+    else
+        bad "scoped print-only did not list menu:0 and title:4: $OUT"
+    fi
 fi
 
 printf '\nsteering-scoped-golden: %d passed, %d failed\n' "$pass" "$fails"

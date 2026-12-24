@@ -36,6 +36,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/verify-push.XXXXXX")" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 git init -q --bare "$WORK/remote.git"
+git --git-dir="$WORK/remote.git" symbolic-ref HEAD refs/heads/main
 git init -q "$WORK/a"
 cd "$WORK/a" || exit 1
 git config user.email test@example.com

@@ -174,7 +174,7 @@ jobs:
       # which requires psp-config and the PSP SDK. The tests/unit/Makefile has its
       # own run: target that needs no SDK.
       - name: Run host unit test suite
-        run: make -C tests/unit run
+        run: make -C tests/unit run PUBLIC_CI=1
 
   test-shadow-guards:
     name: Test shadow guards (reachability + duplication)
@@ -235,4 +235,4 @@ jobs:
       - name: Clean checkout build + host unit tests
         run: |
           make -C tests/unit tex-manifest
-          make -C tests/unit run
+          make -C tests/unit run PUBLIC_CI=1

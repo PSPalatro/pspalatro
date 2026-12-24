@@ -76,13 +76,19 @@ if [ "$RC" -eq 0 ]; then ok "default landing gate passes when golden-fast passes
 
 # 3. make golden-status is the cheap runtime-free preflight. The baseline may be
 # stale (exit 5) or refreshed/clean (exit 0); either way the report must run.
-STATUS_OUT="$(make -s -C "$ROOT" golden-status 2>&1)"
-STATUS_RC=$?
-if { [ "$STATUS_RC" -eq 0 ] || [ "$STATUS_RC" -eq 5 ] || [ "$STATUS_RC" -eq 2 ]; } \
-   && printf '%s' "$STATUS_OUT" | grep -q 'stale beyond the bound\|No screen is stale'; then
-    ok "make golden-status reports the baseline stale check (rc=$STATUS_RC)"
+# The root Makefile includes PSPSDK's build.mak, so a host-only runner without
+# psp-config cannot parse it; say so rather than failing on the environment.
+if ! command -v psp-config >/dev/null 2>&1; then
+    echo "  SKIP: make golden-status — psp-config is not on PATH (host-only runner)"
 else
-    bad "make golden-status did not report the baseline stale check (rc=$STATUS_RC): $STATUS_OUT"
+    STATUS_OUT="$(make -s -C "$ROOT" golden-status 2>&1)"
+    STATUS_RC=$?
+    if { [ "$STATUS_RC" -eq 0 ] || [ "$STATUS_RC" -eq 5 ] || [ "$STATUS_RC" -eq 2 ]; } \
+       && printf '%s' "$STATUS_OUT" | grep -q 'stale beyond the bound\|No screen is stale'; then
+        ok "make golden-status reports the baseline stale check (rc=$STATUS_RC)"
+    else
+        bad "make golden-status did not report the baseline stale check (rc=$STATUS_RC): $STATUS_OUT"
+    fi
 fi
 
 printf '\nlanding-gate-pixels: %d passed, %d failed\n' "$pass" "$fails"

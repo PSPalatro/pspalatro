@@ -48,6 +48,8 @@ build_repo() {
     chmod +x "$W/.githooks/pre-push"
     cp "$ROOT/scripts/pre-push-checks.sh" "$W/scripts/"
     cp "$ROOT/scripts/check-doc-index.py" "$W/scripts/"
+    cp "$ROOT/scripts/lib/guard_rules.py" "$W/scripts/lib/"
+    cp "$ROOT/scripts/check-no-game-assets.sh" "$W/scripts/"
     cp "$ROOT/scripts/check-conflict-markers.sh" "$W/scripts/"
 
     cat >"$W/README.md" <<'EOF'

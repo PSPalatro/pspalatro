@@ -23,7 +23,7 @@
             "menu": {
                 "subject": "main menu (RENDER_TEST_SCREEN=0) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "544f7dd7d7fbca32ba77dc4819d660261265810bd13ce50cdeafefe0b266a6d5",
-                "game_build": "v0.14.2-2409-g948ab8ba (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/menu.c",
                     "src/screen/stats.c",
@@ -34,7 +34,7 @@
             },
             "title": {
                 "sha256": "8c9ef4225e948fb48e89772753e6ad66faf763dea9d8dc7720de6033fedbaf6f",
-                "game_build": "v0.15.0-75-g21e3cb36 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/undiscovered.h"
@@ -42,7 +42,7 @@
             },
             "blinds": {
                 "sha256": "3b2ee9648ce25c424a9ab32960f91c083ebdc08343cd4eb8dc326956e91c48e7",
-                "game_build": "v0.14.2-2284-gb4e3b0d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/challenge.c",
@@ -70,7 +70,7 @@
             },
             "ingame": {
                 "sha256": "9810bebe24ba0fd7ac8b5a5485c2da25b7744fbabed12a1d99220e7f7ed4de64",
-                "game_build": "v0.14.2-2284-gb4e3b0d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/card_render.c",
@@ -118,7 +118,7 @@
             },
             "shop": {
                 "sha256": "9a970f1b8ed6b47f3bc982e01b7e917e2e8014298dcbfa511698453790614b0c",
-                "game_build": "v0.14.2-2284-gb4e3b0d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/card_render.c",
@@ -173,7 +173,7 @@
             "run_setup": {
                 "subject": "run setup (RENDER_TEST_SCREEN=5, the MENU_RUN_SETUP substage) at emulated frame 120",
                 "sha256": "b2cdfa254602d22d538377b5d3cfbfd481ec8a47541c71ff6cbe7165e7daffdf",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/game_util.c",
@@ -189,7 +189,7 @@
             },
             "credits": {
                 "sha256": "7b5cfe7bca1895e91bfde307cafe1d9056e5642981898345754d46a68f8a584a",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/credits.c",
                     "src/ui/sidebar.h"
@@ -198,7 +198,7 @@
             "settings": {
                 "subject": "settings (RENDER_TEST_SCREEN=6, the MENU_SETTINGS substage) at emulated frame 120",
                 "sha256": "15e36f9db86e5a309328809da9993c1f581d1cb124338c5f3e2beeaaa237f6e2",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/debug_warp.c",
                     "src/draw_ui.c",
@@ -208,7 +208,7 @@
             },
             "cashout": {
                 "sha256": "fd3810cc75d138cdc962dce0dff66711a3aa49ebe398aaf8b0cce1c1ad2be93b",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/card_render.c",
@@ -260,7 +260,7 @@
                 "subject":
                     "run info (RENDER_TEST_SCREEN=8) at emulated frame 120 — the panel the SHOP's SELECT handler opens (GAME_SUBSTAGE_RUN_INFO, a layer over the shop), with the shop's own sources listed alongside it because the layer's backdrop is drawn over that scene",
                 "sha256": "972ed45afb99a5aa80585b84e1102664438fc8c7d927b9d1ec9309bd56842d6d",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/card_render.c",
@@ -315,7 +315,7 @@
             },
             "booster": {
                 "sha256": "1f799fae29412326b8871c747c90d17a82153501038feaae4488b0435384fb46",
-                "game_build": "v0.14.2-2320-g7c509563 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/anim_track.c",
                     "src/challenge.c",
@@ -359,7 +359,7 @@
                 "subject":
                     "run-statistics panel (RENDER_TEST_SCREEN=19) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "55ea41425cabd52763aae5d4e82d7ecec2b7c2124337720addf67a51b841ca79",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/menu.c",
                     "src/screen/stats.c",
@@ -372,7 +372,7 @@
                 "subject":
                     "collection category view (RENDER_TEST_SCREEN=20) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "9712e3c707b8053d967337b2326288860ea44d2012b04b52b5a6cf1d906551e4",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/game_util.c",
@@ -393,7 +393,7 @@
                 "subject":
                     "collection list — one joker/voucher/tarot group (RENDER_TEST_SCREEN=21) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "40d5f6828d832bab4620ef20a61091d09f6072afcb0cc592a962e6b44552049d",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/game_util.c",
@@ -414,7 +414,7 @@
                 "subject":
                     "collection detail — a single entry (RENDER_TEST_SCREEN=22) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "fcc3c2541a918315cb899b9292165cd742e8bf657177b14dd37650ab4b3999f1",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/draw_ui.c",
                     "src/game_util.c",
@@ -435,7 +435,7 @@
                 "subject":
                     "challenge list (RENDER_TEST_SCREEN=23) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "05169bb4b20dc4123db212b1ef637da6c76425d3f361bc33ca61c2941b3abd7d",
-                "game_build": "v0.14.2-1925-g552ae192 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/game_util.c",
                     "src/hal/hal_power.c",
@@ -456,7 +456,7 @@
                 "subject":
                     "profile screen (RENDER_TEST_SCREEN=24) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "6f91523b0e4c86cca54b2ea7c52ace377859479981937c5661d77d9ee83c590d",
-                "game_build": "v0.14.2-2462-g8e9189d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/stats.c",
                     "src/ui/ui_high_scores.c",
@@ -469,7 +469,7 @@
                 "subject":
                     "game-options screen (RENDER_TEST_SCREEN=25) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "5c1d5332c7c22a31d0d0e4ee4c28b1254db93370bd45c5ebba16a981f470af05",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/menu.c",
                     "src/screen/stats.c",
@@ -482,7 +482,7 @@
                 "subject":
                     "language selection (RENDER_TEST_SCREEN=26) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "6b236a7fadf50d2b00492b71af8518626e667c9f5595521acabd15a943d8af99",
-                "game_build": "v0.14.2-2462-g8e9189d6 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/debug_warp.c",
                     "src/ui/ui_menu.c",
@@ -493,7 +493,7 @@
                 "subject":
                     "high-score table (RENDER_TEST_SCREEN=27) at emulated frame 120 of the deterministic 200-frame loop",
                 "sha256": "ac97d0bd07517125b2bb430adfa12abfb8e8c63afd0b462cae433ad13837dbf1",
-                "game_build": "v0.14.2-2277-g8491dcc4 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)",
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)",
                 "sources": [
                     "src/screen/menu.c",
                     "src/screen/stats.c",
@@ -530,7 +530,7 @@
                     "src/ui/sidebar.h"
                 ],
                 "sha256": "4eb2e1bd9e36728bc4c7f4b6bc74f700c6925d9382ac32cb9f15b1d5c797a777",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)"
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)"
             },
             "booster_hand": {
                 "subject":
@@ -574,7 +574,7 @@
                     "src/ui/sidebar.h"
                 ],
                 "sha256": "45294115428994e3240e2bc02f63ea0498bf91816c012f7e999e24cb75650ad6",
-                "game_build": "v0.14.2-2320-g7c509563 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)"
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)"
             },
             "won_end": {
                 "subject":
@@ -584,7 +584,7 @@
                     "src/util_boss.c"
                 ],
                 "sha256": "efaf9eb27ebfcb30c144e77ce9bb64615e0ff3279e3b000f68348541da605a35",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)"
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)"
             },
             "lost_end": {
                 "subject":
@@ -594,7 +594,7 @@
                     "src/util_boss.c"
                 ],
                 "sha256": "d82456f063c5555ad30aecf0a75364f59c3da2c48c7b070d18440aa5a27f6676",
-                "game_build": "v0.14.2-2282-gef662586 (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)"
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)"
             },
             "deck_info": {
                 "subject":
@@ -624,7 +624,7 @@
                     "src/ui/sidebar.h"
                 ],
                 "sha256": "2b47ec39ece8709b1c9ccd96725c5c22b45fecd8619822dce18db424daa36f9a",
-                "game_build": "v0.14.2-2146-g539fbe2d (RENDER_TEST=1 FRAMEBUFFER_DUMP=1; GE block-transfer readback)"
+                "game_build": "v1_1f2c2f4 (public snapshot; frames not published)"
             }
         },
         "provenance":
